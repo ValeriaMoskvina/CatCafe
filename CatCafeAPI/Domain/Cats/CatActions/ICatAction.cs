@@ -1,9 +1,0 @@
-namespace CatCafeAPI.Domain.CatActions;
-
-public interface ICatAction
-{
-    void Start();
-    void Update();
-    void Cancel();
-    bool IsFinished();
-}

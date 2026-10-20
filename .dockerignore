@@ -1,0 +1,11 @@
+.git
+.idea
+.env
+.env.*
+*.env
+tests
+docs
+*.md
+Makefile
+**/bin/
+**/obj/
