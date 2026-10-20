@@ -1,6 +1,6 @@
-namespace CatCafeAPI;
+namespace CatCafeAPI.Domain.CatActions;
 
-public interface IAction
+public interface ICatAction
 {
     void Start();
     void Update();

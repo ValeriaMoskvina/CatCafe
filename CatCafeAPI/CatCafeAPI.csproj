@@ -7,4 +7,10 @@
         <Nullable>enable</Nullable>
     </PropertyGroup>
 
+    <ItemGroup>
+      <Folder Include="API\Controllers\" />
+      <Folder Include="Application\" />
+      <Folder Include="Infrastructure\" />
+    </ItemGroup>
+
 </Project>

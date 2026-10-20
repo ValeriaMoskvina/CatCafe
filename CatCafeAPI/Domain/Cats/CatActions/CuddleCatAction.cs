@@ -1,6 +1,6 @@
-namespace CatCafeAPI;
+namespace CatCafeAPI.Domain.CatActions;
 
-public class SleepAction: IAction
+public class CuddleCatAction: ICatAction
 {
     public void Start()
     {

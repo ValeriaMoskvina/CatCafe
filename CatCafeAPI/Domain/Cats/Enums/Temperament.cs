@@ -1,4 +1,4 @@
-namespace CatCafeAPI;
+namespace CatCafeAPI.Domain.Enums;
 
 public enum Temperament
 {

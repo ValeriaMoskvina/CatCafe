@@ -1,6 +1,6 @@
-namespace CatCafeAPI;
+namespace CatCafeAPI.Domain.CatActions;
 
-public class SitAction: IAction
+public class StandAction: ICatAction
 {
     public void Start()
     {
@@ -17,7 +17,7 @@ public class SitAction: IAction
         throw new NotImplementedException();
     }
 
-    public Boolean IsFinished()
+    public bool IsFinished()
     {
         throw new NotImplementedException();
     }
