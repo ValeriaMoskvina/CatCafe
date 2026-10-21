@@ -1,6 +1,7 @@
-namespace CatCafe.Server.Domain.Enums;
+namespace CatCafe.Server.Domain.Cats.Enums;
 
 public enum CatBreed
 {
-    
+    BritishShorthair,
+    MaineCoon
 }

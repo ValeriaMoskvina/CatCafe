@@ -1,13 +1,3 @@
-namespace CatCafe.Server.Domain.ValueObjects;
+namespace CatCafe.Server.Domain.Cats.ValueObjects;
 
-public struct Position
-{
-    public readonly float X;
-    public readonly float Y;
-    
-    public Position(float x, float y)
-    {
-        this.X = x;
-        this.Y = y;
-    }
-}
+public readonly record struct Position(float X, float Y);

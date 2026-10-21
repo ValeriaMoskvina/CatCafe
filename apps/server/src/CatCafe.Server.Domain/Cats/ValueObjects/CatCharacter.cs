@@ -1,13 +1,20 @@
-using CatCafe.Server.Domain.Enums;
+using CatCafe.Server.Domain.Cats.Enums;
 
-namespace CatCafe.Server.Domain.ValueObjects;
+namespace CatCafe.Server.Domain.Cats.ValueObjects;
 
-public class CatCharacter
+public sealed record CatCharacter(
+    Temperament Temperament,
+    double SatietyCoefficient,
+    double HappinessCoefficient,
+    double TactilityCoefficient,
+    double EnergyCoefficient
+)
 {
-    public Temperament Temperament { get; set; }
-    
-    public double SatietyCoefficient { get; set; }
-    public double HappinessCoefficient { get; set; }
-    public double TactilityCoefficient { get; set; }
-    public double EnergyCoefficient { get; set; }
+    public static CatCharacter Default() => new(
+        Temperament.Normal,
+        SatietyCoefficient: 1.0,
+        HappinessCoefficient: 1.0,
+        TactilityCoefficient: 1.0,
+        EnergyCoefficient: 1.0
+    );
 }
