@@ -1,9 +1,9 @@
-using CatCafe.Server.Domain.ValueObjects;
+using CatCafe.Server.Domain.Cats.ValueObjects;
+using CatCafe.Server.Domain.Common;
 
 namespace CatCafe.Server.Domain.WorldObjects;
 
-public interface IWorldObject
+public interface IWorldObject : IEntity<Guid>
 {
-    Guid Id { get; set; }
-    Position Position { get; set; }
+    Position Position { get; }
 }

@@ -1,6 +1,10 @@
-namespace CatCafe.Server.Domain.Enums;
+namespace CatCafe.Server.Domain.Cats.Enums;
 
 public enum CoatColor
 {
-    White
+    White,
+    Black,
+    Orange,
+    Grey,
+    Brown
 }

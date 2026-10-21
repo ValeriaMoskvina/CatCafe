@@ -1,4 +1,4 @@
-namespace CatCafe.Server.Domain.Entities;
+namespace CatCafe.Server.Domain.Cats.Enums;
 
 public enum CatActionType
 {
