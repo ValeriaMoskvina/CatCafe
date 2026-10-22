@@ -6,8 +6,9 @@ namespace CatCafe.CatsBrain.Domain.Entities;
 
 /// <summary>
 /// Агрегат помещения кафе.
-/// Владеет пространственными границами комнаты и всеми котами, находящимися в ней.
-/// Координирует тики симуляции, обнаружение близости для рандеву и делегирует внешние воздействия на конкретных котов.
+/// Владеет пространственными границами комнаты ($100 \times 100$) и всеми котами, находящимися в ней.
+/// Отвечает за координацию шагов симуляции (Tick), детектирование сближений ($D \le 2.0$ м)
+/// для инициации драк (Fight) или ласк (Lick) и трансляцию внешних воздействий игрока (Feed, Pet).
 /// </summary>
 public class Room
 {
@@ -23,11 +24,11 @@ public class Room
     }
 
     /// <summary>
-    /// Фабричный метод создания комнаты с заданными границами.
+    /// Фабричный метод создания комнаты с заданными границами (по умолчанию $100 \times 100$).
     /// </summary>
-    public static Room Create(Guid id, RoomBounds bounds)
+    public static Room Create(Guid id, RoomBounds? bounds = null)
     {
-        // TODO: Инициализировать агрегат комнаты
+        // TODO: Инициализировать агрегат комнаты с границами (по умолчанию 0..100 по X и Y)
         throw new NotImplementedException("TODO: Реализовать создание комнаты");
     }
 
@@ -36,12 +37,12 @@ public class Room
     /// </summary>
     public void AddCat(CatAgent cat)
     {
-        // TODO: Проверить валидность, добавить кота в коллекцию _cats
+        // TODO: Добавить кота в коллекцию _cats
         throw new NotImplementedException("TODO: Реализовать добавление кота в комнату");
     }
 
     /// <summary>
-    /// Удалить кота из комнаты (например, кот покинул кафе или умер).
+    /// Удалить кота из комнаты (погиб или ушел).
     /// </summary>
     public bool RemoveCat(Guid catId)
     {
@@ -50,7 +51,7 @@ public class Room
     }
 
     /// <summary>
-    /// Найти кота по идентификатору.
+    /// Получить кота по Id.
     /// </summary>
     public bool TryGetCat(Guid catId, out CatAgent? cat)
     {
@@ -58,73 +59,56 @@ public class Room
     }
 
     /// <summary>
-    /// Погладить кота в комнате (действие пользователя). Делегирует вызов сущности кота.
+    /// Погладить кота (действие игрока). Делегирует в cat.Pet(...).
     /// </summary>
     public void PetCat(Guid catId, DateTimeOffset now, TimeSpan duration)
     {
-        // TODO: Найти кота, прервать его рандеву у партнера если есть, вызвать cat.Pet(...)
-        throw new NotImplementedException("TODO: Реализовать поглаживание кота через агрегат комнаты");
+        // TODO: Найти кота, прервать его рандеву у партнера при наличии, вызвать cat.Pet(...)
+        throw new NotImplementedException("TODO: Реализовать поглаживание кота");
     }
 
     /// <summary>
-    /// Покормить кота в комнате. Делегирует вызов сущности кота.
+    /// Покормить кота (действие игрока). Делегирует в cat.Feed(...).
     /// </summary>
     public void FeedCat(Guid catId, DateTimeOffset now, TimeSpan duration)
     {
         // TODO: Найти кота, вызвать cat.Feed(...)
-        throw new NotImplementedException("TODO: Реализовать кормление кота через агрегат комнаты");
+        throw new NotImplementedException("TODO: Реализовать кормление кота");
     }
 
     /// <summary>
-    /// Отправить кота спать (MVP: засыпает на текущем месте, лежанки выпилены).
+    /// Детекция сближений (Encounters) между парами котов:
+    /// если расстояние D <= 2.0 м, и коты свободны — запустить Fight (если есть агрессивный) или Lick (если добрые).
     /// </summary>
-    public void SendCatToSleep(Guid catId, DateTimeOffset now)
+    public void CheckEncounters(DateTimeOffset now)
     {
-        // TODO: Найти кота, вызвать cat.Sleep(now)
-        throw new NotImplementedException("TODO: Реализовать отправку кота ко сну");
+        // TODO: Рассчитать расчетные позиции котов через CalculateCurrentPosition(now)
+        // TODO: Найти пары на расстоянии <= 2.0м и инициировать рандеву в точке P_meet = (P_A + P_B) / 2
+        throw new NotImplementedException("TODO: Реализовать детекцию встреч кошек");
     }
 
     /// <summary>
-    /// Разбудить спящего кота.
+    /// Главный шаг дискретной симуляции комнаты (запускается по таймеру):
+    /// 1. Вызывает Tick у каждого кота (проверка достижения целей Dead Reckoning и таймеров).
+    /// 2. Для участников рандеву проверяет сближение в точку встречи и переводит в InEngagement.
+    /// 3. Вызывает CheckEncounters для поиска новых пар.
+    /// 4. Для стоящих котов (Stand) с истекшим временем ожидания выбирает новую цель и запускает StartWalking.
     /// </summary>
-    public void WakeUpCat(Guid catId, DateTimeOffset now)
+    public void Tick(DateTimeOffset now)
     {
-        // TODO: Найти кота, вызвать cat.WakeUp(now)
-        throw new NotImplementedException("TODO: Реализовать пробуждение кота");
-    }
-
-    /// <summary>
-    /// Попытка инициировать рандеву между двумя котами для совместного действия (драка или ласка).
-    /// </summary>
-    public bool TryInitiateRendezvous(Guid initiatorId, Guid targetId, CatActionType engagementType, double speed, DateTimeOffset now)
-    {
-        // TODO: Проверить доступность обоих котов (не спят, не заняты, в пределах видимости)
-        // TODO: Рассчитать точку рандеву P_meet = (P_A + P_B) / 2
-        // TODO: Вызвать initiator.ProposeRendezvous(...) и target.AcceptRendezvous(...)
-        throw new NotImplementedException("TODO: Реализовать согласование и старт рандеву между котами");
-    }
-
-    /// <summary>
-    /// Шаг дискретной симуляции комнаты:
-    /// 1. Вызывает Tick у каждого кота (продвижение по траектории).
-    /// 2. Для котов в фазе MovingToRendezvous проверяет сближение в точку встречи.
-    ///    Если оба кота подошли близко (<= 0.5м) — переводит их в InEngagement (непосредственный бой / ласку).
-    /// 3. Для свободных котов — запускает выбор нового случайного поведения/маршрута.
-    /// </summary>
-    public void Tick(double dt, DateTimeOffset now)
-    {
-        // TODO: Выполнить тик для каждого кота
-        // TODO: Проверить прибытие участников рандеву в общую точку и запустить бой/ласку
-        // TODO: Проверить таймауты рандеву (если один партнер застрял — отменить)
+        // TODO: Выполнить тик для всех кошек
+        // TODO: Проверить прибытие в точку рандеву и перевести в Fight / Lick
+        // TODO: Проверить новые сближения CheckEncounters(now)
+        // TODO: Назначить новые случайные цели для свободных кошек
         throw new NotImplementedException("TODO: Реализовать главный шаг симуляции комнаты");
     }
 
     /// <summary>
-    /// Собрать все накопившиеся доменные события со всех котов комнаты для последующей отправки в брокер.
+    /// Собрать и очистить доменные события со всех кошек комнаты.
     /// </summary>
     public IReadOnlyList<IDomainEvent> CollectAndClearDomainEvents()
     {
-        // TODO: Собрать события из всех котов и очистить их очереди событий
-        throw new NotImplementedException("TODO: Реализовать сбор доменных событий");
+        // TODO: Собрать события от всех котов в единый список и очистить их внутренние коллекции
+        throw new NotImplementedException("TODO: Реализовать сбор доменных событий комнаты");
     }
 }

@@ -5,7 +5,12 @@ namespace CatCafe.CatsBrain.Domain.ValueObjects;
 /// </summary>
 public readonly record struct Position(double X, double Y)
 {
-    public static Position Zero => new(0, 0);
+    public static Position Zero => new(0.0, 0.0);
+
+    /// <summary>
+    /// Точка спавна кошек по умолчанию у входа в кафе (10, 10).
+    /// </summary>
+    public static Position DefaultStart => new(10.0, 10.0);
 
     public double DistanceTo(Position other)
     {
