@@ -11,6 +11,32 @@ namespace CatCafe.CatsWorker.Domain.Entities;
 /// </summary>
 public class CatVitals
 {
+    public const double MaxStatValue = 100.0;
+    public const double MinStatValue = 0.0;
+    public const double InitialHealth = 100.0;
+    public const double InitialHunger = 0.0;
+    public const double InitialHappiness = 100.0;
+
+    /// <summary>
+    /// Базовая скорость роста голода (в процентах в секунду, соответствует 2% в минуту).
+    /// </summary>
+    public const double DefaultHungerRatePerSecond = 2.0 / 60.0;
+
+    /// <summary>
+    /// Базовая скорость падения счастья (в процентах в секунду, соответствует 1.5% в минуту).
+    /// </summary>
+    public const double DefaultHappinessDecayRatePerSecond = 1.5 / 60.0;
+
+    /// <summary>
+    /// Скорость урона здоровью при истощении (5% в минуту при голоде = 100%).
+    /// </summary>
+    public const double DefaultStarvationDamagePerSecond = 5.0 / 60.0;
+
+    /// <summary>
+    /// Скорость урона здоровью при депрессии (5% в минуту при счастье = 0%).
+    /// </summary>
+    public const double DefaultDepressionDamagePerSecond = 5.0 / 60.0;
+
     private readonly List<IDomainEvent> _domainEvents = [];
 
     public Guid Id { get; private set; }
@@ -34,39 +60,155 @@ public class CatVitals
     /// </summary>
     public static CatVitals Create(Guid id, CatCoefficients coefficients, DateTimeOffset now)
     {
-        // TODO: Инициализировать показатели нового кота (Health = 100, Hunger = 0, Happiness = 100, IsAlive = true)
-        throw new NotImplementedException("TODO: Реализовать создание виталов кота");
+        if (id == Guid.Empty)
+        {
+            throw new ArgumentException("Идентификатор кота не может быть пустым.", nameof(id));
+        }
+
+        if (coefficients.Tactility <= 0.0 || coefficients.Happiness <= 0.0 || coefficients.Satiety <= 0.0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(coefficients), "Коэффициенты кота должны быть строго больше 0.");
+        }
+
+        return new CatVitals
+        {
+            Id = id,
+            Health = InitialHealth,
+            Hunger = InitialHunger,
+            Happiness = InitialHappiness,
+            Coefficients = coefficients,
+            IsAlive = true,
+            DeathReason = null,
+            DiedAt = null,
+            LastUpdatedAt = now
+        };
     }
 
     /// <summary>
     /// Применить естественный прирост голода за промежуток времени <paramref name="deltaTime"/>.
     /// Учитывает коэффициент сытости Satiety. Если голод достигает 100%, здоровье начинает снижаться.
     /// </summary>
-    public void ApplyHungerDecay(TimeSpan deltaTime, DateTimeOffset now)
+    public void ApplyHungerDecay(
+        TimeSpan deltaTime,
+        DateTimeOffset now,
+        double hungerRatePerSecond = DefaultHungerRatePerSecond,
+        double starvationDamagePerSecond = DefaultStarvationDamagePerSecond)
     {
-        // TODO: Увеличить Hunger на основе Satiety; если Hunger == 100 — нанести урон Health
-        throw new NotImplementedException("TODO: Реализовать деградацию сытости");
+        if (!IsAlive || deltaTime <= TimeSpan.Zero)
+        {
+            return;
+        }
+
+        double seconds = deltaTime.TotalSeconds;
+
+        // Прирост голода обратно пропорционален коэффициенту сытости
+        double hungerIncrease = hungerRatePerSecond * seconds / Coefficients.Satiety;
+        Hunger = Math.Min(MaxStatValue, Hunger + hungerIncrease);
+
+        // Если кот голодает на 100%, наносится урон здоровью от истощения
+        if (Hunger >= MaxStatValue)
+        {
+            double healthLoss = starvationDamagePerSecond * seconds;
+            Health = Math.Max(MinStatValue, Health - healthLoss);
+
+            if (Health <= MinStatValue)
+            {
+                MarkAsDead(Enums.DeathReason.Starvation, now);
+            }
+        }
+
+        LastUpdatedAt = now;
+    }
+
+    private void MarkAsDead(DeathReason reason, DateTimeOffset now)
+    {
+        if (!IsAlive)
+        {
+            return;
+        }
+
+        Health = MinStatValue;
+        IsAlive = false;
+        DeathReason = reason;
+        DiedAt = now;
+        _domainEvents.Add(new CatDiedDomainEvent(Id, reason, now));
     }
 
     /// <summary>
     /// Применить естественное падение настроения за промежуток времени <paramref name="deltaTime"/>.
     /// Учитывает коэффициент радости Happiness. Если счастье падает до 0, кот тоскует и теряет здоровье!
     /// </summary>
-    public void ApplyHappinessDecay(TimeSpan deltaTime, DateTimeOffset now)
+    public void ApplyHappinessDecay(
+        TimeSpan deltaTime,
+        DateTimeOffset now,
+        double happinessDecayRatePerSecond = DefaultHappinessDecayRatePerSecond,
+        double depressionDamagePerSecond = DefaultDepressionDamagePerSecond)
     {
-        // TODO: Уменьшить Happiness; если Happiness <= 0 — нанести урон Health (смерть от тоски)
-        throw new NotImplementedException("TODO: Реализовать деградацию настроения");
+        if (!IsAlive || deltaTime <= TimeSpan.Zero)
+        {
+            return;
+        }
+
+        double seconds = deltaTime.TotalSeconds;
+
+        // Падение настроения обратно пропорционально коэффициенту радости
+        double happinessLoss = happinessDecayRatePerSecond * seconds / Coefficients.Happiness;
+        Happiness = Math.Max(MinStatValue, Happiness - happinessLoss);
+
+        // Критическое правило выживания: тоска смертельна, при Happiness <= 0 теряем здоровье
+        if (Happiness <= MinStatValue)
+        {
+            double healthLoss = depressionDamagePerSecond * seconds;
+            Health = Math.Max(MinStatValue, Health - healthLoss);
+
+            if (Health <= MinStatValue)
+            {
+                MarkAsDead(Enums.DeathReason.Depression, now);
+            }
+        }
+
+        LastUpdatedAt = now;
     }
 
     /// <summary>
     /// Применить внешний эффект от действий (поглаживание игрока, еда, вылизывание, урон от драки).
     /// </summary>
-    public void ApplyEffect(double deltaHealth, double deltaHunger, double deltaHappiness, string reason, DateTimeOffset now)
+    public void ApplyEffect(
+        double deltaHealth,
+        double deltaHunger,
+        double deltaHappiness,
+        string reason,
+        DateTimeOffset now)
     {
-        // TODO: Если кот мертв — проигнорировать
-        // TODO: Применить изменения к Health, Hunger, Happiness с учетом границ [0, 100] и коэффициентов
-        // TODO: Проверить смерть кота (Health <= 0) и эмитить CatVitalsUpdatedDomainEvent
-        throw new NotImplementedException("TODO: Реализовать применение внешнего эффекта");
+        if (!IsAlive)
+        {
+            return;
+        }
+
+        // Если это поглаживание игрока и счастье увеличивается — учитываем коэффициент тактильности
+        double adjustedDeltaHappiness = deltaHappiness;
+        if (deltaHappiness > 0.0 && reason.Contains("Pet", StringComparison.OrdinalIgnoreCase))
+        {
+            adjustedDeltaHappiness *= Coefficients.Tactility;
+        }
+
+        Health = Math.Clamp(Health + deltaHealth, MinStatValue, MaxStatValue);
+        Hunger = Math.Clamp(Hunger + deltaHunger, MinStatValue, MaxStatValue);
+        Happiness = Math.Clamp(Happiness + adjustedDeltaHappiness, MinStatValue, MaxStatValue);
+
+        LastUpdatedAt = now;
+
+        if (Health <= MinStatValue)
+        {
+            Enums.DeathReason deathReason = deltaHealth < 0.0
+                ? Enums.DeathReason.Injuries
+                : Enums.DeathReason.Depression;
+
+            MarkAsDead(deathReason, now);
+            return;
+        }
+
+        _domainEvents.Add(new CatVitalsUpdatedDomainEvent(Id, Health, Hunger, Happiness, now));
     }
 
     /// <summary>
