@@ -16,8 +16,8 @@ public static class Program
             .Where(t => t.IsClass && !t.IsAbstract && t.Name.EndsWith("Tests"))
             .ToList();
 
-        int passed = 0;
-        int failed = 0;
+        var passed = 0;
+        var failed = 0;
 
         foreach (var testClass in testClasses)
         {
@@ -32,7 +32,12 @@ public static class Program
             {
                 try
                 {
-                    method.Invoke(instance, null);
+                    var result = method.Invoke(instance, null);
+                    if (result is Task task)
+                    {
+                        task.GetAwaiter().GetResult();
+                    }
+
                     Console.ForegroundColor = ConsoleColor.Green;
                     Console.WriteLine($"  [PASS] {method.Name}");
                     Console.ResetColor();
@@ -57,10 +62,15 @@ public static class Program
                 foreach (var inlineData in inlineDataAttributes)
                 {
                     var parameters = inlineData.GetData(method).First();
-                    string paramsStr = string.Join(", ", parameters.Select(p => p?.ToString() ?? "null"));
+                    var paramsStr = string.Join(", ", parameters.Select(p => p?.ToString() ?? "null"));
                     try
                     {
-                        method.Invoke(instance, parameters);
+                        var result = method.Invoke(instance, parameters);
+                        if (result is Task task)
+                        {
+                            task.GetAwaiter().GetResult();
+                        }
+
                         Console.ForegroundColor = ConsoleColor.Green;
                         Console.WriteLine($"  [PASS] {method.Name}({paramsStr})");
                         Console.ResetColor();

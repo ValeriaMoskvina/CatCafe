@@ -99,16 +99,16 @@ public class CatVitals
             return;
         }
 
-        double seconds = deltaTime.TotalSeconds;
+        var seconds = deltaTime.TotalSeconds;
 
         // Прирост голода обратно пропорционален коэффициенту сытости
-        double hungerIncrease = hungerRatePerSecond * seconds / Coefficients.Satiety;
+        var hungerIncrease = hungerRatePerSecond * seconds / Coefficients.Satiety;
         Hunger = Math.Min(MaxStatValue, Hunger + hungerIncrease);
 
         // Если кот голодает на 100%, наносится урон здоровью от истощения
         if (Hunger >= MaxStatValue)
         {
-            double healthLoss = starvationDamagePerSecond * seconds;
+            var healthLoss = starvationDamagePerSecond * seconds;
             Health = Math.Max(MinStatValue, Health - healthLoss);
 
             if (Health <= MinStatValue)
@@ -149,16 +149,16 @@ public class CatVitals
             return;
         }
 
-        double seconds = deltaTime.TotalSeconds;
+        var seconds = deltaTime.TotalSeconds;
 
         // Падение настроения обратно пропорционально коэффициенту радости
-        double happinessLoss = happinessDecayRatePerSecond * seconds / Coefficients.Happiness;
+        var happinessLoss = happinessDecayRatePerSecond * seconds / Coefficients.Happiness;
         Happiness = Math.Max(MinStatValue, Happiness - happinessLoss);
 
         // Критическое правило выживания: тоска смертельна, при Happiness <= 0 теряем здоровье
         if (Happiness <= MinStatValue)
         {
-            double healthLoss = depressionDamagePerSecond * seconds;
+            var healthLoss = depressionDamagePerSecond * seconds;
             Health = Math.Max(MinStatValue, Health - healthLoss);
 
             if (Health <= MinStatValue)
@@ -186,7 +186,7 @@ public class CatVitals
         }
 
         // Если это поглаживание игрока и счастье увеличивается — учитываем коэффициент тактильности
-        double adjustedDeltaHappiness = deltaHappiness;
+        var adjustedDeltaHappiness = deltaHappiness;
         if (deltaHappiness > 0.0 && reason.Contains("Pet", StringComparison.OrdinalIgnoreCase))
         {
             adjustedDeltaHappiness *= Coefficients.Tactility;
@@ -200,7 +200,7 @@ public class CatVitals
 
         if (Health <= MinStatValue)
         {
-            Enums.DeathReason deathReason = deltaHealth < 0.0
+            var deathReason = deltaHealth < 0.0
                 ? Enums.DeathReason.Injuries
                 : Enums.DeathReason.Depression;
 
@@ -225,9 +225,9 @@ public class CatVitals
             return;
         }
 
-        double initialHealth = Health;
-        double initialHunger = Hunger;
-        double initialHappiness = Happiness;
+        var initialHealth = Health;
+        var initialHunger = Hunger;
+        var initialHappiness = Happiness;
 
         ApplyHungerDecay(deltaTime, now);
 
@@ -244,9 +244,9 @@ public class CatVitals
         }
 
         // Если кот остался жив и показатели изменились — генерируем событие обновления
-        bool statsChanged = Math.Abs(Health - initialHealth) > 0.0001 ||
-                            Math.Abs(Hunger - initialHunger) > 0.0001 ||
-                            Math.Abs(Happiness - initialHappiness) > 0.0001;
+        var statsChanged = Math.Abs(Health - initialHealth) > 0.0001 ||
+                           Math.Abs(Hunger - initialHunger) > 0.0001 ||
+                           Math.Abs(Happiness - initialHappiness) > 0.0001;
 
         if (statsChanged)
         {

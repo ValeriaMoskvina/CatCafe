@@ -23,6 +23,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\CatCafe.CatsWorker.Domain\CatCafe.CatsWorker.Domain.csproj" />
+    <ProjectReference Include="..\..\src\CatCafe.CatsWorker.Application\CatCafe.CatsWorker.Application.csproj" />
   </ItemGroup>
 
 </Project>
