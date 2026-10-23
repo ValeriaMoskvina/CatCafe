@@ -214,15 +214,46 @@ public class CatVitals
     /// <summary>
     /// Шаг дискретного обновления виталов кота:
     /// 1. Применяет деградацию голода и счастья.
-    /// 2. Проверяет критические состояния (Hunger == 100, Happiness == 0).
+    /// 2. Проверяет критические состояния (Hunger == 100, Happiness == 0) и наносит урон.
     /// 3. Фиксирует факт смерти при Health <= 0 (эмитит CatDiedDomainEvent).
     /// 4. Эмитит CatVitalsUpdatedDomainEvent при изменении статов.
     /// </summary>
     public void Tick(TimeSpan deltaTime, DateTimeOffset now)
     {
-        // TODO: Выполнить ApplyHungerDecay и ApplyHappinessDecay
-        // TODO: Если Health <= 0 — зафиксировать смерть IsAlive = false, DeathReason, эмитить CatDiedDomainEvent
-        throw new NotImplementedException("TODO: Реализовать шаг пересчета виталов");
+        if (!IsAlive || deltaTime <= TimeSpan.Zero)
+        {
+            return;
+        }
+
+        double initialHealth = Health;
+        double initialHunger = Hunger;
+        double initialHappiness = Happiness;
+
+        ApplyHungerDecay(deltaTime, now);
+
+        if (!IsAlive)
+        {
+            return;
+        }
+
+        ApplyHappinessDecay(deltaTime, now);
+
+        if (!IsAlive)
+        {
+            return;
+        }
+
+        // Если кот остался жив и показатели изменились — генерируем событие обновления
+        bool statsChanged = Math.Abs(Health - initialHealth) > 0.0001 ||
+                            Math.Abs(Hunger - initialHunger) > 0.0001 ||
+                            Math.Abs(Happiness - initialHappiness) > 0.0001;
+
+        if (statsChanged)
+        {
+            _domainEvents.Add(new CatVitalsUpdatedDomainEvent(Id, Health, Hunger, Happiness, now));
+        }
+
+        LastUpdatedAt = now;
     }
 
     /// <summary>
