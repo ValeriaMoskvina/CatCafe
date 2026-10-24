@@ -4,10 +4,6 @@ using Microsoft.Extensions.Logging;
 
 namespace CatCafe.CatsBrain.Host;
 
-/// <summary>
-/// Фоновый сервис периодического тикера симуляции (Dead Reckoning + Encounter Detection).
-/// Запускает Tick каждые 500 мс.
-/// </summary>
 public class SimulationHostedService : BackgroundService
 {
     private static readonly TimeSpan TickInterval = TimeSpan.FromMilliseconds(500);
@@ -25,7 +21,7 @@ public class SimulationHostedService : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        _logger.LogInformation("Запуск таймера симуляции Cat-Brain с интервалом {IntervalMs} мс", TickInterval.TotalMilliseconds);
+        _logger.LogInformation("Simulation timer started with interval {IntervalMs} ms", TickInterval.TotalMilliseconds);
 
         using var timer = new PeriodicTimer(TickInterval);
 
@@ -33,7 +29,7 @@ public class SimulationHostedService : BackgroundService
         {
             try
             {
-                // TODO: Вызывать _simulationEngine.TickAsync(DateTimeOffset.UtcNow, stoppingToken)
+                await _simulationEngine.TickAsync(DateTimeOffset.UtcNow, stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -41,10 +37,10 @@ public class SimulationHostedService : BackgroundService
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Ошибка выполнения тика симуляции кошек");
+                _logger.LogError(ex, "Simulation tick error");
             }
         }
 
-        _logger.LogInformation("Таймер симуляции Cat-Brain остановлен");
+        _logger.LogInformation("Simulation timer stopped");
     }
 }

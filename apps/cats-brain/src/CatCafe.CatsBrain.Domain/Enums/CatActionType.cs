@@ -1,9 +1,5 @@
 namespace CatCafe.CatsBrain.Domain.Enums;
 
-/// <summary>
-/// Тип текущего действия / состояния кота в симуляции кафе.
-/// Примечание: состояние сна исключено (коты не спят).
-/// </summary>
 public enum CatActionType
 {
     Stand = 0,

@@ -1,15 +1,32 @@
 namespace CatCafe.CatsBrain.Infrastructure.Configuration;
 
-/// <summary>
-/// Настройки подключения к брокеру сообщений RabbitMQ.
-/// </summary>
 public sealed class RabbitMqOptions
 {
     public const string SectionName = "RabbitMq";
 
-    public string HostName { get; init; } = "localhost";
+    public string Host { get; init; } = "localhost";
+
+    public string HostName
+    {
+        get => Host;
+        init => Host = value;
+    }
+
+    public string VirtualHost { get; init; } = "/";
+
     public int Port { get; init; } = 5672;
-    public string UserName { get; init; } = "guest";
+
+    public string Username { get; init; } = "guest";
+
+    public string UserName
+    {
+        get => Username;
+        init => Username = value;
+    }
+
     public string Password { get; init; } = "guest";
+
     public string ExchangeName { get; init; } = "catcafe.events";
+
+    public string QueueName { get; init; } = "cats-brain.events";
 }
