@@ -1,21 +1,23 @@
-using CatCafe.CatsWorker.Application.Contracts;
+using System.Collections.Concurrent;
 using CatCafe.CatsWorker.Application.Ports;
 using CatCafe.CatsWorker.Domain.Entities;
+using CatCafe.CatsWorker.Domain.Enums;
+using CatCafe.CatsWorker.Domain.Events;
+using CatCafe.CatsWorker.Domain.ValueObjects;
+using CatCafe.Contracts.Events;
+using CatCafe.Contracts.Models;
 using Microsoft.Extensions.Logging;
 
 namespace CatCafe.CatsWorker.Application.Services;
 
-/// <summary>
-/// Сервис расчёта динамики витальных показателей кошек.
-/// Управляет сущностями CatVitals, применяет эффекты от Cat-Brain и запускает периодический пересчет деградации.
-/// </summary>
 public class VitalsEngine : IVitalsEngine
 {
     private readonly ICatVitalsPublisher _vitalsPublisher;
     private readonly ILogger<VitalsEngine> _logger;
-    private readonly Dictionary<Guid, CatVitals> _cats = [];
+    private readonly ConcurrentDictionary<Guid, CatVitals> _cats = new();
+    private readonly ConcurrentDictionary<Guid, byte> _processedActionIds = new();
 
-    public IReadOnlyCollection<CatVitals> Cats => _cats.Values;
+    public IReadOnlyCollection<CatVitals> Cats => _cats.Values.ToList().AsReadOnly();
 
     public VitalsEngine(ICatVitalsPublisher vitalsPublisher, ILogger<VitalsEngine> logger)
     {
@@ -23,22 +25,194 @@ public class VitalsEngine : IVitalsEngine
         _logger = logger;
     }
 
-    public Task HandleCatCreatedAsync(CatCreatedIntegrationEvent @event, CancellationToken cancellationToken = default)
+    public async Task HandleCatCreatedAsync(CatCreatedIntegrationEvent @event, CancellationToken cancellationToken = default)
     {
-        // TODO: Создать CatVitals.Create(@event.CatId, @event.Coefficients, @event.CreatedAt) и добавить в _cats
-        throw new NotImplementedException("TODO: Реализовать обработку создания кота в воркере");
+        var coefficients = @event.Coefficients != null
+            ? new CatCoefficients(@event.Coefficients.Tactility, @event.Coefficients.Happiness, @event.Coefficients.Satiety)
+            : CatCoefficients.Default;
+
+        var vitals = CatVitals.Create(@event.CatId, coefficients, @event.OccurredOn);
+        _cats[@event.CatId] = vitals;
+
+        var deathTime = vitals.CalculateDeathTime(@event.OccurredOn);
+        var stateEvent = new CatStateUpdatedIntegrationEvent(
+            Guid.NewGuid(),
+            vitals.Id,
+            (int)Math.Round(vitals.Health),
+            (int)Math.Round(vitals.Hunger),
+            (int)Math.Round(vitals.Happiness),
+            100,
+            deathTime,
+            @event.OccurredOn
+        );
+
+        await _vitalsPublisher.PublishStateUpdatedAsync(stateEvent, cancellationToken);
     }
 
-    public Task HandleVitalsEffectAsync(CatVitalsEffectIntegrationEvent @event, CancellationToken cancellationToken = default)
+    public Task HandleCatCreatedAsync(Contracts.CatCreatedIntegrationEvent @event, CancellationToken cancellationToken = default)
     {
-        // TODO: Найти кота в _cats, вызвать cat.ApplyEffect(...) и опубликовать изменения через _vitalsPublisher
-        throw new NotImplementedException("TODO: Реализовать применение внешнего эффекта к виталам");
+        var coefficients = new CatCoefficientsDto(
+            (float)@event.Coefficients.Tactility,
+            (float)@event.Coefficients.Happiness,
+            (float)@event.Coefficients.Satiety
+        );
+
+        var mapped = new CatCreatedIntegrationEvent(
+            Guid.NewGuid(),
+            @event.CatId,
+            @event.OwnerId,
+            @event.Name,
+            string.Empty,
+            string.Empty,
+            string.Empty,
+            string.Empty,
+            coefficients,
+            new PositionDto(10f, 10f),
+            @event.CreatedAt
+        );
+
+        return HandleCatCreatedAsync(mapped, cancellationToken);
     }
 
-    public Task TickAsync(TimeSpan deltaTime, DateTimeOffset now, CancellationToken cancellationToken = default)
+    public async Task HandleCatFedAsync(CatFedIntegrationEvent @event, CancellationToken cancellationToken = default)
     {
-        // TODO: Для каждого живого кота вызвать cat.Tick(deltaTime, now)
-        // TODO: Опубликовать CatStateUpdatedIntegrationEvent и CatDiedIntegrationEvent (если погиб)
-        throw new NotImplementedException("TODO: Реализовать шаг пересчета виталов всех кошек");
+        if (!_cats.TryGetValue(@event.CatId, out var vitals) || !vitals.IsAlive)
+        {
+            return;
+        }
+
+        vitals.ApplyEffect(0.0, -30.0, 10.0, VitalsEffectReason.EatingFood.ToString(), @event.OccurredOn);
+        await FlushVitalsEventsAsync(vitals, @event.OccurredOn, cancellationToken);
+    }
+
+    public async Task HandleCatPettedAsync(CatPettedIntegrationEvent @event, CancellationToken cancellationToken = default)
+    {
+        if (!_cats.TryGetValue(@event.CatId, out var vitals) || !vitals.IsAlive)
+        {
+            return;
+        }
+
+        var happinessDelta = 15.0 * Math.Max(0.5, vitals.Coefficients.Tactility);
+        vitals.ApplyEffect(0.0, 0.0, happinessDelta, VitalsEffectReason.PlayerPet.ToString(), @event.OccurredOn);
+        await FlushVitalsEventsAsync(vitals, @event.OccurredOn, cancellationToken);
+    }
+
+    public async Task HandleVitalsEffectAsync(CatVitalsEffectIntegrationEvent @event, CancellationToken cancellationToken = default)
+    {
+        if (@event.ActionId != Guid.Empty && !_processedActionIds.TryAdd(@event.ActionId, 0))
+        {
+            return;
+        }
+
+        if (!_cats.TryGetValue(@event.CatId, out var vitals) || !vitals.IsAlive)
+        {
+            return;
+        }
+
+        vitals.ApplyEffect(@event.DeltaHealth, @event.DeltaHunger, @event.DeltaHappiness, @event.Reason, @event.OccurredOn);
+        await FlushVitalsEventsAsync(vitals, @event.OccurredOn, cancellationToken);
+    }
+
+    public Task HandleVitalsEffectAsync(Contracts.CatVitalsEffectIntegrationEvent @event, CancellationToken cancellationToken = default)
+    {
+        var mapped = new CatVitalsEffectIntegrationEvent(
+            Guid.NewGuid(),
+            @event.CatId,
+            Guid.NewGuid(),
+            @event.Reason,
+            (int)Math.Round(@event.DeltaHealth),
+            (int)Math.Round(@event.DeltaHunger),
+            (int)Math.Round(@event.DeltaHappiness),
+            @event.Timestamp
+        );
+
+        return HandleVitalsEffectAsync(mapped, cancellationToken);
+    }
+
+    public async Task HandleActionChangedAsync(CatActionChangedIntegrationEvent @event, CancellationToken cancellationToken = default)
+    {
+        if (@event.ActionId != Guid.Empty && !_processedActionIds.TryAdd(@event.ActionId, 0))
+        {
+            return;
+        }
+
+        if (string.Equals(@event.Action, "Fight", StringComparison.OrdinalIgnoreCase))
+        {
+            if (_cats.TryGetValue(@event.ActorCatId, out var actor) && actor.IsAlive)
+            {
+                actor.ApplyEffect(-10.0, 5.0, -10.0, VitalsEffectReason.FightDamage.ToString(), @event.OccurredOn);
+                await FlushVitalsEventsAsync(actor, @event.OccurredOn, cancellationToken);
+            }
+
+            if (_cats.TryGetValue(@event.TargetCatId, out var target) && target.IsAlive)
+            {
+                target.ApplyEffect(-10.0, 5.0, -10.0, VitalsEffectReason.FightDamage.ToString(), @event.OccurredOn);
+                await FlushVitalsEventsAsync(target, @event.OccurredOn, cancellationToken);
+            }
+        }
+        else if (string.Equals(@event.Action, "Lick", StringComparison.OrdinalIgnoreCase))
+        {
+            if (_cats.TryGetValue(@event.ActorCatId, out var actor) && actor.IsAlive)
+            {
+                actor.ApplyEffect(0.0, 0.0, 10.0, VitalsEffectReason.LickingBoost.ToString(), @event.OccurredOn);
+                await FlushVitalsEventsAsync(actor, @event.OccurredOn, cancellationToken);
+            }
+
+            if (_cats.TryGetValue(@event.TargetCatId, out var target) && target.IsAlive)
+            {
+                target.ApplyEffect(0.0, 0.0, 10.0, VitalsEffectReason.LickingBoost.ToString(), @event.OccurredOn);
+                await FlushVitalsEventsAsync(target, @event.OccurredOn, cancellationToken);
+            }
+        }
+    }
+
+    public async Task TickAsync(TimeSpan deltaTime, DateTimeOffset now, CancellationToken cancellationToken = default)
+    {
+        foreach (var vitals in _cats.Values)
+        {
+            if (!vitals.IsAlive)
+            {
+                continue;
+            }
+
+            vitals.Tick(deltaTime, now);
+            await FlushVitalsEventsAsync(vitals, now, cancellationToken);
+        }
+    }
+
+    private async Task FlushVitalsEventsAsync(CatVitals vitals, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var domainEvents = vitals.DomainEvents.ToList();
+        vitals.ClearDomainEvents();
+
+        foreach (var domainEvent in domainEvents)
+        {
+            if (domainEvent is CatDiedDomainEvent died)
+            {
+                var deathEvent = new CatDiedIntegrationEvent(
+                    Guid.NewGuid(),
+                    died.CatId,
+                    died.DiedAt,
+                    died.Reason.ToString(),
+                    now
+                );
+                await _vitalsPublisher.PublishCatDiedAsync(deathEvent, cancellationToken);
+            }
+            else if (domainEvent is CatVitalsUpdatedDomainEvent updated)
+            {
+                var deathTime = vitals.CalculateDeathTime(now);
+                var stateEvent = new CatStateUpdatedIntegrationEvent(
+                    Guid.NewGuid(),
+                    updated.CatId,
+                    (int)Math.Round(updated.Health),
+                    (int)Math.Round(updated.Hunger),
+                    (int)Math.Round(updated.Happiness),
+                    100,
+                    deathTime,
+                    now
+                );
+                await _vitalsPublisher.PublishStateUpdatedAsync(stateEvent, cancellationToken);
+            }
+        }
     }
 }
