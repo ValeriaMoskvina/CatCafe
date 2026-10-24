@@ -20,8 +20,13 @@ public class Cat : AggregateRoot<Guid>
     public CatStateSnapshot State { get; private set; } = null!;
     public Position CurrentPosition { get; private set; }
     public CatActionType CurrentAction { get; private set; }
+    public long MovementVersion { get; private set; }
 
     public bool IsAlive => State != null && State.Health > 0 && (State.DeathTime == default || State.DeathTime > DateTimeOffset.UtcNow);
+
+    private Cat() : base(Guid.Empty)
+    {
+    }
 
     public Cat(
         Guid id,
@@ -103,5 +108,21 @@ public class Cat : AggregateRoot<Guid>
     {
         CurrentPosition = position;
         CurrentAction = action;
+    }
+
+    public void UpdateMovement(Position position, CatActionType action, long movementVersion)
+    {
+        CurrentPosition = position;
+        CurrentAction = action;
+        MovementVersion = movementVersion;
+    }
+
+    public void MarkDead(DateTimeOffset deathTime)
+    {
+        var currentSatiety = State?.Satiety ?? 0;
+        var currentHappiness = State?.Happiness ?? 0;
+        var currentEnergy = State?.Energy ?? 0;
+        State = new CatStateSnapshot(currentSatiety, currentHappiness, 0, currentEnergy, deathTime);
+        AddDomainEvent(new CatDiedDomainEvent(Id, deathTime, DateTimeOffset.UtcNow));
     }
 }

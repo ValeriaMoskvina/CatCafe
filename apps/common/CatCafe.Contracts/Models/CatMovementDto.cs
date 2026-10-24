@@ -6,4 +6,5 @@ public sealed record CatMovementDto(
     PositionDto StartPosition,
     PositionDto TargetPosition,
     float Speed,
-    DateTimeOffset StartedAt);
+    DateTimeOffset StartedAt,
+    Guid CatId = default);
