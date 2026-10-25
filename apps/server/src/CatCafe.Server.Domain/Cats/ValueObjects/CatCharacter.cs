@@ -2,19 +2,17 @@ using CatCafe.Server.Domain.Cats.Enums;
 
 namespace CatCafe.Server.Domain.Cats.ValueObjects;
 
-public sealed record CatCharacter(
-    Temperament Temperament,
-    double SatietyCoefficient,
-    double HappinessCoefficient,
-    double TactilityCoefficient,
-    double EnergyCoefficient
-)
+public sealed record CatCharacter(CharacterType Type, string Name)
 {
-    public static CatCharacter Default() => new(
-        Temperament.Normal,
-        SatietyCoefficient: 1.0,
-        HappinessCoefficient: 1.0,
-        TactilityCoefficient: 1.0,
-        EnergyCoefficient: 1.0
-    );
+    public static CatCharacter Aggressive => new(CharacterType.Aggressive, "Агрессивный");
+    public static CatCharacter Normal => new(CharacterType.Normal, "Нормик");
+    public static CatCharacter Friendly => new(CharacterType.Friendly, "Добрый");
+
+    public static CatCharacter FromType(CharacterType type) => type switch
+    {
+        CharacterType.Aggressive => Aggressive,
+        CharacterType.Normal => Normal,
+        CharacterType.Friendly => Friendly,
+        _ => Normal
+    };
 }
