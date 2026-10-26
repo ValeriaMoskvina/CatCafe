@@ -6,6 +6,17 @@ namespace CatCafe.CatsWorker.Domain.Entities;
 
 public class CatVitals
 {
+    public const double MaxStatValue = 100.0;
+    public const double MinStatValue = 0.0;
+    public const double InitialHealth = 100.0;
+    public const double InitialHunger = 0.0;
+    public const double InitialHappiness = 100.0;
+
+    public const double DefaultHungerRatePerSecond = 2.0 / 60.0;
+    public const double DefaultHappinessDecayRatePerSecond = 1.5 / 60.0;
+    public const double DefaultStarvationDamagePerSecond = 5.0 / 60.0;
+    public const double DefaultDepressionDamagePerSecond = 5.0 / 60.0;
+
     private readonly List<IDomainEvent> _domainEvents = [];
 
     public Guid Id { get; private set; }
@@ -26,12 +37,22 @@ public class CatVitals
 
     public static CatVitals Create(Guid id, CatCoefficients coefficients, DateTimeOffset now)
     {
+        if (id == Guid.Empty)
+        {
+            throw new ArgumentException("Идентификатор кота не может быть пустым.", nameof(id));
+        }
+
+        if (coefficients.Tactility <= 0.0 || coefficients.Happiness <= 0.0 || coefficients.Satiety <= 0.0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(coefficients), "Коэффициенты кота должны быть строго больше 0.");
+        }
+
         return new CatVitals
         {
             Id = id,
-            Health = 100.0,
-            Hunger = 0.0,
-            Happiness = 100.0,
+            Health = InitialHealth,
+            Hunger = InitialHunger,
+            Happiness = InitialHappiness,
             Coefficients = coefficients,
             IsAlive = true,
             DeathReason = null,
@@ -40,95 +61,111 @@ public class CatVitals
         };
     }
 
-    public void ApplyHungerDecay(TimeSpan deltaTime, DateTimeOffset now)
+    public void ApplyHungerDecay(
+        TimeSpan deltaTime,
+        DateTimeOffset now,
+        double hungerRatePerSecond = DefaultHungerRatePerSecond,
+        double starvationDamagePerSecond = DefaultStarvationDamagePerSecond)
     {
-        if (!IsAlive)
+        if (!IsAlive || deltaTime <= TimeSpan.Zero)
         {
             return;
         }
 
-        var satietyRate = Math.Max(0.1, Coefficients.Satiety);
-        var hungerDelta = (deltaTime.TotalMinutes * 2.0) / satietyRate;
-        Hunger = Math.Clamp(Hunger + hungerDelta, 0.0, 100.0);
+        double seconds = deltaTime.TotalSeconds;
+        double hungerIncrease = hungerRatePerSecond * seconds / Coefficients.Satiety;
+        Hunger = Math.Min(MaxStatValue, Hunger + hungerIncrease);
 
-        if (Hunger >= 100.0)
+        if (Hunger >= MaxStatValue)
         {
-            var healthDelta = deltaTime.TotalMinutes * 5.0;
-            Health = Math.Clamp(Health - healthDelta, 0.0, 100.0);
-            if (Health <= 0.0)
+            double healthLoss = starvationDamagePerSecond * seconds;
+            Health = Math.Max(MinStatValue, Health - healthLoss);
+
+            if (Health <= MinStatValue)
             {
-                IsAlive = false;
-                DeathReason = Enums.DeathReason.Starvation;
-                DiedAt = now;
-                _domainEvents.Add(new CatDiedDomainEvent(Id, DeathReason.Value, now));
+                MarkAsDead(Enums.DeathReason.Starvation, now);
             }
         }
+
+        LastUpdatedAt = now;
     }
 
-    public void ApplyHappinessDecay(TimeSpan deltaTime, DateTimeOffset now)
+    public void ApplyHappinessDecay(
+        TimeSpan deltaTime,
+        DateTimeOffset now,
+        double happinessDecayRatePerSecond = DefaultHappinessDecayRatePerSecond,
+        double depressionDamagePerSecond = DefaultDepressionDamagePerSecond)
     {
-        if (!IsAlive)
+        if (!IsAlive || deltaTime <= TimeSpan.Zero)
         {
             return;
         }
 
-        var happinessRate = Math.Max(0.1, Coefficients.Happiness);
-        var happinessDelta = (deltaTime.TotalMinutes * 1.5) / happinessRate;
-        Happiness = Math.Clamp(Happiness - happinessDelta, 0.0, 100.0);
+        double seconds = deltaTime.TotalSeconds;
+        double happinessLoss = happinessDecayRatePerSecond * seconds / Coefficients.Happiness;
+        Happiness = Math.Max(MinStatValue, Happiness - happinessLoss);
 
-        if (Happiness <= 0.0)
+        if (Happiness <= MinStatValue)
         {
-            var healthDelta = deltaTime.TotalMinutes * 5.0;
-            Health = Math.Clamp(Health - healthDelta, 0.0, 100.0);
-            if (Health <= 0.0)
+            double healthLoss = depressionDamagePerSecond * seconds;
+            Health = Math.Max(MinStatValue, Health - healthLoss);
+
+            if (Health <= MinStatValue)
             {
-                IsAlive = false;
-                DeathReason = Enums.DeathReason.Depression;
-                DiedAt = now;
-                _domainEvents.Add(new CatDiedDomainEvent(Id, DeathReason.Value, now));
+                MarkAsDead(Enums.DeathReason.Depression, now);
             }
         }
+
+        LastUpdatedAt = now;
     }
 
-    public void ApplyEffect(double deltaHealth, double deltaHunger, double deltaHappiness, string reason, DateTimeOffset now)
+    public void ApplyEffect(
+        double deltaHealth,
+        double deltaHunger,
+        double deltaHappiness,
+        string reason,
+        DateTimeOffset now)
     {
         if (!IsAlive)
         {
             return;
         }
 
-        Health = Math.Clamp(Health + deltaHealth, 0.0, 100.0);
-        Hunger = Math.Clamp(Hunger + deltaHunger, 0.0, 100.0);
-        Happiness = Math.Clamp(Happiness + deltaHappiness, 0.0, 100.0);
+        double adjustedDeltaHappiness = deltaHappiness;
+        if (deltaHappiness > 0.0 && reason.Contains("Pet", StringComparison.OrdinalIgnoreCase))
+        {
+            adjustedDeltaHappiness *= Coefficients.Tactility;
+        }
+
+        Health = Math.Clamp(Health + deltaHealth, MinStatValue, MaxStatValue);
+        Hunger = Math.Clamp(Hunger + deltaHunger, MinStatValue, MaxStatValue);
+        Happiness = Math.Clamp(Happiness + adjustedDeltaHappiness, MinStatValue, MaxStatValue);
+
         LastUpdatedAt = now;
 
-        if (Health <= 0.0)
+        if (Health <= MinStatValue)
         {
-            IsAlive = false;
-            DeathReason = reason.Contains("Depression", StringComparison.OrdinalIgnoreCase)
-                ? Enums.DeathReason.Depression
-                : (reason.Contains("Starvation", StringComparison.OrdinalIgnoreCase)
-                    ? Enums.DeathReason.Starvation
-                    : Enums.DeathReason.Injuries);
-            DiedAt = now;
-            _domainEvents.Add(new CatDiedDomainEvent(Id, DeathReason.Value, now));
+            Enums.DeathReason deathReason = deltaHealth < 0.0
+                ? Enums.DeathReason.Injuries
+                : Enums.DeathReason.Depression;
+
+            MarkAsDead(deathReason, now);
+            return;
         }
-        else
-        {
-            _domainEvents.Add(new CatVitalsUpdatedDomainEvent(Id, Health, Hunger, Happiness, now));
-        }
+
+        _domainEvents.Add(new CatVitalsUpdatedDomainEvent(Id, Health, Hunger, Happiness, now));
     }
 
     public void Tick(TimeSpan deltaTime, DateTimeOffset now)
     {
-        if (!IsAlive)
+        if (!IsAlive || deltaTime <= TimeSpan.Zero)
         {
             return;
         }
 
-        var initialHealth = Health;
-        var initialHunger = Hunger;
-        var initialHappiness = Happiness;
+        double initialHealth = Health;
+        double initialHunger = Hunger;
+        double initialHappiness = Happiness;
 
         ApplyHungerDecay(deltaTime, now);
         if (!IsAlive)
@@ -142,14 +179,16 @@ public class CatVitals
             return;
         }
 
-        LastUpdatedAt = now;
+        bool statsChanged = Math.Abs(Health - initialHealth) > 0.0001 ||
+                            Math.Abs(Hunger - initialHunger) > 0.0001 ||
+                            Math.Abs(Happiness - initialHappiness) > 0.0001;
 
-        if (Math.Abs(Health - initialHealth) > 0.001 ||
-            Math.Abs(Hunger - initialHunger) > 0.001 ||
-            Math.Abs(Happiness - initialHappiness) > 0.001)
+        if (statsChanged)
         {
             _domainEvents.Add(new CatVitalsUpdatedDomainEvent(Id, Health, Hunger, Happiness, now));
         }
+
+        LastUpdatedAt = now;
     }
 
     public DateTimeOffset? CalculateDeathTime(DateTimeOffset fromTime)
@@ -172,6 +211,15 @@ public class CatVitals
 
         var minDuration = starvationDuration < depressionDuration ? starvationDuration : depressionDuration;
         return fromTime.Add(minDuration);
+    }
+
+    private void MarkAsDead(DeathReason reason, DateTimeOffset now)
+    {
+        Health = MinStatValue;
+        IsAlive = false;
+        DeathReason = reason;
+        DiedAt = now;
+        _domainEvents.Add(new CatDiedDomainEvent(Id, reason, now));
     }
 
     public void ClearDomainEvents()
