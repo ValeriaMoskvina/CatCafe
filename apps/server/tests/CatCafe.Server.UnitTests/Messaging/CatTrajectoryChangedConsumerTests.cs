@@ -10,6 +10,7 @@ using FluentAssertions;
 using MassTransit;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
+using Xunit;
 
 namespace CatCafe.Server.UnitTests.Messaging;
 
@@ -30,11 +31,11 @@ public class CatTrajectoryChangedConsumerTests
     }
 
     [Fact]
-    public async Task Consume_WhenCatExistsAndVersionIsNewer_UpdatesCatMovementAndBroadcasts()
+    public async Task Consume_WhenCatExistsAndNewerVersion_UpdatesCatAndBroadcastsMovement()
     {
         var catId = Guid.NewGuid();
         var cat = CreateTestCat(catId);
-        cat.UpdateMovement(new Position(0, 0), CatActionType.Stand, 1);
+        cat.UpdateMovement(new Position(1, 1), CatActionType.Stand, 2);
 
         _catRepositoryMock
             .Setup(r => r.GetByIdAsync(catId, It.IsAny<CancellationToken>()))
@@ -43,11 +44,11 @@ public class CatTrajectoryChangedConsumerTests
         var eventMessage = new CatTrajectoryChangedIntegrationEvent(
             EventId: Guid.NewGuid(),
             CatId: catId,
-            MovementVersion: 2,
+            MovementVersion: 5,
             Action: "Walk",
-            StartPosition: new PositionDto(0, 0),
-            TargetPosition: new PositionDto(10.5f, 20.5f),
-            Speed: 2.0f,
+            StartPosition: new PositionDto(1, 1),
+            TargetPosition: new PositionDto(10, 10),
+            Speed: 2.5f,
             StartedAt: DateTimeOffset.UtcNow,
             OccurredOn: DateTimeOffset.UtcNow);
 
@@ -57,19 +58,25 @@ public class CatTrajectoryChangedConsumerTests
 
         await _consumer.Consume(consumeContextMock.Object);
 
-        cat.MovementVersion.Should().Be(2);
-        cat.CurrentPosition.X.Should().Be(10.5f);
-        cat.CurrentPosition.Y.Should().Be(20.5f);
+        cat.MovementVersion.Should().Be(5);
+        cat.CurrentPosition.X.Should().Be(10);
+        cat.CurrentPosition.Y.Should().Be(10);
         cat.CurrentAction.Should().Be(CatActionType.Walk);
 
         _catRepositoryMock.Verify(r => r.UpdateAsync(cat, It.IsAny<CancellationToken>()), Times.Once);
         _broadcasterMock.Verify(b => b.BroadcastCatMovedAsync(
-            It.Is<CatMovementDto>(m => m.CatId == catId && m.MovementVersion == 2 && m.Speed == 2.0f),
+            It.Is<CatMovementDto>(m =>
+                m.CatId == catId &&
+                m.MovementVersion == 5 &&
+                m.Action == "Walk" &&
+                m.TargetPosition.X == 10 &&
+                m.TargetPosition.Y == 10 &&
+                m.Speed == 2.5f),
             It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
-    public async Task Consume_WhenMovementVersionIsStale_IgnoresEventAndDoesNotBroadcast()
+    public async Task Consume_WhenCatExistsAndOlderOrEqualVersion_IgnoresMovementWithoutBroadcasting()
     {
         var catId = Guid.NewGuid();
         var cat = CreateTestCat(catId);
@@ -143,8 +150,9 @@ public class CatTrajectoryChangedConsumerTests
             color: CoatColor.Orange,
             breed: CatBreed.MaineCoon,
             character: CatCharacter.Default(),
+            coefficients: CatCoefficients.Default(),
             birthday: DateTimeOffset.UtcNow.AddYears(-2),
-            initialState: CatStateSnapshot.Initial(DateTimeOffset.UtcNow.AddDays(7)),
+            initialState: CatStateSnapshot.Initial(),
             initialPosition: new Position(0, 0));
     }
 }

@@ -8,6 +8,8 @@ namespace CatCafe.Server.Domain.Cats.Services;
 
 public class CatCreationDomainService : ICatCreationDomainService
 {
+    public static readonly Position DefaultEntrancePosition = new(10f, 10f);
+
     public Result<Cat> CreateCat(
         User owner,
         string name,
@@ -15,7 +17,8 @@ public class CatCreationDomainService : ICatCreationDomainService
         CoatColor color,
         CatBreed breed,
         CatCharacter character,
-        Position initialPosition)
+        CatCoefficients? coefficients = null,
+        Position? initialPosition = null)
     {
         if (owner == null) throw new ArgumentNullException(nameof(owner));
         if (!owner.CanAddCat())
@@ -24,6 +27,9 @@ public class CatCreationDomainService : ICatCreationDomainService
         }
 
         var catId = Guid.NewGuid();
+        var spawnPosition = initialPosition ?? DefaultEntrancePosition;
+        var catCoefficients = coefficients ?? CatCoefficients.Default();
+
         var cat = new Cat(
             id: catId,
             ownerId: owner.Id,
@@ -32,9 +38,10 @@ public class CatCreationDomainService : ICatCreationDomainService
             color: color,
             breed: breed,
             character: character,
+            coefficients: catCoefficients,
             birthday: DateTimeOffset.UtcNow,
-            initialState: CatStateSnapshot.Initial(DateTimeOffset.UtcNow.AddDays(30)),
-            initialPosition: initialPosition
+            initialState: CatStateSnapshot.Initial(),
+            initialPosition: spawnPosition
         );
 
         var addResult = owner.AddCat(catId);

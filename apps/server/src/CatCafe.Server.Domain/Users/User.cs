@@ -11,9 +11,15 @@ public class User : AggregateRoot<Guid>
 
     public string UserName { get; private set; } = string.Empty;
     public string Email { get; private set; } = string.Empty;
+    public string PasswordHash { get; private set; } = string.Empty;
+
+    public uint Version { get; private set; }
+
     public IReadOnlyCollection<Guid> CatIds => _catIds.AsReadOnly();
 
-    public User(Guid id, string userName, string email) : base(id)
+    protected User() : base(default) { }
+
+    public User(Guid id, string userName, string email, string passwordHash = "") : base(id)
     {
         UserName = !string.IsNullOrWhiteSpace(userName) 
             ? userName 
@@ -21,6 +27,12 @@ public class User : AggregateRoot<Guid>
         Email = !string.IsNullOrWhiteSpace(email) 
             ? email 
             : throw new ArgumentException("Email cannot be empty.", nameof(email));
+        PasswordHash = passwordHash;
+    }
+
+    public void SetPasswordHash(string passwordHash)
+    {
+        PasswordHash = passwordHash ?? throw new ArgumentNullException(nameof(passwordHash));
     }
 
     public bool CanAddCat() => _catIds.Count < MaxCatsAllowed;

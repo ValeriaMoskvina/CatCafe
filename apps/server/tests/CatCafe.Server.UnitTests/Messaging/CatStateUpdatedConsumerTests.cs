@@ -10,6 +10,7 @@ using FluentAssertions;
 using MassTransit;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
+using Xunit;
 
 namespace CatCafe.Server.UnitTests.Messaging;
 
@@ -57,9 +58,8 @@ public class CatStateUpdatedConsumerTests
         await _consumer.Consume(consumeContextMock.Object);
 
         cat.State.Health.Should().Be(85);
-        cat.State.Satiety.Should().Be(30);
+        cat.State.Hunger.Should().Be(30);
         cat.State.Happiness.Should().Be(90);
-        cat.State.Energy.Should().Be(75);
         cat.State.DeathTime.Should().Be(deathTime);
 
         _catRepositoryMock.Verify(r => r.UpdateAsync(cat, It.IsAny<CancellationToken>()), Times.Once);
@@ -112,8 +112,9 @@ public class CatStateUpdatedConsumerTests
             color: CoatColor.Black,
             breed: CatBreed.BritishShorthair,
             character: CatCharacter.Default(),
+            coefficients: CatCoefficients.Default(),
             birthday: DateTimeOffset.UtcNow.AddYears(-1),
-            initialState: CatStateSnapshot.Initial(DateTimeOffset.UtcNow.AddDays(7)),
+            initialState: CatStateSnapshot.Initial(),
             initialPosition: new Position(0, 0));
     }
 }

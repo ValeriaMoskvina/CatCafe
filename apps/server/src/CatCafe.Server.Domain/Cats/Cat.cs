@@ -16,17 +16,18 @@ public class Cat : AggregateRoot<Guid>
     public CoatColor Color { get; private set; }
     public CatBreed Breed { get; private set; }
     public CatCharacter Character { get; private set; } = null!;
+    public CatCoefficients Coefficients { get; private set; } = null!;
     
     public CatStateSnapshot State { get; private set; } = null!;
-    public Position CurrentPosition { get; private set; }
-    public CatActionType CurrentAction { get; private set; }
-    public long MovementVersion { get; private set; }
+    public CatMovement Movement { get; private set; } = null!;
+
+    public Position CurrentPosition => Movement.StartPosition;
+    public CatActionType CurrentAction => Movement.Action;
+    public long MovementVersion => Movement.MovementVersion;
 
     public bool IsAlive => State != null && State.Health > 0 && (State.DeathTime == default || State.DeathTime > DateTimeOffset.UtcNow);
 
-    private Cat() : base(Guid.Empty)
-    {
-    }
+    protected Cat() : base(default) { }
 
     public Cat(
         Guid id,
@@ -36,6 +37,7 @@ public class Cat : AggregateRoot<Guid>
         CoatColor color,
         CatBreed breed,
         CatCharacter character,
+        CatCoefficients coefficients,
         DateTimeOffset birthday,
         CatStateSnapshot initialState,
         Position initialPosition) : base(id)
@@ -46,12 +48,22 @@ public class Cat : AggregateRoot<Guid>
         Color = color;
         Breed = breed;
         Character = character ?? throw new ArgumentNullException(nameof(character));
+        Coefficients = coefficients ?? CatCoefficients.Default();
         Birthday = birthday;
         State = initialState ?? throw new ArgumentNullException(nameof(initialState));
-        CurrentPosition = initialPosition;
-        CurrentAction = CatActionType.Stand;
+        Movement = CatMovement.Stationary(initialPosition, CatActionType.Stand);
 
-        AddDomainEvent(new CatCreatedDomainEvent(Id, OwnerId, Name, Gender, Breed, Color, Character, DateTimeOffset.UtcNow));
+        AddDomainEvent(new CatCreatedDomainEvent(
+            Id,
+            OwnerId,
+            Name,
+            Gender,
+            Breed,
+            Color,
+            Character,
+            Coefficients,
+            initialPosition,
+            DateTimeOffset.UtcNow));
     }
 
     public Result CanInteract(Guid userId)
@@ -77,6 +89,17 @@ public class Cat : AggregateRoot<Guid>
             return canInteractResult;
         }
 
+        if (State.Hunger < 10)
+        {
+            return Result.Failure(CatErrors.AlreadyFed);
+        }
+
+        var newHunger = Math.Max(0, State.Hunger - 50);
+        var bonusHappiness = (int)(20 * Coefficients.Happiness);
+        var newHappiness = Math.Min(100, State.Happiness + bonusHappiness);
+
+        State = new CatStateSnapshot(State.Health, newHunger, newHappiness, State.DeathTime);
+
         AddDomainEvent(new CatFedDomainEvent(Id, userId, DateTimeOffset.UtcNow));
         return Result.Success();
     }
@@ -89,6 +112,11 @@ public class Cat : AggregateRoot<Guid>
             return canInteractResult;
         }
 
+        var bonusHappiness = (int)(15 * Coefficients.Tactility);
+        var newHappiness = Math.Min(100, State.Happiness + bonusHappiness);
+
+        State = new CatStateSnapshot(State.Health, State.Hunger, newHappiness, State.DeathTime);
+
         AddDomainEvent(new CatPettedDomainEvent(Id, userId, DateTimeOffset.UtcNow));
         return Result.Success();
     }
@@ -96,33 +124,54 @@ public class Cat : AggregateRoot<Guid>
     public void UpdateState(CatStateSnapshot newState)
     {
         State = newState ?? throw new ArgumentNullException(nameof(newState));
-        AddDomainEvent(new CatStateUpdatedDomainEvent(Id, newState, DateTimeOffset.UtcNow));
 
         if (!IsAlive)
         {
             AddDomainEvent(new CatDiedDomainEvent(Id, newState.DeathTime, DateTimeOffset.UtcNow));
         }
+        else
+        {
+            AddDomainEvent(new CatStateUpdatedDomainEvent(Id, newState, DateTimeOffset.UtcNow));
+        }
     }
 
-    public void UpdatePosition(Position position, CatActionType action)
+    public void UpdateMovement(CatMovement newMovement)
     {
-        CurrentPosition = position;
-        CurrentAction = action;
+        if (newMovement == null) throw new ArgumentNullException(nameof(newMovement));
+
+        if (newMovement.MovementVersion <= Movement.MovementVersion)
+        {
+            return;
+        }
+
+        Movement = newMovement;
+        AddDomainEvent(new CatMovementUpdatedDomainEvent(Id, newMovement, DateTimeOffset.UtcNow));
     }
 
     public void UpdateMovement(Position position, CatActionType action, long movementVersion)
     {
-        CurrentPosition = position;
-        CurrentAction = action;
-        MovementVersion = movementVersion;
+        if (movementVersion <= Movement.MovementVersion)
+        {
+            return;
+        }
+
+        Movement = new CatMovement(movementVersion, action, position, position, 0f, DateTimeOffset.UtcNow);
+        AddDomainEvent(new CatMovementUpdatedDomainEvent(Id, Movement, DateTimeOffset.UtcNow));
+    }
+
+    public void StartAction(CatActionType action, Guid? targetCatId = null)
+    {
+        if (!IsAlive) return;
+
+        Movement = Movement with { Action = action };
+        AddDomainEvent(new CatActionStartedDomainEvent(Id, action, targetCatId, DateTimeOffset.UtcNow));
     }
 
     public void MarkDead(DateTimeOffset deathTime)
     {
-        var currentSatiety = State?.Satiety ?? 0;
+        var currentHunger = State?.Hunger ?? 0;
         var currentHappiness = State?.Happiness ?? 0;
-        var currentEnergy = State?.Energy ?? 0;
-        State = new CatStateSnapshot(currentSatiety, currentHappiness, 0, currentEnergy, deathTime);
+        State = new CatStateSnapshot(0, currentHunger, currentHappiness, deathTime);
         AddDomainEvent(new CatDiedDomainEvent(Id, deathTime, DateTimeOffset.UtcNow));
     }
 }

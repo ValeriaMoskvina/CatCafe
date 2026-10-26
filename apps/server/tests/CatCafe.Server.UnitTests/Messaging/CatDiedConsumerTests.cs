@@ -9,6 +9,7 @@ using FluentAssertions;
 using MassTransit;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
+using Xunit;
 
 namespace CatCafe.Server.UnitTests.Messaging;
 
@@ -29,7 +30,7 @@ public class CatDiedConsumerTests
     }
 
     [Fact]
-    public async Task Consume_WhenCatExists_SetsDeadStateAndBroadcastsCatDied()
+    public async Task Consume_WhenCatExists_MarksCatAsDeadAndBroadcastsDiedEvent()
     {
         var catId = Guid.NewGuid();
         var cat = CreateTestCat(catId);
@@ -95,8 +96,9 @@ public class CatDiedConsumerTests
             color: CoatColor.White,
             breed: CatBreed.MaineCoon,
             character: CatCharacter.Default(),
+            coefficients: CatCoefficients.Default(),
             birthday: DateTimeOffset.UtcNow.AddYears(-3),
-            initialState: CatStateSnapshot.Initial(DateTimeOffset.UtcNow.AddDays(7)),
+            initialState: CatStateSnapshot.Initial(),
             initialPosition: new Position(0, 0));
     }
 }

@@ -2,11 +2,16 @@ using CatCafe.Contracts;
 using CatCafe.Contracts.Events;
 using CatCafe.Server.Application.Common.Interfaces;
 using CatCafe.Server.Domain.Cats.Repositories;
+using CatCafe.Server.Domain.Common;
+using CatCafe.Server.Domain.Maps.Repositories;
+using CatCafe.Server.Domain.Users.Repositories;
 using CatCafe.Server.Infrastructure.Broadcasting;
 using CatCafe.Server.Infrastructure.Configuration;
+using CatCafe.Server.Infrastructure.Messaging;
 using CatCafe.Server.Infrastructure.Messaging.Consumers;
 using CatCafe.Server.Infrastructure.Persistence;
-using CatCafe.Server.Infrastructure.Persistence.Repositories;
+using CatCafe.Server.Infrastructure.Persistence.Outbox;
+using CatCafe.Server.Infrastructure.Repositories;
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -16,25 +21,40 @@ namespace CatCafe.Server.Infrastructure;
 
 public static class DependencyInjection
 {
-    public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
+    public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration, string? connectionString = null)
     {
         services.Configure<RabbitMqOptions>(configuration.GetSection(RabbitMqOptions.SectionName));
         var rabbitMqOptions = configuration.GetSection(RabbitMqOptions.SectionName).Get<RabbitMqOptions>() ?? new RabbitMqOptions();
 
-        var connectionString = configuration.GetConnectionString("DefaultConnection") 
+        var dbConnectionString = connectionString 
+            ?? configuration.GetConnectionString("DefaultConnection") 
             ?? configuration.GetConnectionString("Postgres");
 
-        if (!string.IsNullOrWhiteSpace(connectionString))
-        {
-            services.AddDbContext<CatCafeDbContext>(options => options.UseNpgsql(connectionString));
-        }
-        else
-        {
-            services.AddDbContext<CatCafeDbContext>(options => options.UseInMemoryDatabase("CatCafeInMemory"));
-        }
-
-        services.AddScoped<ICatRepository, CatRepository>();
+        services.AddSingleton<OutboxSaveChangesInterceptor>();
         services.AddSignalR();
+
+        services.AddDbContext<CatCafeDbContext>((sp, options) =>
+        {
+            var interceptor = sp.GetRequiredService<OutboxSaveChangesInterceptor>();
+            if (!string.IsNullOrWhiteSpace(dbConnectionString))
+            {
+                options.UseNpgsql(dbConnectionString);
+            }
+            else
+            {
+                options.UseInMemoryDatabase("CatCafeInMemory");
+            }
+            options.AddInterceptors(interceptor);
+        });
+
+        services.AddScoped<IUnitOfWork, UnitOfWork>();
+        services.AddScoped<IUserRepository, UserRepository>();
+        services.AddScoped<ICatRepository, CatRepository>();
+        services.AddScoped<IMapRepository, MapRepository>();
+
+        services.AddSingleton<IRabbitMqPublisher, RabbitMqPublisher>();
+        services.AddHostedService<OutboxProcessorBackgroundService>();
+
         services.AddScoped<ICatEventsBroadcaster, SignalRCatEventsBroadcaster>();
 
         services.AddMassTransit(x =>

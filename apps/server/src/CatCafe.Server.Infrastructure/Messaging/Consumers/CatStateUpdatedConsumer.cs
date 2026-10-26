@@ -34,13 +34,11 @@ public class CatStateUpdatedConsumer : IConsumer<CatStateUpdatedIntegrationEvent
             return;
         }
 
-        var deathTime = message.DeathTime ?? DateTimeOffset.MaxValue;
         var newState = new CatStateSnapshot(
-            satiety: message.Hunger,
-            happiness: message.Happiness,
             health: message.Health,
-            energy: message.Energy,
-            deathTime: deathTime);
+            hunger: message.Hunger,
+            happiness: message.Happiness,
+            deathTime: message.DeathTime ?? default);
 
         cat.UpdateState(newState);
         await _catRepository.UpdateAsync(cat, context.CancellationToken);
