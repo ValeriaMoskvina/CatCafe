@@ -4,9 +4,10 @@ namespace CatCafe.Server.Domain.Cats.Errors;
 
 public static class CatErrors
 {
-    public static readonly Error NotOwner = new("Cat.NotOwner", "User is not authorized to interact with this cat.");
-    public static readonly Error AlreadyDead = new("Cat.AlreadyDead", "Cannot interact with a deceased cat.");
-    public static readonly Error EmptyName = new("Cat.EmptyName", "Cat name cannot be empty.");
-    public static readonly Error InvalidOwner = new("Cat.InvalidOwner", "Owner ID cannot be empty.");
+    public static readonly Error NotFound = Error.NotFound("Cat.NotFound", "Кошка с указанным идентификатором не найдена.");
+    public static readonly Error NotOwner = Error.Validation("Cat.NotOwner", "Пользователь не является владельцем этой кошки.");
+    public static readonly Error AlreadyDead = Error.Validation("Cat.AlreadyDead", "Невозможно взаимодействовать с умершей кошкой.");
+    public static readonly Error AlreadyFed = Error.Validation("Cat.AlreadyFed", "Кошка уже сыта.");
+    public static readonly Error EmptyName = Error.Validation("Cat.EmptyName", "Имя кошки не может быть пустым.");
+    public static readonly Error InvalidOwner = Error.Validation("Cat.InvalidOwner", "Идентификатор владельца не может быть пустым.");
 }
-

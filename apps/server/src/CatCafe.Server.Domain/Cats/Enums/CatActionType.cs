@@ -2,12 +2,10 @@ namespace CatCafe.Server.Domain.Cats.Enums;
 
 public enum CatActionType
 {
-    Stand,
-    Sit,
-    Walk,
-    Sleep,
-    Eat,
-    BeingPetted,
-    Fight,
-    Cuddle
+    Stand = 1,
+    Walk = 2,
+    Eat = 3,
+    Pet = 4,
+    Lick = 5,
+    Fight = 6
 }

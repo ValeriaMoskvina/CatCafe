@@ -2,22 +2,19 @@ namespace CatCafe.Server.Domain.Cats.ValueObjects;
 
 public sealed record CatStateSnapshot
 {
-    public int Satiety { get; }
-    public int Happiness { get; }
     public int Health { get; }
-    public int Energy { get; }
+    public int Hunger { get; }
+    public int Happiness { get; }
     public DateTimeOffset DeathTime { get; }
 
-    public CatStateSnapshot(int satiety, int happiness, int health, int energy, DateTimeOffset deathTime)
+    public CatStateSnapshot(int health, int hunger, int happiness, DateTimeOffset deathTime = default)
     {
-        Satiety = Math.Clamp(satiety, 0, 100);
-        Happiness = Math.Clamp(happiness, 0, 100);
         Health = Math.Clamp(health, 0, 100);
-        Energy = Math.Clamp(energy, 0, 100);
+        Hunger = Math.Clamp(hunger, 0, 100);
+        Happiness = Math.Clamp(happiness, 0, 100);
         DeathTime = deathTime;
     }
 
-    public static CatStateSnapshot Initial(DateTimeOffset estimatedDeathTime) =>
-        new(satiety: 100, happiness: 100, health: 100, energy: 100, deathTime: estimatedDeathTime);
+    public static CatStateSnapshot Initial() =>
+        new(health: 100, hunger: 0, happiness: 100, deathTime: default);
 }
-

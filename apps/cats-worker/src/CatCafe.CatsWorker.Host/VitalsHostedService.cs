@@ -4,10 +4,6 @@ using Microsoft.Extensions.Logging;
 
 namespace CatCafe.CatsWorker.Host;
 
-/// <summary>
-/// Фоновый сервис периодического пересчета витальных показателей кошек (голод, счастье, здоровье).
-/// Запускает цикл пересчета каждую секунду.
-/// </summary>
 public class VitalsHostedService : BackgroundService
 {
     private static readonly TimeSpan TickInterval = TimeSpan.FromSeconds(1);
@@ -25,7 +21,7 @@ public class VitalsHostedService : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        _logger.LogInformation("Запуск таймера деградации виталов Cat-Worker с интервалом {IntervalMs} мс", TickInterval.TotalMilliseconds);
+        _logger.LogInformation("Vitals degradation timer started with interval {IntervalMs} ms", TickInterval.TotalMilliseconds);
 
         using var timer = new PeriodicTimer(TickInterval);
         DateTimeOffset lastTickTime = DateTimeOffset.UtcNow;
@@ -38,7 +34,7 @@ public class VitalsHostedService : BackgroundService
 
             try
             {
-                // TODO: Вызывать _vitalsEngine.TickAsync(deltaTime, now, stoppingToken)
+                await _vitalsEngine.TickAsync(deltaTime, now, stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -46,10 +42,10 @@ public class VitalsHostedService : BackgroundService
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Ошибка выполнения тика пересчета виталов кошек");
+                _logger.LogError(ex, "Error while ticking cat vitals");
             }
         }
 
-        _logger.LogInformation("Таймер деградации виталов Cat-Worker остановлен");
+        _logger.LogInformation("Vitals degradation timer stopped");
     }
 }

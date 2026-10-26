@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\CatCafe.CatsWorker.Domain\CatCafe.CatsWorker.Domain.csproj" />
+    <ProjectReference Include="..\..\..\common\CatCafe.Contracts\CatCafe.Contracts.csproj" />
   </ItemGroup>
 
   <ItemGroup>

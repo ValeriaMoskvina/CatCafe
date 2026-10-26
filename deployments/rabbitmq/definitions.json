@@ -1,0 +1,244 @@
+{
+  "rabbit_version": "3.13.0",
+  "rabbitmq_version": "3.13.0",
+  "vhosts": [
+    {
+      "name": "/"
+    }
+  ],
+  "users": [
+    {
+      "name": "catcafe",
+      "password_hash": "EjRWeNoEcUBAwk5pTjumwl/3pBlrJdwyCA1lm2Qa56AFKL+Z",
+      "hashing_algorithm": "rabbit_password_hashing_sha256",
+      "tags": [
+        "administrator"
+      ]
+    }
+  ],
+  "permissions": [
+    {
+      "user": "catcafe",
+      "vhost": "/",
+      "configure": ".*",
+      "write": ".*",
+      "read": ".*"
+    }
+  ],
+  "topic_permissions": [],
+  "parameters": [],
+  "global_parameters": [],
+  "policies": [],
+  "queues": [
+    {
+      "name": "cats-brain.events",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum",
+        "x-dead-letter-exchange": "catcafe.events.dlx",
+        "x-delivery-limit": 5
+      }
+    },
+    {
+      "name": "cats-worker.events",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum",
+        "x-dead-letter-exchange": "catcafe.events.dlx",
+        "x-delivery-limit": 5
+      }
+    },
+    {
+      "name": "catcafe-server.events",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum",
+        "x-dead-letter-exchange": "catcafe.events.dlx",
+        "x-delivery-limit": 5
+      }
+    },
+    {
+      "name": "cats-brain.events.dlq",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum"
+      }
+    },
+    {
+      "name": "cats-worker.events.dlq",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum"
+      }
+    },
+    {
+      "name": "catcafe-server.events.dlq",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum"
+      }
+    }
+  ],
+  "exchanges": [
+    {
+      "name": "catcafe.events",
+      "vhost": "/",
+      "type": "topic",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
+    },
+    {
+      "name": "catcafe.events.dlx",
+      "vhost": "/",
+      "type": "topic",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
+    }
+  ],
+  "bindings": [
+    {
+      "source": "catcafe.events",
+      "vhost": "/",
+      "destination": "cats-brain.events",
+      "destination_type": "queue",
+      "routing_key": "cat.created",
+      "arguments": {}
+    },
+    {
+      "source": "catcafe.events",
+      "vhost": "/",
+      "destination": "cats-brain.events",
+      "destination_type": "queue",
+      "routing_key": "cat.interaction.*",
+      "arguments": {}
+    },
+    {
+      "source": "catcafe.events",
+      "vhost": "/",
+      "destination": "cats-brain.events",
+      "destination_type": "queue",
+      "routing_key": "cat.died",
+      "arguments": {}
+    },
+    {
+      "source": "catcafe.events",
+      "vhost": "/",
+      "destination": "cats-worker.events",
+      "destination_type": "queue",
+      "routing_key": "cat.created",
+      "arguments": {}
+    },
+    {
+      "source": "catcafe.events",
+      "vhost": "/",
+      "destination": "cats-worker.events",
+      "destination_type": "queue",
+      "routing_key": "cat.interaction.*",
+      "arguments": {}
+    },
+    {
+      "source": "catcafe.events",
+      "vhost": "/",
+      "destination": "cats-worker.events",
+      "destination_type": "queue",
+      "routing_key": "cat.vitals.effect",
+      "arguments": {}
+    },
+    {
+      "source": "catcafe.events",
+      "vhost": "/",
+      "destination": "cats-worker.events",
+      "destination_type": "queue",
+      "routing_key": "cat.movement.action-changed",
+      "arguments": {}
+    },
+    {
+      "source": "catcafe.events",
+      "vhost": "/",
+      "destination": "catcafe-server.events",
+      "destination_type": "queue",
+      "routing_key": "cat.movement.*",
+      "arguments": {}
+    },
+    {
+      "source": "catcafe.events",
+      "vhost": "/",
+      "destination": "catcafe-server.events",
+      "destination_type": "queue",
+      "routing_key": "cat.state.*",
+      "arguments": {}
+    },
+    {
+      "source": "catcafe.events",
+      "vhost": "/",
+      "destination": "catcafe-server.events",
+      "destination_type": "queue",
+      "routing_key": "cat.died",
+      "arguments": {}
+    },
+    {
+      "source": "catcafe.events.dlx",
+      "vhost": "/",
+      "destination": "cats-brain.events.dlq",
+      "destination_type": "queue",
+      "routing_key": "cats-brain.events",
+      "arguments": {}
+    },
+    {
+      "source": "catcafe.events.dlx",
+      "vhost": "/",
+      "destination": "cats-brain.events.dlq",
+      "destination_type": "queue",
+      "routing_key": "#",
+      "arguments": {}
+    },
+    {
+      "source": "catcafe.events.dlx",
+      "vhost": "/",
+      "destination": "cats-worker.events.dlq",
+      "destination_type": "queue",
+      "routing_key": "cats-worker.events",
+      "arguments": {}
+    },
+    {
+      "source": "catcafe.events.dlx",
+      "vhost": "/",
+      "destination": "cats-worker.events.dlq",
+      "destination_type": "queue",
+      "routing_key": "#",
+      "arguments": {}
+    },
+    {
+      "source": "catcafe.events.dlx",
+      "vhost": "/",
+      "destination": "catcafe-server.events.dlq",
+      "destination_type": "queue",
+      "routing_key": "catcafe-server.events",
+      "arguments": {}
+    },
+    {
+      "source": "catcafe.events.dlx",
+      "vhost": "/",
+      "destination": "catcafe-server.events.dlq",
+      "destination_type": "queue",
+      "routing_key": "#",
+      "arguments": {}
+    }
+  ]
+}
