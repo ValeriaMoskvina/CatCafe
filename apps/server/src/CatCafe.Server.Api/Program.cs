@@ -10,6 +10,7 @@ builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.AddProblemDetails();
 builder.Services.AddSignalR();
+builder.Services.AddHealthChecks();
 builder.Services.AddScoped<ICafeNotificationService, CafeNotificationService>();
 
 builder.Services.AddApplication();
@@ -25,6 +26,9 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 app.UseAuthorization();
+
+app.MapHealthChecks("/health/live");
+app.MapHealthChecks("/health/ready");
 
 app.MapControllers();
 app.MapHub<CafeHub>("/hubs/cafe");

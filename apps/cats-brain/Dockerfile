@@ -1,23 +1,27 @@
 FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
 WORKDIR /src
 
-COPY src/GoodNightApp.SharedCore/*.csproj src/GoodNightApp.SharedCore/
-COPY src/GoodNightApp.Domain/*.csproj src/GoodNightApp.Domain/
-COPY src/GoodNightApp.Application/*.csproj src/GoodNightApp.Application/
-COPY src/GoodNightApp.Infrastructure/*.csproj src/GoodNightApp.Infrastructure/
-COPY src/GoodNightApp.Api/*.csproj src/GoodNightApp.Api/
+COPY ["Directory.Build.props", "./"]
+COPY ["apps/common/CatCafe.Contracts/CatCafe.Contracts.csproj", "apps/common/CatCafe.Contracts/"]
+COPY ["apps/cats-brain/src/CatCafe.CatsBrain.Domain/CatCafe.CatsBrain.Domain.csproj", "apps/cats-brain/src/CatCafe.CatsBrain.Domain/"]
+COPY ["apps/cats-brain/src/CatCafe.CatsBrain.Application/CatCafe.CatsBrain.Application.csproj", "apps/cats-brain/src/CatCafe.CatsBrain.Application/"]
+COPY ["apps/cats-brain/src/CatCafe.CatsBrain.Infrastructure/CatCafe.CatsBrain.Infrastructure.csproj", "apps/cats-brain/src/CatCafe.CatsBrain.Infrastructure/"]
+COPY ["apps/cats-brain/src/CatCafe.CatsBrain.Host/CatCafe.CatsBrain.Host.csproj", "apps/cats-brain/src/CatCafe.CatsBrain.Host/"]
 
-RUN dotnet restore "src/GoodNightApp.Api/GoodNightApp.Api.csproj"
+RUN dotnet restore "apps/cats-brain/src/CatCafe.CatsBrain.Host/CatCafe.CatsBrain.Host.csproj"
 
-COPY src/ src/
-RUN dotnet publish "src/GoodNightApp.Api/GoodNightApp.Api.csproj" -c Release -o /app/publish --no-restore
+COPY ["apps/common/CatCafe.Contracts/", "apps/common/CatCafe.Contracts/"]
+COPY ["apps/cats-brain/src/", "apps/cats-brain/src/"]
+
+WORKDIR "/src/apps/cats-brain/src/CatCafe.CatsBrain.Host"
+RUN dotnet publish "CatCafe.CatsBrain.Host.csproj" -c Release -o /app/publish /p:UseAppHost=false --no-restore
 
 FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS runtime
 WORKDIR /app
 COPY --from=build /app/publish .
 
-RUN apt-get update && apt-get install -y ca-certificates curl && update-ca-certificates && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
 
 EXPOSE 8080
 
-ENTRYPOINT ["dotnet", "GoodNightApp.Api.dll"]
+ENTRYPOINT ["dotnet", "CatCafe.CatsBrain.Host.dll"]

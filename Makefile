@@ -25,7 +25,7 @@ infra-up:
 	docker-compose --env-file .env -f deployments/docker-compose.yml up -d minio rabbitmq postgres
 
 server-build:
-	docker build -t server apps/server
+	docker build -t server -f apps/server/Dockerfile .
 
 server-run:
 	docker run -p $(SERVER_PORT):8080 server
@@ -37,7 +37,7 @@ server-rm:
 	docker rm $$(docker ps -a -q --filter ancestor=server)
 
 frontend-build:
-	docker build -t frontend apps/frontend
+	docker build -t frontend -f apps/frontend/Dockerfile .
 
 frontend-run:
 	docker run -p $(FRONTEND_PORT):3000 frontend
@@ -49,7 +49,7 @@ frontend-rm:
 	docker rm $$(docker ps -a -q --filter ancestor=frontend)
 
 cats-worker-build:
-	docker build -t cats-worker apps/cats-worker
+	docker build -t cats-worker -f apps/cats-worker/Dockerfile .
 
 cats-worker-run:
 	docker run cats-worker
@@ -61,7 +61,7 @@ cats-worker-rm:
 	docker rm $$(docker ps -a -q --filter ancestor=cats-worker)
 
 cats-brain-build:
-	docker build -t cats-brain apps/cats-brain
+	docker build -t cats-brain -f apps/cats-brain/Dockerfile .
 
 cats-brain-run:
 	docker run cats-brain
