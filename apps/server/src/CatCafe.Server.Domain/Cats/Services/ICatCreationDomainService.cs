@@ -14,5 +14,6 @@ public interface ICatCreationDomainService
         CoatColor color,
         CatBreed breed,
         CatCharacter character,
-        Position initialPosition);
+        CatCoefficients? coefficients = null,
+        Position? initialPosition = null);
 }

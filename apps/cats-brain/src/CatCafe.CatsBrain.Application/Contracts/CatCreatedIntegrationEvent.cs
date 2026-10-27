@@ -3,9 +3,6 @@ using CatCafe.CatsBrain.Domain.ValueObjects;
 
 namespace CatCafe.CatsBrain.Application.Contracts;
 
-/// <summary>
-/// Входящее интеграционное событие от Server: создан новый кот.
-/// </summary>
 public sealed record CatCreatedIntegrationEvent(
     Guid CatId,
     Guid OwnerId,

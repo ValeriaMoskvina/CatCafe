@@ -12,6 +12,7 @@ public sealed record CatCreatedDomainEvent(
     CatBreed Breed,
     CoatColor Color,
     CatCharacter Character,
+    CatCoefficients Coefficients,
+    Position InitialPosition,
     DateTimeOffset OccurredOn
 ) : IDomainEvent;
-

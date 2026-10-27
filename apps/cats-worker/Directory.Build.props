@@ -1,6 +1,5 @@
 <Project>
   <PropertyGroup>
-    <!-- Отключение внешнего компилятора VBCSCompiler для стабильной сборки в песочницах и контейнерах без прав на Named Pipes -->
     <UseSharedCompilation>false</UseSharedCompilation>
   </PropertyGroup>
 </Project>

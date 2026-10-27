@@ -1,36 +1,61 @@
-using CatCafe.CatsWorker.Application.Contracts;
 using CatCafe.CatsWorker.Application.Ports;
-using CatCafe.CatsWorker.Infrastructure.Configuration;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
+using CatCafe.Contracts;
+using CatCafe.Contracts.Events;
+using MassTransit;
 
 namespace CatCafe.CatsWorker.Infrastructure.Messaging;
 
-/// <summary>
-/// Адаптер публикации событий обновления виталов и смерти кошек в RabbitMQ.
-/// </summary>
 public class RabbitMqVitalsPublisher : ICatVitalsPublisher
 {
-    private readonly RabbitMqOptions _options;
-    private readonly ILogger<RabbitMqVitalsPublisher> _logger;
+    private readonly IPublishEndpoint _publishEndpoint;
 
-    public RabbitMqVitalsPublisher(
-        IOptions<RabbitMqOptions> options,
-        ILogger<RabbitMqVitalsPublisher> logger)
+    public RabbitMqVitalsPublisher(IPublishEndpoint publishEndpoint)
     {
-        _options = options.Value;
-        _logger = logger;
+        _publishEndpoint = publishEndpoint;
     }
 
     public Task PublishStateUpdatedAsync(CatStateUpdatedIntegrationEvent @event, CancellationToken cancellationToken = default)
     {
-        // TODO: Сериализовать @event в JSON и отправить с RoutingKey: "cat.state.updated"
-        throw new NotImplementedException("TODO: Реализовать отправку cat.state.updated");
+        return _publishEndpoint.Publish(@event, context =>
+        {
+            context.SetRoutingKey(EventRoutingKeys.CatStateUpdated);
+        }, cancellationToken);
     }
 
     public Task PublishCatDiedAsync(CatDiedIntegrationEvent @event, CancellationToken cancellationToken = default)
     {
-        // TODO: Сериализовать @event в JSON и отправить с RoutingKey: "cat.died"
-        throw new NotImplementedException("TODO: Реализовать отправку cat.died");
+        return _publishEndpoint.Publish(@event, context =>
+        {
+            context.SetRoutingKey(EventRoutingKeys.CatDied);
+        }, cancellationToken);
+    }
+
+    public Task PublishStateUpdatedAsync(Application.Contracts.CatStateUpdatedIntegrationEvent @event, CancellationToken cancellationToken = default)
+    {
+        var mapped = new CatStateUpdatedIntegrationEvent(
+            Guid.NewGuid(),
+            @event.CatId,
+            (int)Math.Round(@event.Health),
+            (int)Math.Round(@event.Hunger),
+            (int)Math.Round(@event.Happiness),
+            100,
+            null,
+            @event.UpdatedAt
+        );
+
+        return PublishStateUpdatedAsync(mapped, cancellationToken);
+    }
+
+    public Task PublishCatDiedAsync(Application.Contracts.CatDiedIntegrationEvent @event, CancellationToken cancellationToken = default)
+    {
+        var mapped = new CatDiedIntegrationEvent(
+            Guid.NewGuid(),
+            @event.CatId,
+            @event.DiedAt,
+            @event.Reason.ToString(),
+            @event.DiedAt
+        );
+
+        return PublishCatDiedAsync(mapped, cancellationToken);
     }
 }

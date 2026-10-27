@@ -1,11 +1,5 @@
 namespace CatCafe.CatsBrain.Domain.ValueObjects;
 
-/// <summary>
-/// Физиологические коэффициенты кота:
-/// - Tactility: коэффициент тактильности (восприимчивость к поглаживаниям).
-/// - Happiness: коэффициент радости (устойчивость настроения).
-/// - Satiety: коэффициент сытости (скорость метаболизма).
-/// </summary>
 public readonly record struct CatCoefficients(
     double Tactility,
     double Happiness,

@@ -1,6 +1,4 @@
-using System.Diagnostics.CodeAnalysis;
 using CatCafe.CatsWorker.Application.Contracts;
-using CatCafe.CatsWorker.Domain.Entities;
 
 namespace CatCafe.CatsWorker.Application.Ports;
 
@@ -9,14 +7,12 @@ namespace CatCafe.CatsWorker.Application.Ports;
 /// </summary>
 public interface IVitalsEngine
 {
-    int TrackedCatsCount { get; }
-    IReadOnlyCollection<CatVitals> TrackedCats { get; }
-
-    bool TryGetCat(Guid catId, [NotNullWhen(true)] out CatVitals? vitals);
-    bool TryAddCat(CatVitals vitals);
-    bool TryRemoveCat(Guid catId, [NotNullWhen(true)] out CatVitals? vitals);
-
     Task HandleCatCreatedAsync(CatCreatedIntegrationEvent @event, CancellationToken cancellationToken = default);
+    Task HandleCatCreatedAsync(Contracts.CatCreatedIntegrationEvent @event, CancellationToken cancellationToken = default);
     Task HandleVitalsEffectAsync(CatVitalsEffectIntegrationEvent @event, CancellationToken cancellationToken = default);
+    Task HandleVitalsEffectAsync(Contracts.CatVitalsEffectIntegrationEvent @event, CancellationToken cancellationToken = default);
+    Task HandleActionChangedAsync(CatActionChangedIntegrationEvent @event, CancellationToken cancellationToken = default);
+    Task HandleCatFedAsync(CatFedIntegrationEvent @event, CancellationToken cancellationToken = default);
+    Task HandleCatPettedAsync(CatPettedIntegrationEvent @event, CancellationToken cancellationToken = default);
     Task TickAsync(TimeSpan deltaTime, DateTimeOffset now, CancellationToken cancellationToken = default);
 }
