@@ -29,33 +29,4 @@ public class RabbitMqVitalsPublisher : ICatVitalsPublisher
             context.SetRoutingKey(EventRoutingKeys.CatDied);
         }, cancellationToken);
     }
-
-    public Task PublishStateUpdatedAsync(Application.Contracts.CatStateUpdatedIntegrationEvent @event, CancellationToken cancellationToken = default)
-    {
-        var mapped = new CatStateUpdatedIntegrationEvent(
-            Guid.NewGuid(),
-            @event.CatId,
-            (int)Math.Round(@event.Health),
-            (int)Math.Round(@event.Hunger),
-            (int)Math.Round(@event.Happiness),
-            100,
-            null,
-            @event.UpdatedAt
-        );
-
-        return PublishStateUpdatedAsync(mapped, cancellationToken);
-    }
-
-    public Task PublishCatDiedAsync(Application.Contracts.CatDiedIntegrationEvent @event, CancellationToken cancellationToken = default)
-    {
-        var mapped = new CatDiedIntegrationEvent(
-            Guid.NewGuid(),
-            @event.CatId,
-            @event.DiedAt,
-            @event.Reason.ToString(),
-            @event.DiedAt
-        );
-
-        return PublishCatDiedAsync(mapped, cancellationToken);
-    }
 }

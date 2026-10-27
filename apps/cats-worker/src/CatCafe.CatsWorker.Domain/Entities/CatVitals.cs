@@ -232,15 +232,6 @@ public class CatVitals
         return fromTime.Add(minDuration);
     }
 
-    private void MarkAsDead(DeathReason reason, DateTimeOffset now)
-    {
-        Health = MinStatValue;
-        IsAlive = false;
-        DeathReason = reason;
-        DiedAt = now;
-        _domainEvents.Add(new CatDiedDomainEvent(Id, reason, now));
-    }
-
     public void ClearDomainEvents()
     {
         _domainEvents.Clear();

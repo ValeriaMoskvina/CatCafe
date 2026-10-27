@@ -1,7 +1,8 @@
-using CatCafe.CatsWorker.Application.Contracts;
 using CatCafe.CatsWorker.Application.Services;
 using CatCafe.CatsWorker.Domain.ValueObjects;
 using CatCafe.CatsWorker.UnitTests.Mocks;
+using CatCafe.Contracts.Events;
+using CatCafe.Contracts.Models;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace CatCafe.CatsWorker.UnitTests;
@@ -13,9 +14,21 @@ public class HandleCatCreatedTests
     {
         var engine = new VitalsEngine(new DummyCatVitalsPublisher(), NullLogger<VitalsEngine>.Instance);
         var catId = Guid.NewGuid();
-        var coefficients = new CatCoefficients(1.3, 0.9, 1.1);
+        var coefficientsDto = new CatCoefficientsDto(1.3f, 0.9f, 1.1f);
         var createdAt = DateTimeOffset.UtcNow;
-        var @event = new CatCreatedIntegrationEvent(catId, Guid.NewGuid(), "Мурзик", coefficients, createdAt);
+        var @event = new CatCreatedIntegrationEvent(
+            Guid.NewGuid(),
+            catId,
+            Guid.NewGuid(),
+            "Мурзик",
+            "Дворовый",
+            "Рыжий",
+            "Кот",
+            "Спокойный",
+            coefficientsDto,
+            new PositionDto(10f, 10f),
+            createdAt
+        );
 
         await engine.HandleCatCreatedAsync(@event);
 
@@ -26,7 +39,9 @@ public class HandleCatCreatedTests
         Assert.Equal(100.0, vitals.Health);
         Assert.Equal(0.0, vitals.Hunger);
         Assert.Equal(100.0, vitals.Happiness);
-        Assert.Equal(coefficients, vitals.Coefficients);
+        Assert.Equal(1.3, vitals.Coefficients.Tactility, precision: 2);
+        Assert.Equal(0.9, vitals.Coefficients.Happiness, precision: 2);
+        Assert.Equal(1.1, vitals.Coefficients.Satiety, precision: 2);
         Assert.True(vitals.IsAlive);
     }
 
@@ -43,10 +58,34 @@ public class HandleCatCreatedTests
     {
         var engine = new VitalsEngine(new DummyCatVitalsPublisher(), NullLogger<VitalsEngine>.Instance);
         var catId = Guid.NewGuid();
-        var coefficients = new CatCoefficients(1.0, 1.0, 1.0);
+        var coefficientsDto = new CatCoefficientsDto(1.0f, 1.0f, 1.0f);
         var createdAt = DateTimeOffset.UtcNow;
-        var event1 = new CatCreatedIntegrationEvent(catId, Guid.NewGuid(), "Барсик", coefficients, createdAt);
-        var event2 = new CatCreatedIntegrationEvent(catId, Guid.NewGuid(), "Барсик Клон", coefficients, createdAt);
+        var event1 = new CatCreatedIntegrationEvent(
+            Guid.NewGuid(),
+            catId,
+            Guid.NewGuid(),
+            "Барсик",
+            "Британец",
+            "Серый",
+            "Кот",
+            "Игривый",
+            coefficientsDto,
+            new PositionDto(10f, 10f),
+            createdAt
+        );
+        var event2 = new CatCreatedIntegrationEvent(
+            Guid.NewGuid(),
+            catId,
+            Guid.NewGuid(),
+            "Барсик Клон",
+            "Британец",
+            "Серый",
+            "Кот",
+            "Игривый",
+            coefficientsDto,
+            new PositionDto(10f, 10f),
+            createdAt
+        );
 
         await engine.HandleCatCreatedAsync(event1);
         await engine.HandleCatCreatedAsync(event2);

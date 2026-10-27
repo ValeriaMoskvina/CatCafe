@@ -1,5 +1,5 @@
-using CatCafe.CatsWorker.Application.Contracts;
 using CatCafe.CatsWorker.Application.Ports;
+using CatCafe.Contracts.Events;
 
 namespace CatCafe.CatsWorker.UnitTests.Mocks;
 

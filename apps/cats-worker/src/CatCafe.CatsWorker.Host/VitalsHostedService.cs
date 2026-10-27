@@ -24,12 +24,12 @@ public class VitalsHostedService : BackgroundService
         _logger.LogInformation("Vitals degradation timer started with interval {IntervalMs} ms", TickInterval.TotalMilliseconds);
 
         using var timer = new PeriodicTimer(TickInterval);
-        DateTimeOffset lastTickTime = DateTimeOffset.UtcNow;
+        var lastTickTime = DateTimeOffset.UtcNow;
 
         while (!stoppingToken.IsCancellationRequested && await timer.WaitForNextTickAsync(stoppingToken))
         {
-            DateTimeOffset now = DateTimeOffset.UtcNow;
-            TimeSpan deltaTime = now - lastTickTime;
+            var now = DateTimeOffset.UtcNow;
+            var deltaTime = now - lastTickTime;
             lastTickTime = now;
 
             try
