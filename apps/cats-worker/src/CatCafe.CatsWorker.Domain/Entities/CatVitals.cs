@@ -78,7 +78,7 @@ public class CatVitals
 
         if (Hunger >= MaxStatValue)
         {
-            double healthLoss = starvationDamagePerSecond * seconds;
+            var healthLoss = starvationDamagePerSecond * seconds;
             Health = Math.Max(MinStatValue, Health - healthLoss);
 
             if (Health <= MinStatValue)
@@ -90,20 +90,6 @@ public class CatVitals
         LastUpdatedAt = now;
     }
 
-    private void MarkAsDead(DeathReason reason, DateTimeOffset now)
-    {
-        if (!IsAlive)
-        {
-            return;
-        }
-
-        Health = MinStatValue;
-        IsAlive = false;
-        DeathReason = reason;
-        DiedAt = now;
-        _domainEvents.Add(new CatDiedDomainEvent(Id, reason, now));
-    }
-    
     public void ApplyHappinessDecay(
         TimeSpan deltaTime,
         DateTimeOffset now,
@@ -121,7 +107,7 @@ public class CatVitals
 
         if (Happiness <= MinStatValue)
         {
-            double healthLoss = depressionDamagePerSecond * seconds;
+            var healthLoss = depressionDamagePerSecond * seconds;
             Health = Math.Max(MinStatValue, Health - healthLoss);
 
             if (Health <= MinStatValue)
@@ -145,7 +131,7 @@ public class CatVitals
             return;
         }
 
-        double adjustedDeltaHappiness = deltaHappiness;
+        var adjustedDeltaHappiness = deltaHappiness;
         if (deltaHappiness > 0.0 && reason.Contains("Pet", StringComparison.OrdinalIgnoreCase))
         {
             adjustedDeltaHappiness *= Coefficients.Tactility;
@@ -248,5 +234,19 @@ public class CatVitals
     public void ClearDomainEvents()
     {
         _domainEvents.Clear();
+    }
+
+    private void MarkAsDead(DeathReason reason, DateTimeOffset now)
+    {
+        if (!IsAlive)
+        {
+            return;
+        }
+
+        Health = MinStatValue;
+        IsAlive = false;
+        DeathReason = reason;
+        DiedAt = now;
+        _domainEvents.Add(new CatDiedDomainEvent(Id, reason, now));
     }
 }
