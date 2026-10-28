@@ -35,6 +35,9 @@ public class SimulationHostedService : BackgroundService
             {
                 break;
             }
+            catch (NotImplementedException)
+            {
+            }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Simulation tick error");

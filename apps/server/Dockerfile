@@ -1,23 +1,27 @@
 FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
 WORKDIR /src
 
-COPY src/GoodNightApp.SharedCore/*.csproj src/GoodNightApp.SharedCore/
-COPY src/GoodNightApp.Domain/*.csproj src/GoodNightApp.Domain/
-COPY src/GoodNightApp.Application/*.csproj src/GoodNightApp.Application/
-COPY src/GoodNightApp.Infrastructure/*.csproj src/GoodNightApp.Infrastructure/
-COPY src/GoodNightApp.Api/*.csproj src/GoodNightApp.Api/
+COPY ["Directory.Build.props", "./"]
+COPY ["apps/common/CatCafe.Contracts/CatCafe.Contracts.csproj", "apps/common/CatCafe.Contracts/"]
+COPY ["apps/server/src/CatCafe.Server.Domain/CatCafe.Server.Domain.csproj", "apps/server/src/CatCafe.Server.Domain/"]
+COPY ["apps/server/src/CatCafe.Server.Application/CatCafe.Server.Application.csproj", "apps/server/src/CatCafe.Server.Application/"]
+COPY ["apps/server/src/CatCafe.Server.Infrastructure/CatCafe.Server.Infrastructure.csproj", "apps/server/src/CatCafe.Server.Infrastructure/"]
+COPY ["apps/server/src/CatCafe.Server.Api/CatCafe.Server.Api.csproj", "apps/server/src/CatCafe.Server.Api/"]
 
-RUN dotnet restore "src/GoodNightApp.Api/GoodNightApp.Api.csproj"
+RUN dotnet restore "apps/server/src/CatCafe.Server.Api/CatCafe.Server.Api.csproj"
 
-COPY src/ src/
-RUN dotnet publish "src/GoodNightApp.Api/GoodNightApp.Api.csproj" -c Release -o /app/publish --no-restore
+COPY ["apps/common/CatCafe.Contracts/", "apps/common/CatCafe.Contracts/"]
+COPY ["apps/server/src/", "apps/server/src/"]
+
+WORKDIR "/src/apps/server/src/CatCafe.Server.Api"
+RUN dotnet publish "CatCafe.Server.Api.csproj" -c Release -o /app/publish /p:UseAppHost=false --no-restore
 
 FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS runtime
 WORKDIR /app
 COPY --from=build /app/publish .
 
-RUN apt-get update && apt-get install -y ca-certificates curl && update-ca-certificates && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
 
 EXPOSE 8080
 
-ENTRYPOINT ["dotnet", "GoodNightApp.Api.dll"]
+ENTRYPOINT ["dotnet", "CatCafe.Server.Api.dll"]

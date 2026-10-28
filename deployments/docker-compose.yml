@@ -64,7 +64,8 @@ services:
 
   server:
     build:
-      context: ../apps/server
+      context: ..
+      dockerfile: apps/server/Dockerfile
     container_name: catcafe-server
     ports:
       - "${SERVER_PORT:-8080}:8080"
@@ -81,12 +82,19 @@ services:
         condition: service_healthy
       postgres:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8080/health/ready || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
     networks:
       - catcafe-net
 
   cats-brain:
     build:
-      context: ../apps/cats-brain
+      context: ..
+      dockerfile: apps/cats-brain/Dockerfile
     container_name: catcafe-cats-brain
     environment:
       - DOTNET_ENVIRONMENT=Development
@@ -98,14 +106,19 @@ services:
     depends_on:
       rabbitmq:
         condition: service_healthy
-      postgres:
-        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8080/health/ready || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
     networks:
       - catcafe-net
 
   cats-worker:
     build:
-      context: ../apps/cats-worker
+      context: ..
+      dockerfile: apps/cats-worker/Dockerfile
     container_name: catcafe-cats-worker
     environment:
       - DOTNET_ENVIRONMENT=Development
@@ -117,12 +130,18 @@ services:
     depends_on:
       rabbitmq:
         condition: service_healthy
-      postgres:
-        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8080/health/ready || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
     networks:
       - catcafe-net
 
   frontend:
+    profiles:
+      - frontend
     build:
       context: ../apps/frontend
     container_name: catcafe-frontend
