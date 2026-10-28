@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
+using CatCafe.CatsWorker.Application.Configuration;
 using CatCafe.CatsWorker.Application.Ports;
 using CatCafe.CatsWorker.Domain.Entities;
 using CatCafe.CatsWorker.Domain.Enums;
@@ -7,6 +8,7 @@ using CatCafe.CatsWorker.Domain.Events;
 using CatCafe.CatsWorker.Domain.ValueObjects;
 using CatCafe.Contracts.Events;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace CatCafe.CatsWorker.Application.Services;
 
@@ -18,6 +20,7 @@ public class VitalsEngine : IVitalsEngine
 {
     private readonly ICatVitalsPublisher _vitalsPublisher;
     private readonly ILogger<VitalsEngine> _logger;
+    private readonly VitalsEngineOptions _options;
     private readonly ConcurrentDictionary<Guid, CatVitals> _cats = new();
     private readonly ConcurrentDictionary<Guid, byte> _processedActionIds = new();
 
@@ -27,10 +30,20 @@ public class VitalsEngine : IVitalsEngine
 
     public IReadOnlyCollection<CatVitals> Cats => _cats.Values.ToList().AsReadOnly();
 
-    public VitalsEngine(ICatVitalsPublisher vitalsPublisher, ILogger<VitalsEngine> logger)
+    public VitalsEngine(
+        ICatVitalsPublisher vitalsPublisher,
+        ILogger<VitalsEngine> logger,
+        IOptions<VitalsEngineOptions>? options = null)
     {
         _vitalsPublisher = vitalsPublisher;
         _logger = logger;
+        _options = options?.Value ?? new VitalsEngineOptions();
+
+        _logger.LogInformation(
+            "VitalsEngine инициализирован: Голод={HungerRate:F1}%/мин, Тоска={HappinessDecay:F1}%/мин, Урон={HealthDamage:F1}%/мин",
+            _options.HungerIncreasePerMinute,
+            _options.HappinessDecreasePerMinute,
+            _options.HealthDamagePerMinute);
     }
 
     public bool TryAddCat(CatVitals vitals)
@@ -84,7 +97,12 @@ public class VitalsEngine : IVitalsEngine
 
         _logger.LogInformation("Кот {CatId} ({CatName}) успешно зарегистрирован в VitalsEngine", @event.CatId, @event.Name);
 
-        var deathTime = vitals.CalculateDeathTime(@event.OccurredOn);
+        var deathTime = vitals.CalculateDeathTime(
+            @event.OccurredOn,
+            _options.HungerIncreasePerMinute,
+            _options.HappinessDecreasePerMinute,
+            _options.HealthDamagePerMinute);
+
         var stateEvent = new CatStateUpdatedIntegrationEvent(
             Guid.NewGuid(),
             vitals.Id,
@@ -185,6 +203,10 @@ public class VitalsEngine : IVitalsEngine
 
     public async Task TickAsync(TimeSpan deltaTime, DateTimeOffset now, CancellationToken cancellationToken = default)
     {
+        var hungerRatePerSecond = _options.HungerIncreasePerMinute / 60.0;
+        var happinessDecayRatePerSecond = _options.HappinessDecreasePerMinute / 60.0;
+        var damageRatePerSecond = _options.HealthDamagePerMinute / 60.0;
+
         foreach (var vitals in _cats.Values)
         {
             if (!vitals.IsAlive)
@@ -192,7 +214,14 @@ public class VitalsEngine : IVitalsEngine
                 continue;
             }
 
-            vitals.Tick(deltaTime, now);
+            vitals.Tick(
+                deltaTime,
+                now,
+                hungerRatePerSecond,
+                happinessDecayRatePerSecond,
+                damageRatePerSecond,
+                damageRatePerSecond);
+
             await FlushVitalsEventsAsync(vitals, now, cancellationToken);
         }
     }
@@ -217,7 +246,12 @@ public class VitalsEngine : IVitalsEngine
             }
             else if (domainEvent is CatVitalsUpdatedDomainEvent updated)
             {
-                var deathTime = vitals.CalculateDeathTime(now);
+                var deathTime = vitals.CalculateDeathTime(
+                    now,
+                    _options.HungerIncreasePerMinute,
+                    _options.HappinessDecreasePerMinute,
+                    _options.HealthDamagePerMinute);
+
                 var stateEvent = new CatStateUpdatedIntegrationEvent(
                     Guid.NewGuid(),
                     updated.CatId,

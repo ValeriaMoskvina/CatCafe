@@ -1,3 +1,4 @@
+using CatCafe.CatsWorker.Application.Configuration;
 using CatCafe.CatsWorker.Application.Ports;
 using CatCafe.CatsWorker.Infrastructure.Configuration;
 using CatCafe.CatsWorker.Infrastructure.Messaging;
