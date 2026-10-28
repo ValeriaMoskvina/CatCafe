@@ -1,0 +1,37 @@
+name: Cats Brain CI
+
+on:
+  push:
+    paths:
+      - 'apps/cats-brain/**'
+      - 'apps/common/**'
+      - '.github/workflows/cats-brain-ci.yml'
+  pull_request:
+    paths:
+      - 'apps/cats-brain/**'
+      - 'apps/common/**'
+      - '.github/workflows/cats-brain-ci.yml'
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Restore dependencies
+        run: dotnet restore apps/cats-brain/CatCafe.CatsBrain.slnx
+
+      - name: Build
+        run: dotnet build apps/cats-brain/CatCafe.CatsBrain.slnx --no-restore -c Release
+
+      - name: Run Tests
+        run: dotnet test apps/cats-brain/CatCafe.CatsBrain.slnx --no-build -c Release
+
+      - name: Build Docker Image
+        run: docker build -t catcafe-cats-brain -f apps/cats-brain/Dockerfile .

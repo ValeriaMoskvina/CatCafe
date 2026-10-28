@@ -1,0 +1,23 @@
+name: Deploy and Infrastructure Validation
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  validate-infrastructure:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate Docker Compose Configuration
+        run: docker compose -f deployments/docker-compose.yml config
+
+      - name: Build All Microservice Containers
+        run: |
+          docker build -t catcafe-server -f apps/server/Dockerfile .
+          docker build -t catcafe-cats-brain -f apps/cats-brain/Dockerfile .
+          docker build -t catcafe-cats-worker -f apps/cats-worker/Dockerfile .
