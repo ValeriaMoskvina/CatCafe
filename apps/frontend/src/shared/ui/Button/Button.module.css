@@ -1,0 +1,116 @@
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-family: var(--font-family-sans, 'Manrope', sans-serif);
+  font-weight: 600;
+  border-radius: var(--radius-control, 10px);
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  white-space: nowrap;
+  user-select: none;
+  cursor: pointer;
+  border: 1px solid transparent;
+  outline: none;
+}
+
+.button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.button:focus-visible {
+  box-shadow: 0 0 0 3px rgba(153, 71, 3, 0.25);
+}
+
+/* Sizes */
+.sizeSm {
+  height: 32px;
+  padding: 0 12px;
+  font-size: 12px;
+}
+
+.sizeMd {
+  height: 42px;
+  padding: 0 18px;
+  font-size: 14px;
+}
+
+.sizeLg {
+  height: 48px;
+  padding: 0 24px;
+  font-size: 16px;
+}
+
+/* Variants */
+.variantPrimary {
+  background-color: var(--color-primary);
+  color: #ffffff;
+  box-shadow: 0 2px 8px -2px rgba(44, 36, 30, 0.08);
+}
+
+.variantPrimary:hover:not(:disabled) {
+  background-color: var(--color-primary-hover);
+  box-shadow: 0 6px 16px -2px rgba(74, 52, 38, 0.12);
+}
+
+.variantSecondary {
+  background-color: var(--color-secondary);
+  color: #ffffff;
+  box-shadow: 0 2px 8px -2px rgba(44, 36, 30, 0.08);
+}
+
+.variantSecondary:hover:not(:disabled) {
+  background-color: var(--color-secondary-hover, #37533d);
+}
+
+.variantSoft {
+  background-color: var(--color-surface-container-high);
+  color: var(--color-on-surface);
+}
+
+.variantSoft:hover:not(:disabled) {
+  background-color: var(--color-surface-container-highest, #efe0d6);
+}
+
+.variantOutline {
+  background-color: transparent;
+  border: 1px solid var(--color-outline-variant);
+  color: var(--color-on-surface);
+}
+
+.variantOutline:hover:not(:disabled) {
+  border-color: var(--color-outline);
+  background-color: var(--color-surface-container-low);
+}
+
+.variantGhost {
+  background-color: transparent;
+  color: var(--color-on-surface-variant);
+}
+
+.variantGhost:hover:not(:disabled) {
+  background-color: var(--color-surface-container);
+  color: var(--color-on-surface);
+}
+
+.disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.fullWidth {
+  width: 100%;
+}
+
+.spinner {
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
