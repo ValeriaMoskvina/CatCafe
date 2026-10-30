@@ -1,0 +1,50 @@
+.spriteWrapper {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.2s ease;
+}
+
+.flipped {
+  transform: scaleX(-1);
+}
+
+.dead {
+  opacity: 0.45;
+  filter: grayscale(80%);
+}
+
+.halo {
+  position: absolute;
+  top: -8px;
+  width: 24px;
+  height: 8px;
+  border: 2px solid #ffd700;
+  border-radius: 50%;
+  box-shadow: 0 0 8px #ffd700;
+  animation: float 2s ease-in-out infinite;
+}
+
+.dustCloud {
+  animation: rumble 0.15s ease-in-out infinite alternate;
+}
+
+@keyframes float {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes rumble {
+  0% {
+    transform: translate(-2px, -1px) rotate(-1deg);
+  }
+  100% {
+    transform: translate(2px, 2px) rotate(1deg);
+  }
+}
+
