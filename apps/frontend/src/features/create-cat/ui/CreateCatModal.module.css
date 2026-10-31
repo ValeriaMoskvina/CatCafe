@@ -1,0 +1,161 @@
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.previewBox {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 140px;
+  background: linear-gradient(180deg, var(--color-surface-container-low, #fff1e8) 0%, var(--color-surface-container-high, #f5e5dc) 100%);
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--radius-card, 16px);
+  box-shadow: inset 0 2px 6px rgba(44, 36, 30, 0.05);
+  position: relative;
+  overflow: hidden;
+}
+
+.previewBadge {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--color-outline);
+  background-color: rgba(255, 255, 255, 0.85);
+  padding: 2px 8px;
+  border-radius: 9999px;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sectionLabel {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--color-on-surface);
+}
+
+.segmentedControl {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 4px;
+  background-color: var(--color-surface-container-low);
+  border-radius: var(--radius-control, 10px);
+  border: 1px solid var(--color-outline-variant);
+}
+
+.segmentBtn {
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-on-surface-variant);
+  border-radius: var(--radius-badge, 8px);
+  transition: all 0.15s ease;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.segmentBtnActive {
+  background-color: var(--color-surface-container-lowest, #ffffff);
+  color: var(--color-primary);
+  box-shadow: 0 1px 4px rgba(44, 36, 30, 0.06);
+}
+
+.gridSelect {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+  gap: 8px;
+}
+
+.colorSwatchBtn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  background-color: var(--color-surface-container-low);
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--radius-control, 10px);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-on-surface);
+  transition: all 0.15s ease;
+}
+
+.colorSwatchBtn:hover {
+  background-color: var(--color-surface-container-high);
+}
+
+.colorSwatchBtnActive {
+  border-color: var(--color-primary);
+  background-color: var(--color-surface-container-lowest, #ffffff);
+  box-shadow: 0 0 0 2px rgba(153, 71, 3, 0.2);
+}
+
+.colorDot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+  flex-shrink: 0;
+}
+
+.characterOptions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.characterCard {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--radius-control, 10px);
+  background-color: var(--color-surface-container-low);
+  cursor: pointer;
+  transition: all 0.15s ease;
+  text-align: left;
+}
+
+.characterCard:hover {
+  background-color: var(--color-surface-container-high);
+}
+
+.characterCardActive {
+  border-color: var(--color-primary);
+  background-color: var(--color-surface-container-lowest, #ffffff);
+  box-shadow: 0 0 0 2px rgba(153, 71, 3, 0.2);
+}
+
+.characterInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.characterTitle {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--color-on-surface);
+}
+
+.characterDesc {
+  font-size: 11px;
+  color: var(--color-on-surface-variant);
+  line-height: 1.4;
+}
+
