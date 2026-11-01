@@ -87,6 +87,12 @@
   gap: 6px;
 }
 
+.vitalLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .deadOverlay {
   display: flex;
   align-items: center;

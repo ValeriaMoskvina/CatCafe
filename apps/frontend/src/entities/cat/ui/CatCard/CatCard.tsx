@@ -50,18 +50,23 @@ export const CatCard: React.FC<CatCardProps> = ({
     .filter(Boolean)
     .join(' ');
 
+  const handleCardClick = () => {
+    onSelect?.(cat.id);
+  };
+
   return (
     <div
       className={cardClasses}
-      onClick={() => onSelect?.(cat.id)}
+      onClick={handleCardClick}
       role="button"
       tabIndex={0}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
-          onSelect?.(cat.id);
+          e.preventDefault();
+          handleCardClick();
         }
       }}
-      aria-pressed={isSelected}
+      aria-label={`Котик ${cat.name}, порода ${cat.breed}`}
     >
       {isSelected && <div className={styles.selectedIndicator} />}
 
@@ -88,39 +93,46 @@ export const CatCard: React.FC<CatCardProps> = ({
         </div>
       </div>
 
-      {!isAlive ? (
+      {!isAlive && (
         <div className={styles.deadOverlay}>
           <Skull size={14} />
-          <span>Кот погиб (🪦 ghost-режим)</span>
+          <span>Питомца больше нет с нами</span>
         </div>
-      ) : (
+      )}
+
+      {isAlive && (
         <div className={styles.barsSection}>
           <ProgressBar
             value={cat.state.health}
             variant="health"
+            size="sm"
             label={
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                <Heart size={12} color="var(--color-vital-health)" /> Здоровье
+              <span className={styles.vitalLabel}>
+                <Heart size={10} /> Здоровье
               </span>
             }
             showValue
           />
+
           <ProgressBar
-            value={cat.state.hunger}
+            value={100 - cat.state.hunger}
             variant="hunger"
+            size="sm"
             label={
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                <Utensils size={12} color="var(--color-vital-hunger)" /> Голод
+              <span className={styles.vitalLabel}>
+                <Utensils size={10} /> Сытость
               </span>
             }
             showValue
           />
+
           <ProgressBar
             value={cat.state.happiness}
             variant="happiness"
+            size="sm"
             label={
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                <Sparkles size={12} color="var(--color-vital-happiness)" /> Настроение
+              <span className={styles.vitalLabel}>
+                <Sparkles size={10} /> Настроение
               </span>
             }
             showValue
