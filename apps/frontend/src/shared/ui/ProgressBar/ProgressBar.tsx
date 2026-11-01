@@ -2,10 +2,12 @@ import React from 'react';
 import styles from './ProgressBar.module.css';
 
 export type ProgressVariant = 'health' | 'hunger' | 'happiness' | 'default';
+export type ProgressSize = 'sm' | 'md' | 'lg';
 
 export interface ProgressBarProps {
-  value: number; // 0 to 100
+  value: number;
   variant?: ProgressVariant;
+  size?: ProgressSize;
   label?: React.ReactNode;
   showValue?: boolean;
   className?: string;
@@ -18,9 +20,16 @@ const variantFillClasses: Record<ProgressVariant, string> = {
   default: styles.fillDefault,
 };
 
+const sizeTrackClasses: Record<ProgressSize, string> = {
+  sm: styles.trackSm,
+  md: '',
+  lg: styles.trackLg,
+};
+
 export const ProgressBar: React.FC<ProgressBarProps> = ({
   value,
   variant = 'default',
+  size = 'md',
   label,
   showValue = false,
   className,
@@ -36,7 +45,7 @@ export const ProgressBar: React.FC<ProgressBarProps> = ({
         </div>
       )}
       <div
-        className={styles.track}
+        className={`${styles.track} ${sizeTrackClasses[size]}`}
         role="progressbar"
         aria-valuenow={Math.round(clampedValue)}
         aria-valuemin={0}
@@ -50,4 +59,3 @@ export const ProgressBar: React.FC<ProgressBarProps> = ({
     </div>
   );
 };
-
