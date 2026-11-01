@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Button, useToastStore } from '@shared/ui';
+import { Button, ProgressBar, useToastStore } from '@shared/ui';
 import { catApi, useCatStore } from '@entities/cat';
 import { APP_CONFIG } from '@shared/config';
 import { Utensils, Heart } from 'lucide-react';
@@ -15,7 +15,6 @@ export const CatActionControls: React.FC = () => {
   const [isPetting, setIsPetting] = useState(false);
   const [petCooldownRemaining, setPetCooldownRemaining] = useState(0);
 
-  // 10s cooldown timer for petting
   useEffect(() => {
     if (petCooldownRemaining <= 0) return;
 
@@ -53,7 +52,6 @@ export const CatActionControls: React.FC = () => {
         message: `${selectedCat.name} с аппетитом кушает корм.`,
       });
     } catch {
-      // Error handled by httpClient toast
     } finally {
       setIsFeeding(false);
     }
@@ -68,11 +66,10 @@ export const CatActionControls: React.FC = () => {
       setPetCooldownRemaining(APP_CONFIG.PET_COOLDOWN_SECONDS);
       showToast({
         type: 'success',
-        title: 'Мур-р-р ❤️',
-        message: `${selectedCat.name} жмурится от удовольствия!`,
+        title: 'Мур-р-р!',
+        message: `${selectedCat.name} ластится и довольно мурлычет.`,
       });
     } catch {
-      // Error handled by httpClient toast
     } finally {
       setIsPetting(false);
     }
@@ -81,18 +78,21 @@ export const CatActionControls: React.FC = () => {
   return (
     <div className={styles.container}>
       <div className={styles.titleRow}>
-        <span className={styles.title}>Выбран кот:</span>
-        <span className={styles.selectedName}>{selectedCat.name}</span>
+        <span className={styles.title}>Действия с питомцем</span>
+        {selectedCat && (
+          <span className={styles.catTarget}>
+            {selectedCat.name}
+          </span>
+        )}
       </div>
 
       <div className={styles.buttonGrid}>
         <Button
           variant="primary"
-          size="md"
           className={styles.actionButton}
+          onClick={handleFeed}
           disabled={!canFeed}
           isLoading={isFeeding}
-          onClick={handleFeed}
           leftIcon={<Utensils size={16} />}
         >
           Покормить
@@ -100,26 +100,21 @@ export const CatActionControls: React.FC = () => {
 
         <div>
           <Button
-            variant="secondary"
-            size="md"
-            fullWidth
+            variant="outline"
             className={styles.actionButton}
+            onClick={handlePet}
             disabled={!canPet}
             isLoading={isPetting}
-            onClick={handlePet}
             leftIcon={<Heart size={16} />}
           >
             {petCooldownRemaining > 0 ? `Кулдаун ${petCooldownRemaining}с` : 'Погладить'}
           </Button>
           {petCooldownRemaining > 0 && (
-            <div className={styles.cooldownProgress}>
-              <div
-                className={styles.cooldownFill}
-                style={{
-                  width: `${(petCooldownRemaining / APP_CONFIG.PET_COOLDOWN_SECONDS) * 100}%`,
-                }}
-              />
-            </div>
+            <ProgressBar
+              value={(petCooldownRemaining / APP_CONFIG.PET_COOLDOWN_SECONDS) * 100}
+              variant="default"
+              size="sm"
+            />
           )}
         </div>
       </div>
@@ -128,6 +123,8 @@ export const CatActionControls: React.FC = () => {
         <span className={styles.hint}>Действия недоступны для погибшего питомца</span>
       ) : selectedCat.state.hunger < APP_CONFIG.FEED_HUNGER_THRESHOLD ? (
         <span className={styles.hint}>Кот пока сыт (голод &lt; 10%)</span>
+      ) : petCooldownRemaining > 0 ? (
+        <span className={styles.hint}>Кот отдыхает после ласки ({petCooldownRemaining}с)</span>
       ) : null}
     </div>
   );

@@ -11,6 +11,24 @@ export interface CreateCatModalProps {
   onSuccess?: () => void;
 }
 
+const getColorDotClass = (color: string) => {
+  switch (color) {
+    case 'Orange':
+      return styles.colorDotOrange;
+    case 'Black':
+      return styles.colorDotBlack;
+    case 'White':
+      return styles.colorDotWhite;
+    case 'Grey':
+      return styles.colorDotGrey;
+    case 'Siamese':
+      return styles.colorDotSiamese;
+    case 'Calico':
+    default:
+      return styles.colorDotCalico;
+  }
+};
+
 export const CreateCatModal: React.FC<CreateCatModalProps> = ({
   isOpen,
   onClose,
@@ -78,11 +96,14 @@ export const CreateCatModal: React.FC<CreateCatModalProps> = ({
       handleClose();
       onSuccess?.();
     } catch {
-      // Error is handled by httpClient toast
     } finally {
       setIsLoading(false);
     }
   };
+
+  const selectedBreedOption = BREED_OPTIONS.find((b) => b.value === breed);
+  const selectedColorOption = COAT_COLOR_OPTIONS.find((c) => c.value === coatColor);
+  const selectedCharacterOption = CHARACTER_OPTIONS.find((ch) => ch.value === character);
 
   return (
     <Modal
@@ -101,64 +122,92 @@ export const CreateCatModal: React.FC<CreateCatModalProps> = ({
             isLoading={isLoading}
             leftIcon={<Plus size={16} />}
           >
-            Поселить в кафе
+            Приютить в кафе
           </Button>
         </>
       }
     >
-      <form onSubmit={handleSubmit} className={styles.content}>
-        {/* Dynamic Cat Sprite Preview */}
-        <div className={styles.previewBox}>
-          <span className={styles.previewBadge}>Предпросмотр</span>
-          <CatSprite
-            breed={breed}
-            coatColor={coatColor}
-            action="Stand"
-            width={120}
-            height={90}
-          />
+      <form className={styles.form} onSubmit={handleSubmit} noValidate>
+        <div className={styles.previewContainer}>
+          <div className={styles.previewStage}>
+            <div className={styles.previewStageBadge}>
+              <span className={styles.previewStageDot} />
+              <span>Предпросмотр</span>
+            </div>
+            <div className={styles.previewSpriteBox}>
+              <CatSprite
+                breed={breed}
+                coatColor={coatColor}
+                action="Stand"
+                width={110}
+                height={85}
+              />
+            </div>
+          </div>
+
+          <div className={styles.previewInfoCard}>
+            <div className={styles.previewHeaderRow}>
+              <span className={styles.previewCatName}>
+                {name.trim() || 'Без имени...'}
+              </span>
+              <span className={styles.previewStatusBadge}>
+                Готов к заселению
+              </span>
+            </div>
+
+            <div className={styles.previewBadgesRow}>
+              <span className={styles.previewPillBadge}>
+                <span className={gender === 'Male' ? styles.previewGenderMale : styles.previewGenderFemale}>
+                  {gender === 'Male' ? '♂ Кот' : '♀ Кошка'}
+                </span>
+              </span>
+              <span className={styles.previewPillBadge}>
+                {selectedBreedOption?.label || breed}
+              </span>
+              <span className={styles.previewPillBadge}>
+                {selectedColorOption?.label || coatColor}
+              </span>
+              <span className={styles.previewPillBadge}>
+                {selectedCharacterOption?.label || character}
+              </span>
+            </div>
+          </div>
         </div>
 
-        {/* Cat Name Input */}
         <Input
           label="Имя котика"
-          placeholder="Например: Барсик, Мурка, Зефир"
+          placeholder="Например: Барсик, Луна, Персик..."
           value={name}
-          onChange={(e) => {
-            setName(e.target.value);
-            if (nameError) setNameError(undefined);
-          }}
+          onChange={(e) => setName(e.target.value)}
           error={nameError}
-          hint="От 2 до 20 символов"
           disabled={isLoading}
-          autoFocus
+          maxLength={20}
+          required
         />
 
-        {/* Gender Toggle */}
         <div className={styles.section}>
-          <label className={styles.sectionLabel}>Пол</label>
+          <label className={styles.sectionLabel}>Пол питомца</label>
           <div className={styles.segmentedControl}>
             <button
               type="button"
               className={`${styles.segmentBtn} ${gender === 'Male' ? styles.segmentBtnActive : ''}`}
               onClick={() => setGender('Male')}
             >
-              <span>Кот (Male)</span>
+              <span>♂ Кот (мальчик)</span>
             </button>
             <button
               type="button"
               className={`${styles.segmentBtn} ${gender === 'Female' ? styles.segmentBtnActive : ''}`}
               onClick={() => setGender('Female')}
             >
-              <span>Кошка (Female)</span>
+              <span>♀ Кошка (девочка)</span>
             </button>
           </div>
         </div>
 
-        {/* Breed Selector */}
         <div className={styles.section}>
           <label className={styles.sectionLabel}>Порода</label>
-          <div className={styles.segmentedControl} style={{ gridTemplateColumns: 'repeat(5, 1fr)' }}>
+          <div className={styles.segmentedControlBreeds}>
             {BREED_OPTIONS.map((opt) => (
               <button
                 key={opt.value}
@@ -173,7 +222,6 @@ export const CreateCatModal: React.FC<CreateCatModalProps> = ({
           </div>
         </div>
 
-        {/* Coat Color Swatches */}
         <div className={styles.section}>
           <label className={styles.sectionLabel}>Окрас</label>
           <div className={styles.gridSelect}>
@@ -184,14 +232,13 @@ export const CreateCatModal: React.FC<CreateCatModalProps> = ({
                 className={`${styles.colorSwatchBtn} ${coatColor === opt.value ? styles.colorSwatchBtnActive : ''}`}
                 onClick={() => setCoatColor(opt.value)}
               >
-                <span className={styles.colorDot} style={{ backgroundColor: opt.colorHex }} />
+                <span className={`${styles.colorDot} ${getColorDotClass(opt.value)}`} />
                 <span>{opt.label}</span>
               </button>
             ))}
           </div>
         </div>
 
-        {/* Character Options */}
         <div className={styles.section}>
           <label className={styles.sectionLabel}>Характер</label>
           <div className={styles.characterOptions}>
@@ -203,7 +250,7 @@ export const CreateCatModal: React.FC<CreateCatModalProps> = ({
                 onClick={() => setCharacter(opt.value)}
               >
                 <div className={styles.characterInfo}>
-                  <span className={styles.characterTitle}>{opt.label}</span>
+                  <span className={styles.characterLabel}>{opt.label}</span>
                   <span className={styles.characterDesc}>{opt.description}</span>
                 </div>
               </button>
