@@ -1,0 +1,174 @@
+.inspectorCard {
+  background-color: #ffffff;
+  border-radius: 20px;
+  border: 1px solid var(--outline-variant, #dbc1b4);
+  box-shadow: 0 20px 48px -6px rgba(44, 36, 30, 0.22), 0 0 0 1px rgba(153, 71, 3, 0.08);
+  padding: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  width: 100%;
+  max-width: 340px;
+  box-sizing: border-box;
+  position: relative;
+  transition: all 0.25s ease;
+  user-select: none;
+}
+
+.headerRow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.nameGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.titleWithGender {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.catName {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--on-surface, #221a14);
+  margin: 0;
+}
+
+.genderMale {
+  color: #3b82f6;
+  font-weight: 700;
+  font-size: 1rem;
+}
+
+.genderFemale {
+  color: #ec4899;
+  font-weight: 700;
+  font-size: 1rem;
+}
+
+.breedBadge {
+  font-family: 'Manrope', sans-serif;
+  font-size: 0.75rem;
+  color: var(--on-surface-variant, #554339);
+  font-weight: 500;
+}
+
+.closeButton {
+  background: var(--surface-container-low, #fff1e8);
+  border: 1px solid var(--outline-variant, #dbc1b4);
+  border-radius: 10px;
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: var(--on-surface-variant, #554339);
+  transition: all 0.2s ease;
+}
+
+.closeButton:hover {
+  background: var(--surface-container-high, #f5e5dc);
+  color: var(--on-surface, #221a14);
+}
+
+.spriteContainer {
+  background: linear-gradient(135deg, #fffaf5 0%, #f6ece1 100%);
+  border-radius: 16px;
+  border: 1px solid var(--outline-variant, #dbc1b4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem 0;
+  position: relative;
+  overflow: hidden;
+}
+
+.actionBadgeAbsolute {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+}
+
+.traitsRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.traitPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.25rem 0.625rem;
+  border-radius: 8px;
+  background-color: var(--surface-container-low, #fff1e8);
+  border: 1px solid var(--outline-variant, #dbc1b4);
+  font-family: 'Manrope', sans-serif;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: var(--on-surface-variant, #554339);
+}
+
+.vitalsSection {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  padding: 0.75rem;
+  background-color: var(--surface-container-low, #fff1e8);
+  border: 1px solid var(--outline-variant, #dbc1b4);
+  border-radius: 12px;
+}
+
+.vitalItem {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.vitalHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-family: 'Manrope', sans-serif;
+  font-size: 0.75rem;
+}
+
+.vitalLabel {
+  color: var(--on-surface-variant, #554339);
+  font-weight: 500;
+}
+
+.vitalValue {
+  color: var(--on-surface, #221a14);
+  font-weight: 700;
+}
+
+.coordsRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 0.25rem;
+  font-family: 'Manrope', sans-serif;
+  font-size: 0.6875rem;
+  color: var(--outline, #887367);
+}
+
+.coordsLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.actionsContainer {
+  border-top: 1px solid var(--outline-variant, #dbc1b4);
+  padding-top: 0.75rem;
+}
