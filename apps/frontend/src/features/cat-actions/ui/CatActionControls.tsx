@@ -87,34 +87,40 @@ export const CatActionControls: React.FC = () => {
       </div>
 
       <div className={styles.buttonGrid}>
-        <Button
-          variant="primary"
-          className={styles.actionButton}
-          onClick={handleFeed}
-          disabled={!canFeed}
-          isLoading={isFeeding}
-          leftIcon={<Utensils size={16} />}
-        >
-          Покормить
-        </Button>
+        <div className={styles.btnCol}>
+          <Button
+            variant="primary"
+            size="sm"
+            className={styles.actionButton}
+            onClick={handleFeed}
+            disabled={!canFeed}
+            isLoading={isFeeding}
+            leftIcon={<Utensils size={14} />}
+          >
+            Покормить
+          </Button>
+        </div>
 
-        <div>
+        <div className={styles.btnCol}>
           <Button
             variant="outline"
+            size="sm"
             className={styles.actionButton}
             onClick={handlePet}
             disabled={!canPet}
             isLoading={isPetting}
-            leftIcon={<Heart size={16} />}
+            leftIcon={<Heart size={14} />}
           >
             {petCooldownRemaining > 0 ? `Кулдаун ${petCooldownRemaining}с` : 'Погладить'}
           </Button>
           {petCooldownRemaining > 0 && (
-            <ProgressBar
-              value={(petCooldownRemaining / APP_CONFIG.PET_COOLDOWN_SECONDS) * 100}
-              variant="default"
-              size="sm"
-            />
+            <div className={styles.progressWrapper}>
+              <ProgressBar
+                value={(petCooldownRemaining / APP_CONFIG.PET_COOLDOWN_SECONDS) * 100}
+                variant="default"
+                size="sm"
+              />
+            </div>
           )}
         </div>
       </div>
