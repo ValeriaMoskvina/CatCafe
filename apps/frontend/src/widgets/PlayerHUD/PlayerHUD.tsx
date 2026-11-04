@@ -25,7 +25,6 @@ export const PlayerHUD: React.FC<PlayerHUDProps> = ({ onCreateCatClick }) => {
 
   return (
     <aside className={styles.hudPanel} aria-label="Панель управления питомцами">
-      {/* Header with quota and Create button */}
       <div className={styles.headerSection}>
         <div className={styles.titleRow}>
           <h2 className={styles.panelTitle}>Мои подопечные</h2>

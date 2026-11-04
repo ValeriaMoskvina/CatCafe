@@ -37,7 +37,6 @@ export function getSignalRConnection(): signalR.HubConnection {
 
   hubConnection.onreconnected(async () => {
     useSignalRStore.getState().setConnectionState('connected');
-    // Resync cafe world snapshot after reconnection as required in TZ Section 7.2
     try {
       const cats = await catApi.getCats();
       useCatStore.getState().setCats(cats);
@@ -50,7 +49,6 @@ export function getSignalRConnection(): signalR.HubConnection {
     useSignalRStore.getState().setConnectionState('disconnected');
   });
 
-  // Event handlers registration
   hubConnection.on('CatCreated', (cat: CatDto) => {
     useCatStore.getState().upsertCat(cat);
   });

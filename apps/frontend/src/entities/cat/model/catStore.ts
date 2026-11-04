@@ -57,7 +57,6 @@ export const useCatStore = create<CatStoreState>((set) => ({
       const current = state.cats[catId];
       if (!current) return state;
 
-      // Protection against outdated packets as required in TZ Section 4
       if (movement.movementVersion <= current.movement.movementVersion) {
         return state;
       }

@@ -55,7 +55,6 @@ export const LoginForm: React.FC<LoginFormProps> = ({
       });
       onSuccess?.();
     } catch {
-      // Error handled by httpClient toast
     } finally {
       setIsLoading(false);
     }

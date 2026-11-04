@@ -31,7 +31,8 @@
   top: 1.25rem;
   right: calc(380px + 2.5rem);
   z-index: 40;
-  width: 340px;
+  width: 350px;
+  max-width: 350px;
   animation: slideIn 0.25s cubic-bezier(0.16, 1, 0.3, 1);
 }
 

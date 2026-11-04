@@ -77,7 +77,6 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({
       });
       onSuccess?.();
     } catch {
-      // Error handled by httpClient toast
     } finally {
       setIsLoading(false);
     }

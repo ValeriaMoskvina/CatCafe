@@ -1,10 +1,6 @@
 import { CatMovement } from '../model/types';
 import { Vector2D } from '@shared/lib';
 
-/**
- * Calculates current interpolated cat coordinates using Dead Reckoning.
- * Mutates and returns the passed `out` vector to eliminate Garbage Collection allocations in requestAnimationFrame (60 FPS).
- */
 export function calculateCurrentCatPosition(
   movement: CatMovement,
   nowMs: number,
@@ -40,9 +36,6 @@ export function calculateCurrentCatPosition(
   return out;
 }
 
-/**
- * Determines whether the cat is facing left based on movement vector.
- */
 export function isCatFacingLeft(movement: CatMovement): boolean {
   return movement.targetPosition.x < movement.startPosition.x;
 }

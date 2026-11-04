@@ -44,7 +44,6 @@ export const CatSprite: React.FC<CatSpriteProps> = ({
 }) => {
   const coatFill = getCoatFill(coatColor);
 
-  // If cats are in 'Fight' action: render dust cloud with cartoon sparks as specified in TZ section 5
   if (action === 'Fight' && isAlive) {
     return (
       <div className={`${styles.spriteWrapper} ${styles.dustCloud} ${className || ''}`}>
