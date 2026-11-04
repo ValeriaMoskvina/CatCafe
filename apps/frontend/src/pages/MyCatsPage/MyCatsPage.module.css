@@ -1,0 +1,202 @@
+.pageContainer {
+  min-height: 100vh;
+  width: 100vw;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--surface, #fff8f5);
+  overflow-x: hidden;
+}
+
+.contentWrapper {
+  max-width: 1400px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 2rem 1.5rem 4rem 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+}
+
+.heroSection {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+@media (min-width: 768px) {
+  .heroSection {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
+
+.titleArea {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.titleRow {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.pageTitle {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 2rem;
+  font-weight: 700;
+  color: var(--on-surface, #221a14);
+  margin: 0;
+}
+
+.quotaBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.75rem;
+  border-radius: 9999px;
+  background-color: var(--surface-container-high, #f5e5dc);
+  font-family: 'Manrope', sans-serif;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--primary, #994703);
+}
+
+.quotaBadgeFull {
+  background-color: var(--error-container, #ffdad6);
+  color: var(--error, #ba1a1a);
+}
+
+.pageSubtitle {
+  font-family: 'Manrope', sans-serif;
+  font-size: 1rem;
+  color: var(--on-surface-variant, #554339);
+  margin: 0;
+}
+
+.createButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem 1.25rem;
+  border-radius: 12px;
+  background-color: var(--primary, #994703);
+  color: var(--on-primary, #ffffff);
+  border: none;
+  font-family: 'Manrope', sans-serif;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  box-shadow: 0 4px 12px rgba(153, 71, 3, 0.2);
+}
+
+.createButton:hover:not(:disabled) {
+  background-color: var(--primary-container, #d97736);
+  transform: translateY(-1px);
+}
+
+.createButton:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.catsGrid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1.25rem;
+}
+
+@media (min-width: 640px) {
+  .catsGrid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (min-width: 1024px) {
+  .catsGrid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+.emptyState {
+  padding: 4rem 1.5rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.25rem;
+  text-align: center;
+  background-color: var(--surface-container-low, #fff1e8);
+  border: 2px dashed var(--outline-variant, #dbc1b4);
+  border-radius: 20px;
+}
+
+.emptyTitle {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--on-surface, #221a14);
+  margin: 0;
+}
+
+.emptySubtitle {
+  font-family: 'Manrope', sans-serif;
+  font-size: 0.875rem;
+  color: var(--on-surface-variant, #554339);
+  margin: 0;
+}
+
+.authPromptBanner {
+  padding: 3rem 1.5rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.25rem;
+  text-align: center;
+  background-color: var(--surface-container-low, #fff1e8);
+  border: 1px solid var(--outline-variant, #dbc1b4);
+  border-radius: 20px;
+}
+
+.authPromptTitle {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 1.375rem;
+  font-weight: 700;
+  color: var(--on-surface, #221a14);
+  margin: 0;
+}
+
+.authPromptText {
+  font-family: 'Manrope', sans-serif;
+  font-size: 0.9375rem;
+  color: var(--on-surface-variant, #554339);
+  max-width: 500px;
+  margin: 0;
+}
+
+.loginPromptBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem 1.5rem;
+  border-radius: 12px;
+  background-color: var(--primary, #994703);
+  color: var(--on-primary, #ffffff);
+  border: none;
+  font-family: 'Manrope', sans-serif;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  box-shadow: 0 4px 12px rgba(153, 71, 3, 0.2);
+}
+
+.loginPromptBtn:hover {
+  background-color: var(--primary-container, #d97736);
+  transform: translateY(-1px);
+}

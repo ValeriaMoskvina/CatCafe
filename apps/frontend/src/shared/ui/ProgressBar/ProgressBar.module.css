@@ -1,0 +1,64 @@
+.wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--color-on-surface-variant);
+}
+
+.label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 500;
+}
+
+.value {
+  font-weight: 700;
+  color: var(--color-on-surface);
+}
+
+.track {
+  width: 100%;
+  height: 8px;
+  background-color: var(--color-surface-container-highest, #efe0d6);
+  border-radius: 9999px;
+  overflow: hidden;
+}
+
+.trackSm {
+  height: 5px;
+}
+
+.trackLg {
+  height: 12px;
+}
+
+.fill {
+  height: 100%;
+  border-radius: 9999px;
+  transition: width 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.fillHealth {
+  background-color: var(--color-vital-health, #46654d);
+}
+
+.fillHunger {
+  background-color: var(--color-vital-hunger, #d97736);
+}
+
+.fillHappiness {
+  background-color: var(--color-vital-happiness, #c08612);
+}
+
+.fillDefault {
+  background-color: var(--color-primary, #994703);
+}

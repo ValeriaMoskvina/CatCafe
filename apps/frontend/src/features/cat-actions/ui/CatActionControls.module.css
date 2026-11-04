@@ -1,0 +1,72 @@
+.container {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  background-color: var(--color-surface-container-low, #fff1e8);
+  border: 1px solid var(--color-outline-variant, #dbc1b4);
+  border-radius: var(--radius-card, 16px);
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.titleRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.title {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--color-on-surface, #221a14);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.catTarget {
+  font-family: 'Manrope', sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-primary, #994703);
+}
+
+.buttonGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.btnCol {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  width: 100%;
+}
+
+.actionButton {
+  width: 100%;
+  min-width: 0;
+  height: 38px;
+  padding: 0 6px;
+  font-size: 13px;
+  gap: 6px;
+  box-sizing: border-box;
+  white-space: nowrap;
+}
+
+.progressWrapper {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.hint {
+  font-family: 'Manrope', sans-serif;
+  font-size: 11px;
+  color: var(--color-outline, #887367);
+  text-align: center;
+}

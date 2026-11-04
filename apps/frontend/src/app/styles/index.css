@@ -1,0 +1,71 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --color-primary: #994703;
+    --color-primary-hover: #863c01;
+    --color-primary-container: #d97736;
+    --color-secondary: #46654d;
+    --color-secondary-container: #c5e9ca;
+    
+    --color-surface: #fff8f5;
+    --color-surface-container-lowest: #ffffff;
+    --color-surface-container-low: #fff1e8;
+    --color-surface-container: #fbebe1;
+    --color-surface-container-high: #f5e5dc;
+
+    --color-on-surface: #221a14;
+    --color-on-surface-variant: #554339;
+    --color-outline: #887367;
+    --color-outline-variant: #dbc1b4;
+
+    --color-vital-health: #46654d;
+    --color-vital-hunger: #d97736;
+    --color-vital-happiness: #c08612;
+
+    --radius-card: 16px;
+    --radius-control: 10px;
+    --radius-badge: 8px;
+
+    --surface: #fff8f5;
+    --surface-bright: #fff8f5;
+    --surface-dim: #e6d7ce;
+    --surface-container-lowest: #ffffff;
+    --surface-container-low: #fff1e8;
+    --surface-container: #fbebe1;
+    --surface-container-high: #f5e5dc;
+    --surface-container-highest: #efe0d6;
+    --on-surface: #221a14;
+    --on-surface-variant: #554339;
+    --outline: #887367;
+    --outline-variant: #dbc1b4;
+    --primary: #994703;
+    --on-primary: #ffffff;
+    --primary-container: #d97736;
+    --secondary: #46654d;
+    --on-secondary: #ffffff;
+    --secondary-container: #c5e9ca;
+    --on-secondary-container: #4b6a51;
+    --tertiary: #805600;
+    --tertiary-container: #c08612;
+    --error: #ba1a1a;
+    --error-container: #ffdad6;
+  }
+
+  html, body, #root {
+    height: 100%;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    font-family: 'Manrope', -apple-system, BlinkMacSystemFont, sans-serif;
+    background-color: var(--color-surface);
+    color: var(--color-on-surface);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    font-family: 'Plus Jakarta Sans', sans-serif;
+  }
+}
