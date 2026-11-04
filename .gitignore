@@ -500,3 +500,6 @@ $RECYCLE.BIN/
 # IDE
 .idea/
 .vscode/
+
+# design
+/apps/frontend/design/

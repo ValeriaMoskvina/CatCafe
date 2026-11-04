@@ -1,0 +1,176 @@
+.pageContainer {
+  min-height: 100vh;
+  width: 100vw;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--surface, #fff8f5);
+  overflow-x: hidden;
+}
+
+.contentWrapper {
+  max-width: 1400px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 2rem 1.5rem 4rem 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+}
+
+.heroSection {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.titleArea {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.pageTitle {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 2rem;
+  font-weight: 700;
+  color: var(--on-surface, #221a14);
+  margin: 0;
+}
+
+.pageSubtitle {
+  font-family: 'Manrope', sans-serif;
+  font-size: 1rem;
+  color: var(--on-surface-variant, #554339);
+  margin: 0;
+}
+
+.filtersBar {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+@media (min-width: 768px) {
+  .filtersBar {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
+
+.searchBox {
+  position: relative;
+  max-width: 340px;
+  width: 100%;
+}
+
+.searchIcon {
+  position: absolute;
+  left: 0.875rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--outline, #887367);
+  pointer-events: none;
+}
+
+.searchInput {
+  width: 100%;
+  height: 42px;
+  padding: 0 1rem 0 2.5rem;
+  background-color: var(--surface-container-lowest, #ffffff);
+  border: 1px solid var(--outline-variant, #dbc1b4);
+  border-radius: 12px;
+  font-family: 'Manrope', sans-serif;
+  font-size: 0.875rem;
+  color: var(--on-surface, #221a14);
+  box-sizing: border-box;
+  outline: none;
+  transition: all 0.2s ease;
+}
+
+.searchInput:focus {
+  border-color: var(--primary, #994703);
+  box-shadow: 0 0 0 3px rgba(153, 71, 3, 0.12);
+}
+
+.chipsList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.chipBtn {
+  padding: 0.45rem 0.875rem;
+  border-radius: 10px;
+  font-family: 'Manrope', sans-serif;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  background-color: var(--surface-container-low, #fff1e8);
+  border: 1px solid var(--outline-variant, #dbc1b4);
+  color: var(--on-surface-variant, #554339);
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.chipBtn:hover {
+  background-color: var(--surface-container-high, #f5e5dc);
+  color: var(--on-surface, #221a14);
+}
+
+.chipBtnActive {
+  background-color: var(--primary, #994703);
+  border-color: var(--primary, #994703);
+  color: var(--on-primary, #ffffff);
+}
+
+.catsGrid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1.25rem;
+}
+
+@media (min-width: 640px) {
+  .catsGrid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (min-width: 1024px) {
+  .catsGrid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+@media (min-width: 1280px) {
+  .catsGrid {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+.emptyState {
+  padding: 4rem 1.5rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  text-align: center;
+  background-color: var(--surface-container-low, #fff1e8);
+  border: 2px dashed var(--outline-variant, #dbc1b4);
+  border-radius: 20px;
+}
+
+.emptyTitle {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--on-surface, #221a14);
+  margin: 0;
+}
+
+.emptySubtitle {
+  font-family: 'Manrope', sans-serif;
+  font-size: 0.875rem;
+  color: var(--on-surface-variant, #554339);
+  margin: 0;
+}

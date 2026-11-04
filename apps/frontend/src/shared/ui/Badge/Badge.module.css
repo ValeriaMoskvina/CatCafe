@@ -1,0 +1,44 @@
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--radius-badge, 8px);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.variantSage {
+  background-color: var(--color-secondary-container, #c5e9ca);
+  color: #2f4d37;
+}
+
+.variantCaramel {
+  background-color: #ffdbc9;
+  color: var(--color-primary, #994703);
+}
+
+.variantGold {
+  background-color: #ffddaf;
+  color: #614000;
+}
+
+.variantError {
+  background-color: var(--color-error-container, #ffdad6);
+  color: #742d24;
+}
+
+.variantNeutral {
+  background-color: var(--color-surface-container-high, #f5e5dc);
+  color: var(--color-on-surface-variant, #554339);
+}
+
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: currentColor;
+}
