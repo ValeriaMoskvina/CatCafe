@@ -314,7 +314,7 @@ public class CatAgent
         }
     }
 
-    private void CompleteEngagement(DateTimeOffset now)
+    public void CompleteEngagement(DateTimeOffset now)
     {
         if (RendezvousState != RendezvousState.InEngagement)
         {

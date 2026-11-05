@@ -1,0 +1,179 @@
+using CatCafe.CatsBrain.Application.Contracts;
+using CatCafe.CatsBrain.Application.Services;
+using CatCafe.CatsBrain.Domain.Entities;
+using CatCafe.CatsBrain.Domain.Enums;
+using CatCafe.CatsBrain.Domain.ValueObjects;
+using CatCafe.CatsBrain.UnitTests.Fakes;
+using Microsoft.Extensions.Logging.Abstractions;
+using Xunit;
+
+namespace CatCafe.CatsBrain.UnitTests;
+
+public class SimulationEngineTests
+{
+    [Fact]
+    public async Task HandleCatCreatedAsync_ValidEvent_AddsCatAndPublishesInitialMovement()
+    {
+        var publisher = new TestCatEventsPublisher();
+        var logger = NullLogger<SimulationEngine>.Instance;
+        var engine = new SimulationEngine(publisher, logger);
+
+        var now = DateTimeOffset.UtcNow;
+        var catId = Guid.NewGuid();
+        var @event = new CatCreatedIntegrationEvent(
+            catId,
+            Guid.NewGuid(),
+            "Whiskers",
+            "Siamese",
+            "Cream",
+            "Male",
+            CatCharacter.Friendly,
+            CatCoefficients.Default,
+            new Position(10, 10),
+            now
+        );
+
+        await engine.HandleCatCreatedAsync(@event);
+
+        Assert.Single(publisher.PublishedMovements);
+        var movement = publisher.PublishedMovements[0];
+        Assert.Equal(catId, movement.CatId);
+        Assert.Equal(CatActionType.Stand, movement.Action);
+        Assert.Equal(1, movement.MovementVersion);
+        Assert.Equal(new Position(10, 10), movement.StartPosition);
+        Assert.Equal(new Position(10, 10), movement.TargetPosition);
+        Assert.Equal(0.0, movement.Speed);
+    }
+
+    [Fact]
+    public async Task HandleCatCreatedAsync_NullEvent_ThrowsArgumentNullException()
+    {
+        var publisher = new TestCatEventsPublisher();
+        var logger = NullLogger<SimulationEngine>.Instance;
+        var engine = new SimulationEngine(publisher, logger);
+
+        await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            engine.HandleCatCreatedAsync(null!));
+    }
+
+    [Fact]
+    public async Task HandleUserPetAsync_TriggersPetAndFlushesEvents()
+    {
+        var publisher = new TestCatEventsPublisher();
+        var logger = NullLogger<SimulationEngine>.Instance;
+        var engine = new SimulationEngine(publisher, logger);
+
+        var now = DateTimeOffset.UtcNow;
+        var catId = Guid.NewGuid();
+        await engine.HandleCatCreatedAsync(new CatCreatedIntegrationEvent(
+            catId,
+            Guid.NewGuid(),
+            "Barsik",
+            "Siberian",
+            "Grey",
+            "Male",
+            CatCharacter.Normal,
+            new CatCoefficients(1.3, 1.0, 1.0),
+            new Position(10, 10),
+            now
+        ));
+
+        publisher.PublishedMovements.Clear();
+
+        var petEvent = new UserPetIntegrationEvent(catId, Guid.NewGuid(), now.AddSeconds(1));
+        await engine.HandleUserPetAsync(petEvent);
+
+        Assert.Contains(publisher.PublishedActionsStarted, a => a.CatId == catId && a.Action == CatActionType.Pet);
+        Assert.Contains(publisher.PublishedVitalsEffects, v => v.CatId == catId && v.Reason == "PlayerPet");
+    }
+
+    [Fact]
+    public async Task HandleUserFeedAsync_TriggersEatAndFlushesEvents()
+    {
+        var publisher = new TestCatEventsPublisher();
+        var logger = NullLogger<SimulationEngine>.Instance;
+        var engine = new SimulationEngine(publisher, logger);
+
+        var now = DateTimeOffset.UtcNow;
+        var catId = Guid.NewGuid();
+        await engine.HandleCatCreatedAsync(new CatCreatedIntegrationEvent(
+            catId,
+            Guid.NewGuid(),
+            "Murka",
+            "Bengal",
+            "Spotted",
+            "Female",
+            CatCharacter.Normal,
+            new CatCoefficients(1.0, 1.2, 1.4),
+            new Position(10, 10),
+            now
+        ));
+
+        publisher.PublishedMovements.Clear();
+
+        var feedEvent = new UserFeedIntegrationEvent(catId, Guid.NewGuid(), now.AddSeconds(1));
+        await engine.HandleUserFeedAsync(feedEvent);
+
+        Assert.Contains(publisher.PublishedActionsStarted, a => a.CatId == catId && a.Action == CatActionType.Eat);
+        Assert.Contains(publisher.PublishedVitalsEffects, v => v.CatId == catId && v.Reason == "EatingFood");
+    }
+
+    [Fact]
+    public async Task HandleCatDiedAsync_RemovesCatFromSimulation()
+    {
+        var publisher = new TestCatEventsPublisher();
+        var logger = NullLogger<SimulationEngine>.Instance;
+        var room = Room.Create(Guid.NewGuid());
+        var engine = new SimulationEngine(publisher, logger, room);
+
+        var catId = Guid.NewGuid();
+        await engine.HandleCatCreatedAsync(new CatCreatedIntegrationEvent(
+            catId,
+            Guid.NewGuid(),
+            "Felix",
+            "Mixed",
+            "Black",
+            "Male",
+            CatCharacter.Normal,
+            CatCoefficients.Default,
+            new Position(10, 10),
+            DateTimeOffset.UtcNow
+        ));
+
+        Assert.True(room.TryGetCat(catId, out _));
+
+        await engine.HandleCatDiedAsync(catId);
+
+        Assert.False(room.TryGetCat(catId, out _));
+    }
+
+    [Fact]
+    public async Task TickAsync_AdvancesSimulationAndPublishesEncounters()
+    {
+        var publisher = new TestCatEventsPublisher();
+        var logger = NullLogger<SimulationEngine>.Instance;
+        var room = Room.Create(Guid.NewGuid());
+        var engine = new SimulationEngine(publisher, logger, room);
+
+        var now = DateTimeOffset.UtcNow;
+        var catAId = Guid.NewGuid();
+        var catBId = Guid.NewGuid();
+
+        await engine.HandleCatCreatedAsync(new CatCreatedIntegrationEvent(
+            catAId, Guid.NewGuid(), "Aggro", "Mixed", "Red", "Male",
+            CatCharacter.Aggressive, CatCoefficients.Default, new Position(10, 10), now));
+
+        await engine.HandleCatCreatedAsync(new CatCreatedIntegrationEvent(
+            catBId, Guid.NewGuid(), "Friend", "Mixed", "White", "Female",
+            CatCharacter.Friendly, CatCoefficients.Default, new Position(11, 10), now));
+
+        publisher.PublishedActionsStarted.Clear();
+        publisher.PublishedVitalsEffects.Clear();
+
+        await engine.TickAsync(now);
+
+        Assert.Contains(publisher.PublishedActionsStarted, a => a.CatId == catAId && a.Action == CatActionType.Fight);
+        Assert.Contains(publisher.PublishedActionsStarted, a => a.CatId == catBId && a.Action == CatActionType.Fight);
+        Assert.Contains(publisher.PublishedVitalsEffects, v => v.Reason == "FightDamage");
+    }
+}
