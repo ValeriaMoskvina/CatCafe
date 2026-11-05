@@ -9,3 +9,5 @@ docs
 Makefile
 **/bin/
 **/obj/
+**/node_modules/
+**/dist/
