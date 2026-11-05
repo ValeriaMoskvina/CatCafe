@@ -5,20 +5,12 @@ using Microsoft.Extensions.Logging;
 
 namespace CatCafe.CatsBrain.Application.Services;
 
-public class SimulationEngine : ISimulationEngine
+public class SimulationEngine(ICatEventsPublisher eventsPublisher, ILogger<SimulationEngine> logger)
+    : ISimulationEngine
 {
-    private readonly ICatEventsPublisher _eventsPublisher;
-    private readonly ILogger<SimulationEngine> _logger;
-    private readonly Room _room;
-
-    protected Room? Room => _room;
-
-    public SimulationEngine(ICatEventsPublisher eventsPublisher, ILogger<SimulationEngine> logger)
-    {
-        _eventsPublisher = eventsPublisher;
-        _logger = logger;
-        _room = null!;
-    }
+    private readonly ICatEventsPublisher _eventsPublisher = eventsPublisher;
+    private readonly ILogger<SimulationEngine> _logger = logger;
+    private readonly Room _room = null!;
 
     public Task HandleCatCreatedAsync(CatCreatedIntegrationEvent @event, CancellationToken cancellationToken = default)
     {

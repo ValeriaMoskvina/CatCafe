@@ -6,30 +6,57 @@ namespace CatCafe.CatsBrain.Domain.Entities;
 
 public class Room
 {
+    private const double EncounterDistanceThreshold = 2.0;
+
     private readonly Dictionary<Guid, CatAgent> _cats = [];
+
+    private Room()
+    {
+    }
 
     public Guid Id { get; private set; }
     public RoomBounds Bounds { get; private set; }
 
     public IReadOnlyCollection<CatAgent> Cats => _cats.Values;
 
-    protected Room()
-    {
-    }
-
     public static Room Create(Guid id, RoomBounds? bounds = null)
     {
-        throw new NotImplementedException();
+        if (id == Guid.Empty)
+        {
+            throw new ArgumentException("Room ID cannot be empty.", nameof(id));
+        }
+
+        return new Room
+        {
+            Id = id,
+            Bounds = bounds ?? RoomBounds.Default
+        };
     }
 
     public void AddCat(CatAgent cat)
     {
-        throw new NotImplementedException();
+        ArgumentNullException.ThrowIfNull(cat);
+
+        if (!_cats.TryAdd(cat.Id, cat))
+        {
+            throw new InvalidOperationException($"Cat with ID '{cat.Id}' already exists in room.");
+        }
     }
 
     public bool RemoveCat(Guid catId)
     {
-        return _cats.Remove(catId);
+        if (_cats.Remove(catId, out var removedCat))
+        {
+            if (removedCat.EngagedWithCatId.HasValue &&
+                _cats.TryGetValue(removedCat.EngagedWithCatId.Value, out var partner))
+            {
+                partner.CancelEngagement(DateTimeOffset.UtcNow);
+            }
+
+            return true;
+        }
+
+        return false;
     }
 
     public bool TryGetCat(Guid catId, out CatAgent? cat)
@@ -39,26 +66,84 @@ public class Room
 
     public void PetCat(Guid catId, DateTimeOffset now, TimeSpan duration)
     {
-        throw new NotImplementedException();
+        if (_cats.TryGetValue(catId, out var cat))
+        {
+            cat.Pet(now, duration);
+        }
     }
 
     public void FeedCat(Guid catId, DateTimeOffset now, TimeSpan duration)
     {
-        throw new NotImplementedException();
+        if (_cats.TryGetValue(catId, out var cat))
+        {
+            cat.Feed(now, duration);
+        }
     }
 
     public void CheckEncounters(DateTimeOffset now)
     {
-        throw new NotImplementedException();
+        var eligibleCats = _cats.Values
+            .Where(c => c.RendezvousState == RendezvousState.None &&
+                        (c.CurrentAction == CatActionType.Stand || c.CurrentAction == CatActionType.Walk))
+            .ToList();
+
+        var engagedIds = new HashSet<Guid>();
+
+        for (var i = 0; i < eligibleCats.Count; i++)
+        {
+            var catA = eligibleCats[i];
+            if (engagedIds.Contains(catA.Id))
+            {
+                continue;
+            }
+
+            var posA = catA.Movement.CalculateCurrentPosition(now);
+
+            for (var j = i + 1; j < eligibleCats.Count; j++)
+            {
+                var catB = eligibleCats[j];
+                if (engagedIds.Contains(catB.Id))
+                {
+                    continue;
+                }
+
+                var posB = catB.Movement.CalculateCurrentPosition(now);
+                if (posA.DistanceTo(posB) <= EncounterDistanceThreshold)
+                {
+                    var (action, duration) = CatAgent.ResolveEncounter(catA.Character, catB.Character);
+
+                    catA.StartEngagement(action, now, duration, catB.Id);
+                    catB.StartEngagement(action, now, duration, catA.Id);
+
+                    engagedIds.Add(catA.Id);
+                    engagedIds.Add(catB.Id);
+                    break;
+                }
+            }
+        }
     }
 
     public void Tick(DateTimeOffset now)
     {
-        throw new NotImplementedException();
+        foreach (var cat in _cats.Values)
+        {
+            cat.Tick(now, Bounds);
+        }
     }
 
     public IReadOnlyList<IDomainEvent> CollectAndClearDomainEvents()
     {
-        throw new NotImplementedException();
+        var events = new List<IDomainEvent>();
+
+        foreach (var cat in _cats.Values)
+        {
+            if (cat.DomainEvents.Count > 0)
+            {
+                events.AddRange(cat.DomainEvents);
+                cat.ClearDomainEvents();
+            }
+        }
+
+        return events.AsReadOnly();
     }
 }
