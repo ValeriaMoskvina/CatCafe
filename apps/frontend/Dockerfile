@@ -1,23 +1,17 @@
-FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
-WORKDIR /src
-
-COPY src/GoodNightApp.SharedCore/*.csproj src/GoodNightApp.SharedCore/
-COPY src/GoodNightApp.Domain/*.csproj src/GoodNightApp.Domain/
-COPY src/GoodNightApp.Application/*.csproj src/GoodNightApp.Application/
-COPY src/GoodNightApp.Infrastructure/*.csproj src/GoodNightApp.Infrastructure/
-COPY src/GoodNightApp.Api/*.csproj src/GoodNightApp.Api/
-
-RUN dotnet restore "src/GoodNightApp.Api/GoodNightApp.Api.csproj"
-
-COPY src/ src/
-RUN dotnet publish "src/GoodNightApp.Api/GoodNightApp.Api.csproj" -c Release -o /app/publish --no-restore
-
-FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS runtime
+FROM node:20-alpine AS build
 WORKDIR /app
-COPY --from=build /app/publish .
 
-RUN apt-get update && apt-get install -y ca-certificates curl && update-ca-certificates && rm -rf /var/lib/apt/lists/*
+COPY apps/frontend/package.json apps/frontend/package-lock.json ./
+RUN npm ci
 
-EXPOSE 8080
+COPY apps/frontend/ ./
+RUN npm run build
 
-ENTRYPOINT ["dotnet", "GoodNightApp.Api.dll"]
+FROM nginx:alpine AS runtime
+WORKDIR /usr/share/nginx/html
+COPY --from=build /app/dist .
+COPY apps/frontend/nginx.conf /etc/nginx/conf.d/default.conf
+
+EXPOSE 80
+
+ENTRYPOINT ["nginx", "-g", "daemon off;"]
