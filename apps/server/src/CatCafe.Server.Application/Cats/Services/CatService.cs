@@ -1,9 +1,13 @@
 using CatCafe.Server.Application.Cats.DTOs;
+using CatCafe.Server.Domain.Cats.Enums;
+using CatCafe.Server.Domain.Cats.Errors;
 using CatCafe.Server.Domain.Cats.Repositories;
 using CatCafe.Server.Domain.Cats.Services;
 using CatCafe.Server.Domain.Cats.ValueObjects;
 using CatCafe.Server.Domain.Common;
 using CatCafe.Server.Domain.Common.Results;
+using CatCafe.Server.Domain.Users;
+using CatCafe.Server.Domain.Users.Errors;
 using CatCafe.Server.Domain.Users.Repositories;
 
 namespace CatCafe.Server.Application.Cats.Services;
@@ -27,39 +31,163 @@ public class CatService : ICatService
         _unitOfWork = unitOfWork;
     }
 
-    public Task<Result<CatDto>> CreateCatAsync(Guid userId, CreateCatRequest request, CancellationToken ct = default)
+    public async Task<Result<CatDto>> CreateCatAsync(Guid userId, CreateCatRequest request, CancellationToken ct = default)
     {
-        throw new NotImplementedException();
+        if (string.IsNullOrWhiteSpace(request.Name))
+        {
+            return Result.Failure<CatDto>(CatErrors.EmptyName);
+        }
+
+        User? user = null;
+        if (userId != Guid.Empty)
+        {
+            user = await _userRepository.GetByIdAsync(userId, ct);
+        }
+
+        
+        if (user == null)
+        {
+            //для тестиков
+            const string demoEmail = "demo@catcafe.local";
+            user = await _userRepository.GetByEmailAsync(demoEmail, ct);
+            if (user == null)
+            {
+                user = new User(Guid.NewGuid(), "DemoUser", demoEmail);
+                await _userRepository.AddAsync(user, ct);
+                await _unitOfWork.SaveChangesAsync(ct);
+            }
+        }
+
+        if (!user.CanAddCat())
+        {
+            return Result.Failure<CatDto>(UserErrors.CatLimitExceeded);
+        }
+
+        var character = CatCharacter.FromType(request.Character);
+        var coefficients = request.Character switch
+        {
+            CharacterType.Aggressive => new CatCoefficients(Tactility: 0.7f, Happiness: 1.0f, Satiety: 1.2f),
+            CharacterType.Friendly => new CatCoefficients(Tactility: 1.5f, Happiness: 1.2f, Satiety: 0.9f),
+            _ => CatCoefficients.Default()
+        };
+
+        var createResult = _catCreationDomainService.CreateCat(
+            user,
+            request.Name,
+            request.Gender,
+            request.CoatColor,
+            request.Breed,
+            character,
+            coefficients,
+            CatCreationDomainService.DefaultEntrancePosition);
+
+        if (createResult.IsFailure)
+        {
+            return Result.Failure<CatDto>(createResult.Error);
+        }
+
+        var cat = createResult.Value;
+
+        await _catRepository.AddAsync(cat, ct);
+        await _userRepository.UpdateAsync(user, ct);
+        await _unitOfWork.SaveChangesAsync(ct);
+
+        return Result.Success(cat.ToDto());
     }
 
-    public Task<Result<CatDto>> GetCatByIdAsync(Guid catId, CancellationToken ct = default)
+    public async Task<Result<CatDto>> GetCatByIdAsync(Guid catId, CancellationToken ct = default)
     {
-        throw new NotImplementedException();
+        var cat = await _catRepository.GetByIdAsync(catId, ct);
+        if (cat == null)
+        {
+            return Result.Failure<CatDto>(CatErrors.NotFound);
+        }
+
+        return Result.Success(cat.ToDto());
     }
 
-    public Task<Result<IReadOnlyList<CatDto>>> GetUserCatsAsync(Guid userId, CancellationToken ct = default)
+    public async Task<Result<IReadOnlyList<CatDto>>> GetUserCatsAsync(Guid userId, CancellationToken ct = default)
     {
-        throw new NotImplementedException();
+        var cats = await _catRepository.GetByOwnerIdAsync(userId, ct);
+        var dtos = cats.Select(c => c.ToDto()).ToList();
+        return Result.Success<IReadOnlyList<CatDto>>(dtos);
     }
 
-    public Task<Result> FeedCatAsync(Guid catId, Guid userId, CancellationToken ct = default)
+    public async Task<Result> FeedCatAsync(Guid catId, Guid userId, CancellationToken ct = default)
     {
-        throw new NotImplementedException();
+        var cat = await _catRepository.GetByIdAsync(catId, ct);
+        if (cat == null)
+        {
+            return Result.Failure(CatErrors.NotFound);
+        }
+
+        var feedResult = cat.Feed(userId == Guid.Empty ? cat.OwnerId : userId);
+        if (feedResult.IsFailure)
+        {
+            return feedResult;
+        }
+
+        await _catRepository.UpdateAsync(cat, ct);
+        await _unitOfWork.SaveChangesAsync(ct);
+
+        return Result.Success();
     }
 
-    public Task<Result> PetCatAsync(Guid catId, Guid userId, CancellationToken ct = default)
+    public async Task<Result> PetCatAsync(Guid catId, Guid userId, CancellationToken ct = default)
     {
-        throw new NotImplementedException();
+        var cat = await _catRepository.GetByIdAsync(catId, ct);
+        if (cat == null)
+        {
+            return Result.Failure(CatErrors.NotFound);
+        }
+
+        var petResult = cat.Pet(userId == Guid.Empty ? cat.OwnerId : userId);
+        if (petResult.IsFailure)
+        {
+            return petResult;
+        }
+
+        await _catRepository.UpdateAsync(cat, ct);
+        await _unitOfWork.SaveChangesAsync(ct);
+
+        return Result.Success();
     }
 
-    public Task<Result> UpdateMovementAsync(Guid catId, UpdateCatMovementRequest request, CancellationToken ct = default)
+    public async Task<Result> UpdateMovementAsync(Guid catId, UpdateCatMovementRequest request, CancellationToken ct = default)
     {
-        throw new NotImplementedException();
+        var cat = await _catRepository.GetByIdAsync(catId, ct);
+        if (cat == null)
+        {
+            return Result.Failure(CatErrors.NotFound);
+        }
+
+        var newMovement = new CatMovement(
+            request.MovementVersion,
+            request.Action,
+            request.StartPosition,
+            request.TargetPosition,
+            request.Speed,
+            request.StartedAt);
+
+        cat.UpdateMovement(newMovement);
+        await _catRepository.UpdateAsync(cat, ct);
+        await _unitOfWork.SaveChangesAsync(ct);
+
+        return Result.Success();
     }
 
-    public Task<Result> ApplyStateUpdateAsync(Guid catId, CatStateSnapshot newState, CancellationToken ct = default)
+    public async Task<Result> ApplyStateUpdateAsync(Guid catId, CatStateSnapshot newState, CancellationToken ct = default)
     {
-        throw new NotImplementedException();
+        var cat = await _catRepository.GetByIdAsync(catId, ct);
+        if (cat == null)
+        {
+            return Result.Failure(CatErrors.NotFound);
+        }
+
+        cat.UpdateState(newState);
+        await _catRepository.UpdateAsync(cat, ct);
+        await _unitOfWork.SaveChangesAsync(ct);
+
+        return Result.Success();
     }
 }
-

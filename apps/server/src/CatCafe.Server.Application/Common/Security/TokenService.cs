@@ -1,0 +1,49 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+
+namespace CatCafe.Server.Application.Common.Security;
+
+public class TokenService : ITokenService
+{
+    private readonly byte[] _secretKey;
+
+    public TokenService(string secret = "CatCafeSuperSecretKeyForJwtSigning1234567890!")
+    {
+        _secretKey = Encoding.UTF8.GetBytes(secret);
+    }
+
+    public string GenerateToken(Guid userId, string email, string username)
+    {
+        var header = new { alg = "HS256", typ = "JWT" };
+        var headerJson = JsonSerializer.Serialize(header);
+        var headerBase64 = Base64UrlEncode(Encoding.UTF8.GetBytes(headerJson));
+
+        var payload = new
+        {
+            sub = userId.ToString(),
+            email = email,
+            unique_name = username,
+            iat = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+            exp = DateTimeOffset.UtcNow.AddDays(7).ToUnixTimeSeconds()
+        };
+        var payloadJson = JsonSerializer.Serialize(payload);
+        var payloadBase64 = Base64UrlEncode(Encoding.UTF8.GetBytes(payloadJson));
+
+        var unsignedToken = $"{headerBase64}.{payloadBase64}";
+        using var hmac = new HMACSHA256(_secretKey);
+        var signatureBytes = hmac.ComputeHash(Encoding.UTF8.GetBytes(unsignedToken));
+        var signatureBase64 = Base64UrlEncode(signatureBytes);
+
+        return $"{unsignedToken}.{signatureBase64}";
+    }
+
+    private static string Base64UrlEncode(byte[] input)
+    {
+        return Convert.ToBase64String(input)
+            .TrimEnd('=')
+            .Replace('+', '-')
+            .Replace('/', '_');
+    }
+}
+
