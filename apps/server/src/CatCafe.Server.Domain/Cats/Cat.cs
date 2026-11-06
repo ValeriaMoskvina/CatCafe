@@ -25,6 +25,9 @@ public class Cat : AggregateRoot<Guid>
     public CatActionType CurrentAction => Movement.Action;
     public long MovementVersion => Movement.MovementVersion;
 
+    public static readonly TimeSpan InteractionCooldownDuration = TimeSpan.FromSeconds(3);
+    public DateTimeOffset? LastInteractedAtUtc { get; private set; }
+
     public bool IsAlive => State != null && State.Health > 0 && (State.DeathTime == default || State.DeathTime > DateTimeOffset.UtcNow);
 
     protected Cat() : base(default) { }
@@ -66,7 +69,7 @@ public class Cat : AggregateRoot<Guid>
             DateTimeOffset.UtcNow));
     }
 
-    public Result CanInteract(Guid userId)
+    public Result CanInteract(Guid userId, DateTimeOffset? utcNow = null)
     {
         if (OwnerId != userId)
         {
@@ -78,12 +81,18 @@ public class Cat : AggregateRoot<Guid>
             return Result.Failure(CatErrors.AlreadyDead);
         }
 
+        var now = utcNow ?? DateTimeOffset.UtcNow;
+        if (LastInteractedAtUtc.HasValue && now - LastInteractedAtUtc.Value < InteractionCooldownDuration)
+        {
+            return Result.Failure(CatErrors.InteractionCooldown);
+        }
+
         return Result.Success();
     }
 
-    public Result Feed(Guid userId)
+    public Result Feed(Guid userId, DateTimeOffset? utcNow = null)
     {
-        var canInteractResult = CanInteract(userId);
+        var canInteractResult = CanInteract(userId, utcNow);
         if (canInteractResult.IsFailure)
         {
             return canInteractResult;
@@ -94,30 +103,36 @@ public class Cat : AggregateRoot<Guid>
             return Result.Failure(CatErrors.AlreadyFed);
         }
 
+        var now = utcNow ?? DateTimeOffset.UtcNow;
+        LastInteractedAtUtc = now;
+
         var newHunger = Math.Max(0, State.Hunger - 50);
         var bonusHappiness = (int)(20 * Coefficients.Happiness);
         var newHappiness = Math.Min(100, State.Happiness + bonusHappiness);
 
         State = new CatStateSnapshot(State.Health, newHunger, newHappiness, State.DeathTime);
 
-        AddDomainEvent(new CatFedDomainEvent(Id, userId, DateTimeOffset.UtcNow));
+        AddDomainEvent(new CatFedDomainEvent(Id, userId, now));
         return Result.Success();
     }
 
-    public Result Pet(Guid userId)
+    public Result Pet(Guid userId, DateTimeOffset? utcNow = null)
     {
-        var canInteractResult = CanInteract(userId);
+        var canInteractResult = CanInteract(userId, utcNow);
         if (canInteractResult.IsFailure)
         {
             return canInteractResult;
         }
+
+        var now = utcNow ?? DateTimeOffset.UtcNow;
+        LastInteractedAtUtc = now;
 
         var bonusHappiness = (int)(15 * Coefficients.Tactility);
         var newHappiness = Math.Min(100, State.Happiness + bonusHappiness);
 
         State = new CatStateSnapshot(State.Health, State.Hunger, newHappiness, State.DeathTime);
 
-        AddDomainEvent(new CatPettedDomainEvent(Id, userId, DateTimeOffset.UtcNow));
+        AddDomainEvent(new CatPettedDomainEvent(Id, userId, now));
         return Result.Success();
     }
 

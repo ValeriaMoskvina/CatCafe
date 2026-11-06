@@ -1,6 +1,8 @@
 using CatCafe.Server.Domain.Cats;
 using CatCafe.Server.Domain.Cats.Enums;
+using CatCafe.Server.Domain.Cats.Errors;
 using CatCafe.Server.Domain.Cats.ValueObjects;
+using CatCafe.Server.Domain.Common.Results;
 
 namespace CatCafe.Server.UnitTests.Domain;
 
@@ -68,6 +70,67 @@ public class CatTests
         // Assert
         Assert.True(result.IsSuccess);
         Assert.True(cat.State.Happiness > 50);
+    }
+
+    [Fact]
+    public void Feed_WhenWithinCooldown_ReturnsInteractionCooldown()
+    {
+        // Arrange
+        var cat = CreateTestCat();
+        cat.UpdateState(new CatStateSnapshot(health: 80, hunger: 80, happiness: 50));
+        var baseTime = DateTimeOffset.UtcNow;
+
+        // Act 1: First feed
+        var firstResult = cat.Feed(cat.OwnerId, baseTime);
+        Assert.True(firstResult.IsSuccess);
+
+        // Act 2: Immediate second feed (within 3 seconds)
+        var secondResult = cat.Feed(cat.OwnerId, baseTime.AddSeconds(1));
+
+        // Assert
+        Assert.True(secondResult.IsFailure);
+        Assert.Equal(CatErrors.InteractionCooldown.Code, secondResult.Error.Code);
+        Assert.Equal(ErrorType.TooManyRequests, secondResult.Error.Type);
+
+        // Act 3: Feed after cooldown expired (> 3 seconds)
+        var thirdResult = cat.Feed(cat.OwnerId, baseTime.AddSeconds(4));
+        Assert.True(thirdResult.IsSuccess);
+    }
+
+    [Fact]
+    public void Pet_WhenWithinCooldown_ReturnsInteractionCooldown()
+    {
+        // Arrange
+        var cat = CreateTestCat();
+        cat.UpdateState(new CatStateSnapshot(health: 100, hunger: 20, happiness: 50));
+        var baseTime = DateTimeOffset.UtcNow;
+
+        // Act 1: First pet
+        var firstResult = cat.Pet(cat.OwnerId, baseTime);
+        Assert.True(firstResult.IsSuccess);
+
+        // Act 2: Immediate second pet
+        var secondResult = cat.Pet(cat.OwnerId, baseTime.AddSeconds(1));
+
+        // Assert
+        Assert.True(secondResult.IsFailure);
+        Assert.Equal(ErrorType.TooManyRequests, secondResult.Error.Type);
+    }
+
+    [Fact]
+    public void Interaction_WhenNotOwner_ReturnsForbidden()
+    {
+        // Arrange
+        var cat = CreateTestCat();
+        var strangerId = Guid.NewGuid();
+
+        // Act
+        var result = cat.Feed(strangerId);
+
+        // Assert
+        Assert.True(result.IsFailure);
+        Assert.Equal(ErrorType.Forbidden, result.Error.Type);
+        Assert.Equal(CatErrors.NotOwner.Code, result.Error.Code);
     }
 
     [Fact]

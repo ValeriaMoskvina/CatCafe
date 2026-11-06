@@ -8,7 +8,9 @@ using CatCafe.Server.Domain.Cats;
 using CatCafe.Server.Domain.Cats.Enums;
 using CatCafe.Server.Domain.Cats.Repositories;
 using CatCafe.Server.Domain.Cats.Services;
+using CatCafe.Server.Domain.Cats.ValueObjects;
 using CatCafe.Server.Domain.Common;
+using CatCafe.Server.Domain.Common.Results;
 using CatCafe.Server.Domain.Maps;
 using CatCafe.Server.Domain.Maps.Repositories;
 using CatCafe.Server.Domain.Users;
@@ -138,6 +140,7 @@ public class ApplicationServicesTests
 
         var wrongLogin = await userService.LoginAsync(new LoginUserRequest("alice@catcafe.local", "wrongpassword"));
         Assert.True(wrongLogin.IsFailure);
+        Assert.Equal(ErrorType.Unauthorized, wrongLogin.Error.Type);
     }
 
     [Fact]
@@ -164,6 +167,15 @@ public class ApplicationServicesTests
         // 4th cat (should fail with limit exceeded)
         var c4 = await catService.CreateCatAsync(userId, new CreateCatRequest("Pushok", Gender.Male, CatBreed.MaineCoon, CoatColor.Grey, CharacterType.Friendly));
         Assert.True(c4.IsFailure);
+
+        // Now cat 1 dies -> frees slot for a new cat
+        var deadState = new CatStateSnapshot(health: 0, hunger: 100, happiness: 0, deathTime: DateTimeOffset.UtcNow);
+        var deathResult = await catService.ApplyStateUpdateAsync(c1.Value.Id, deadState);
+        Assert.True(deathResult.IsSuccess);
+
+        // Now creating the 4th cat must succeed
+        var c4Retry = await catService.CreateCatAsync(userId, new CreateCatRequest("Pushok", Gender.Male, CatBreed.MaineCoon, CoatColor.Grey, CharacterType.Friendly));
+        Assert.True(c4Retry.IsSuccess);
     }
 
     [Fact]

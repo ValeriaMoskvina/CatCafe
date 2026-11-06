@@ -185,6 +185,17 @@ public class CatService : ICatService
         }
 
         cat.UpdateState(newState);
+
+        if (!cat.IsAlive)
+        {
+            var user = await _userRepository.GetByIdAsync(cat.OwnerId, ct);
+            if (user != null)
+            {
+                user.RemoveCat(cat.Id);
+                await _userRepository.UpdateAsync(user, ct);
+            }
+        }
+
         await _catRepository.UpdateAsync(cat, ct);
         await _unitOfWork.SaveChangesAsync(ct);
 
