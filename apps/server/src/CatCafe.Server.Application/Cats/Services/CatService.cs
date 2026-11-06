@@ -44,18 +44,9 @@ public class CatService : ICatService
             user = await _userRepository.GetByIdAsync(userId, ct);
         }
 
-        
         if (user == null)
         {
-            //для тестиков
-            const string demoEmail = "demo@catcafe.local";
-            user = await _userRepository.GetByEmailAsync(demoEmail, ct);
-            if (user == null)
-            {
-                user = new User(Guid.NewGuid(), "DemoUser", demoEmail);
-                await _userRepository.AddAsync(user, ct);
-                await _unitOfWork.SaveChangesAsync(ct);
-            }
+            return Result.Failure<CatDto>(UserErrors.NotFound);
         }
 
         if (!user.CanAddCat())
@@ -121,7 +112,7 @@ public class CatService : ICatService
             return Result.Failure(CatErrors.NotFound);
         }
 
-        var feedResult = cat.Feed(userId == Guid.Empty ? cat.OwnerId : userId);
+        var feedResult = cat.Feed(userId);
         if (feedResult.IsFailure)
         {
             return feedResult;
@@ -141,7 +132,7 @@ public class CatService : ICatService
             return Result.Failure(CatErrors.NotFound);
         }
 
-        var petResult = cat.Pet(userId == Guid.Empty ? cat.OwnerId : userId);
+        var petResult = cat.Pet(userId);
         if (petResult.IsFailure)
         {
             return petResult;

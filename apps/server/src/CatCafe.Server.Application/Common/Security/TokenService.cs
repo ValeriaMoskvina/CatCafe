@@ -1,16 +1,24 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Microsoft.Extensions.Configuration;
 
 namespace CatCafe.Server.Application.Common.Security;
 
 public class TokenService : ITokenService
 {
     private readonly byte[] _secretKey;
+    private readonly string _issuer;
+    private readonly string _audience;
 
-    public TokenService(string secret = "CatCafeSuperSecretKeyForJwtSigning1234567890!")
+    public TokenService(IConfiguration? configuration = null)
     {
+        var secret = configuration?["Jwt:SecretKey"] 
+                  ?? configuration?["Jwt:Key"] 
+                  ?? "CatCafeSuperSecretKeyForJwtSigning1234567890!";
         _secretKey = Encoding.UTF8.GetBytes(secret);
+        _issuer = configuration?["Jwt:Issuer"] ?? "CatCafeServer";
+        _audience = configuration?["Jwt:Audience"] ?? "CatCafeClient";
     }
 
     public string GenerateToken(Guid userId, string email, string username)
@@ -24,6 +32,8 @@ public class TokenService : ITokenService
             sub = userId.ToString(),
             email = email,
             unique_name = username,
+            iss = _issuer,
+            aud = _audience,
             iat = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
             exp = DateTimeOffset.UtcNow.AddDays(7).ToUnixTimeSeconds()
         };
@@ -46,4 +56,3 @@ public class TokenService : ITokenService
             .Replace('/', '_');
     }
 }
-
