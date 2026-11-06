@@ -11,6 +11,10 @@ public sealed record CatMovement(
     DateTimeOffset StartedAt
 )
 {
+    private CatMovement() : this(0, CatActionType.Stand, default, default, 0f, default)
+    {
+    }
+
     public bool IsMoving => Action == CatActionType.Walk && Speed > 0;
 
     public static CatMovement Stationary(Position position, CatActionType action = CatActionType.Stand) =>

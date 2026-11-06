@@ -27,12 +27,12 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
             .IsRequired()
             .HasMaxLength(512);
 
-        // PostgreSQL xmin system column mapped as concurrency token
         builder.Property(u => u.Version)
             .IsRowVersion();
 
-        builder.Property(u => u.CatIds)
-            .HasField("_catIds");
+        builder.Ignore(u => u.CatIds);
+        builder.Property<List<Guid>>("_catIds")
+            .HasColumnName("cat_ids");
     }
 }
 

@@ -19,6 +19,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CatCafe.Server.UnitTests", 
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CatCafe.Server.IntegrationTests", "tests\CatCafe.Server.IntegrationTests\CatCafe.Server.IntegrationTests.csproj", "{A0CAA974-905D-4455-81A7-7105AE3DEDC6}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CatCafe.Contracts", "..\common\CatCafe.Contracts\CatCafe.Contracts.csproj", "{0E98EB1D-6077-42F9-8EC5-B51CC28AC21C}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -101,6 +103,18 @@ Global
 		{A0CAA974-905D-4455-81A7-7105AE3DEDC6}.Release|x64.Build.0 = Release|Any CPU
 		{A0CAA974-905D-4455-81A7-7105AE3DEDC6}.Release|x86.ActiveCfg = Release|Any CPU
 		{A0CAA974-905D-4455-81A7-7105AE3DEDC6}.Release|x86.Build.0 = Release|Any CPU
+		{0E98EB1D-6077-42F9-8EC5-B51CC28AC21C}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{0E98EB1D-6077-42F9-8EC5-B51CC28AC21C}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{0E98EB1D-6077-42F9-8EC5-B51CC28AC21C}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{0E98EB1D-6077-42F9-8EC5-B51CC28AC21C}.Debug|x64.Build.0 = Debug|Any CPU
+		{0E98EB1D-6077-42F9-8EC5-B51CC28AC21C}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{0E98EB1D-6077-42F9-8EC5-B51CC28AC21C}.Debug|x86.Build.0 = Debug|Any CPU
+		{0E98EB1D-6077-42F9-8EC5-B51CC28AC21C}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{0E98EB1D-6077-42F9-8EC5-B51CC28AC21C}.Release|Any CPU.Build.0 = Release|Any CPU
+		{0E98EB1D-6077-42F9-8EC5-B51CC28AC21C}.Release|x64.ActiveCfg = Release|Any CPU
+		{0E98EB1D-6077-42F9-8EC5-B51CC28AC21C}.Release|x64.Build.0 = Release|Any CPU
+		{0E98EB1D-6077-42F9-8EC5-B51CC28AC21C}.Release|x86.ActiveCfg = Release|Any CPU
+		{0E98EB1D-6077-42F9-8EC5-B51CC28AC21C}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

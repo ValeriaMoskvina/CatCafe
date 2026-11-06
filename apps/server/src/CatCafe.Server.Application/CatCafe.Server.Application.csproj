@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\CatCafe.Server.Domain\CatCafe.Server.Domain.csproj" />
+    <ProjectReference Include="..\..\..\common\CatCafe.Contracts\CatCafe.Contracts.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -5,7 +5,6 @@ using CatCafe.Server.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Presentation services
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
@@ -13,9 +12,8 @@ builder.Services.AddProblemDetails();
 builder.Services.AddSignalR();
 builder.Services.AddScoped<ICafeNotificationService, CafeNotificationService>();
 
-// Clean Architecture layer registrations
 builder.Services.AddApplication();
-builder.Services.AddInfrastructure(builder.Configuration.GetConnectionString("DefaultConnection"));
+builder.Services.AddInfrastructure(builder.Configuration);
 
 var app = builder.Build();
 

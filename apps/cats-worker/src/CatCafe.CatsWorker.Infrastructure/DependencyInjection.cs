@@ -1,0 +1,83 @@
+using CatCafe.CatsWorker.Application.Ports;
+using CatCafe.CatsWorker.Infrastructure.Configuration;
+using CatCafe.CatsWorker.Infrastructure.Messaging;
+using CatCafe.CatsWorker.Infrastructure.Messaging.Consumers;
+using CatCafe.Contracts;
+using MassTransit;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace CatCafe.CatsWorker.Infrastructure;
+
+public static class DependencyInjection
+{
+    public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
+    {
+        var rabbitSection = configuration.GetSection(RabbitMqOptions.SectionName);
+        services.Configure<RabbitMqOptions>(rabbitSection);
+        services.Configure<VitalsEngineOptions>(configuration.GetSection(VitalsEngineOptions.SectionName));
+
+        var rabbitOptions = rabbitSection.Get<RabbitMqOptions>() ?? new RabbitMqOptions();
+
+        services.AddMassTransit(busConfig =>
+        {
+            busConfig.AddConsumer<CatCreatedConsumer>();
+            busConfig.AddConsumer<CatVitalsEffectConsumer>();
+            busConfig.AddConsumer<CatActionChangedConsumer>();
+            busConfig.AddConsumer<CatFedConsumer>();
+            busConfig.AddConsumer<CatPettedConsumer>();
+
+            busConfig.UsingRabbitMq((context, cfg) =>
+            {
+                cfg.Host(rabbitOptions.Host, (ushort)rabbitOptions.Port, rabbitOptions.VirtualHost, h =>
+                {
+                    h.Username(rabbitOptions.Username);
+                    h.Password(rabbitOptions.Password);
+                });
+
+                cfg.ReceiveEndpoint(rabbitOptions.QueueName, endpoint =>
+                {
+                    endpoint.SetQuorumQueue();
+                    endpoint.SetQueueArgument("x-delivery-limit", 5);
+                    endpoint.SetQueueArgument("x-dead-letter-exchange", "catcafe.events.dlx");
+
+                    endpoint.ConfigureConsumeTopology = false;
+
+                    endpoint.Bind(rabbitOptions.ExchangeName, b =>
+                    {
+                        b.RoutingKey = EventRoutingKeys.CatCreated;
+                        b.ExchangeType = "topic";
+                    });
+
+                    endpoint.Bind(rabbitOptions.ExchangeName, b =>
+                    {
+                        b.RoutingKey = "cat.interaction.*";
+                        b.ExchangeType = "topic";
+                    });
+
+                    endpoint.Bind(rabbitOptions.ExchangeName, b =>
+                    {
+                        b.RoutingKey = EventRoutingKeys.CatVitalsEffect;
+                        b.ExchangeType = "topic";
+                    });
+
+                    endpoint.Bind(rabbitOptions.ExchangeName, b =>
+                    {
+                        b.RoutingKey = EventRoutingKeys.CatActionChanged;
+                        b.ExchangeType = "topic";
+                    });
+
+                    endpoint.ConfigureConsumer<CatCreatedConsumer>(context);
+                    endpoint.ConfigureConsumer<CatVitalsEffectConsumer>(context);
+                    endpoint.ConfigureConsumer<CatActionChangedConsumer>(context);
+                    endpoint.ConfigureConsumer<CatFedConsumer>(context);
+                    endpoint.ConfigureConsumer<CatPettedConsumer>(context);
+                });
+            });
+        });
+
+        services.AddSingleton<ICatVitalsPublisher, RabbitMqVitalsPublisher>();
+
+        return services;
+    }
+}

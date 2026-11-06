@@ -30,7 +30,6 @@ public class CatConfiguration : IEntityTypeConfiguration<Cat>
         builder.Property(c => c.Breed)
             .HasConversion<string>();
 
-        // Value Objects mapped as EF Core 8 Complex Types
         builder.ComplexProperty(c => c.Character, cb =>
         {
             cb.Property(ch => ch.Type).HasConversion<string>().HasColumnName("character_type");

@@ -13,7 +13,6 @@ public class User : AggregateRoot<Guid>
     public string Email { get; private set; } = string.Empty;
     public string PasswordHash { get; private set; } = string.Empty;
 
-    // Concurrency Token: mapped to PostgreSQL xmin system column
     public uint Version { get; private set; }
 
     public IReadOnlyCollection<Guid> CatIds => _catIds.AsReadOnly();

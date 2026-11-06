@@ -23,6 +23,7 @@ public class Cat : AggregateRoot<Guid>
 
     public Position CurrentPosition => Movement.StartPosition;
     public CatActionType CurrentAction => Movement.Action;
+    public long MovementVersion => Movement.MovementVersion;
 
     public bool IsAlive => State != null && State.Health > 0 && (State.DeathTime == default || State.DeathTime > DateTimeOffset.UtcNow);
 
@@ -138,7 +139,6 @@ public class Cat : AggregateRoot<Guid>
     {
         if (newMovement == null) throw new ArgumentNullException(nameof(newMovement));
 
-        // Invariant I1: Only apply higher movement versions to prevent stale out-of-order updates
         if (newMovement.MovementVersion <= Movement.MovementVersion)
         {
             return;
@@ -148,11 +148,30 @@ public class Cat : AggregateRoot<Guid>
         AddDomainEvent(new CatMovementUpdatedDomainEvent(Id, newMovement, DateTimeOffset.UtcNow));
     }
 
+    public void UpdateMovement(Position position, CatActionType action, long movementVersion)
+    {
+        if (movementVersion <= Movement.MovementVersion)
+        {
+            return;
+        }
+
+        Movement = new CatMovement(movementVersion, action, position, position, 0f, DateTimeOffset.UtcNow);
+        AddDomainEvent(new CatMovementUpdatedDomainEvent(Id, Movement, DateTimeOffset.UtcNow));
+    }
+
     public void StartAction(CatActionType action, Guid? targetCatId = null)
     {
         if (!IsAlive) return;
 
         Movement = Movement with { Action = action };
         AddDomainEvent(new CatActionStartedDomainEvent(Id, action, targetCatId, DateTimeOffset.UtcNow));
+    }
+
+    public void MarkDead(DateTimeOffset deathTime)
+    {
+        var currentHunger = State?.Hunger ?? 0;
+        var currentHappiness = State?.Happiness ?? 0;
+        State = new CatStateSnapshot(0, currentHunger, currentHappiness, deathTime);
+        AddDomainEvent(new CatDiedDomainEvent(Id, deathTime, DateTimeOffset.UtcNow));
     }
 }

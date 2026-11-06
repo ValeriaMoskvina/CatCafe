@@ -24,7 +24,6 @@ public class UsersController : ControllerBase
     public async Task<IActionResult> GetCurrentUserAsync(
         CancellationToken cancellationToken = default)
     {
-        // For demonstration / MVP, assume userId extracted from User Claims or header
         var userId = Guid.Empty;
         var result = await _userService.GetCurrentUserAsync(userId, cancellationToken);
         if (result.IsFailure)

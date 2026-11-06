@@ -1,0 +1,143 @@
+services:
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: catcafe-rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-catcafe}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:-catcafe_pass}
+    volumes:
+      - ./rabbitmq/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
+      - ./rabbitmq/definitions.json:/etc/rabbitmq/definitions.json:ro
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD-SHELL", "rabbitmq-diagnostics -q ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - catcafe-net
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: catcafe-postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-catcafe}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-catcafe}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    networks:
+      - catcafe-net
+
+  minio:
+    image: minio/minio:latest
+    container_name: catcafe-minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin}
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "mc ready local || curl -f http://localhost:9000/minio/health/live || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    networks:
+      - catcafe-net
+
+  server:
+    build:
+      context: ../apps/server
+    container_name: catcafe-server
+    ports:
+      - "${SERVER_PORT:-8080}:8080"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ConnectionStrings__DefaultConnection=Host=postgres;Port=5432;Database=${POSTGRES_DB:-catcafe};Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgres}
+      - RabbitMq__HostName=rabbitmq
+      - RabbitMq__Port=5672
+      - RabbitMq__UserName=${RABBITMQ_DEFAULT_USER:-catcafe}
+      - RabbitMq__Password=${RABBITMQ_DEFAULT_PASS:-catcafe_pass}
+      - RabbitMq__ExchangeName=catcafe.events
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    networks:
+      - catcafe-net
+
+  cats-brain:
+    build:
+      context: ../apps/cats-brain
+    container_name: catcafe-cats-brain
+    environment:
+      - DOTNET_ENVIRONMENT=Development
+      - RabbitMq__HostName=rabbitmq
+      - RabbitMq__Port=5672
+      - RabbitMq__UserName=${RABBITMQ_DEFAULT_USER:-catcafe}
+      - RabbitMq__Password=${RABBITMQ_DEFAULT_PASS:-catcafe_pass}
+      - RabbitMq__ExchangeName=catcafe.events
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    networks:
+      - catcafe-net
+
+  cats-worker:
+    build:
+      context: ../apps/cats-worker
+    container_name: catcafe-cats-worker
+    environment:
+      - DOTNET_ENVIRONMENT=Development
+      - RabbitMq__HostName=rabbitmq
+      - RabbitMq__Port=5672
+      - RabbitMq__UserName=${RABBITMQ_DEFAULT_USER:-catcafe}
+      - RabbitMq__Password=${RABBITMQ_DEFAULT_PASS:-catcafe_pass}
+      - RabbitMq__ExchangeName=catcafe.events
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    networks:
+      - catcafe-net
+
+  frontend:
+    build:
+      context: ../apps/frontend
+    container_name: catcafe-frontend
+    ports:
+      - "${FRONTEND_PORT:-3000}:3000"
+    depends_on:
+      - server
+    networks:
+      - catcafe-net
+
+networks:
+  catcafe-net:
+    driver: bridge
+
+volumes:
+  postgres-data:
+  rabbitmq-data:
+  minio-data:

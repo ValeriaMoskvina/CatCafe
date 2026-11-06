@@ -23,7 +23,6 @@ public class OutboxMessageConfiguration : IEntityTypeConfiguration<OutboxMessage
         builder.Property(o => o.OccurredOnUtc)
             .IsRequired();
 
-        // Partial index for ultra-fast polling of unprocessed messages
         builder.HasIndex(o => o.OccurredOnUtc)
             .HasFilter("\"processed_on_utc\" IS NULL");
     }
