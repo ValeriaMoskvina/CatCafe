@@ -7,7 +7,7 @@ using Microsoft.Extensions.Logging;
 
 namespace CatCafe.CatsBrain.Infrastructure.Messaging.Consumers;
 
-public sealed class CatCreatedBrainConsumer : IConsumer<CatCreatedIntegrationEvent>
+public class CatCreatedBrainConsumer : IConsumer<CatCreatedIntegrationEvent>
 {
     private readonly ISimulationEngine _simulationEngine;
     private readonly ILogger<CatCreatedBrainConsumer> _logger;

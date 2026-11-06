@@ -15,7 +15,7 @@ using Xunit;
 
 namespace CatCafe.CatsBrain.Tests.Messaging;
 
-public sealed class BrainConsumersTests
+public class BrainConsumersTests
 {
     [Fact]
     public async Task CatCreatedBrainConsumer_Should_Call_HandleCatCreatedAsync_With_Mapped_Domain_Values()
@@ -219,6 +219,57 @@ public sealed class BrainConsumersTests
             (await consumerHarness.Consumed.Any<CatDiedIntegrationEvent>()).Should().BeTrue();
 
             simulationEngineMock.Verify(x => x.HandleCatDiedAsync(catId, It.IsAny<CancellationToken>()), Times.Once);
+        }
+        finally
+        {
+            await harness.Stop();
+        }
+    }
+
+    [Fact]
+    public async Task CatFedBrainConsumer_Should_Call_HandleUserFeedAsync_With_Mapped_Values()
+    {
+        var simulationEngineMock = new Mock<ISimulationEngine>();
+        simulationEngineMock
+            .Setup(x => x.HandleUserFeedAsync(It.IsAny<UserFeedIntegrationEvent>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+
+        var services = new ServiceCollection();
+        services.AddSingleton(simulationEngineMock.Object);
+        services.AddMassTransitTestHarness(x =>
+        {
+            x.AddConsumer<CatFedBrainConsumer>();
+        });
+
+        var provider = services.BuildServiceProvider(true);
+        var harness = provider.GetRequiredService<ITestHarness>();
+        await harness.Start();
+
+        try
+        {
+            var catId = Guid.NewGuid();
+            var userId = Guid.NewGuid();
+            var occurredOn = DateTimeOffset.UtcNow;
+            var message = new CatFedIntegrationEvent(
+                Guid.NewGuid(),
+                catId,
+                userId,
+                occurredOn
+            );
+
+            await harness.Bus.Publish(message);
+
+            (await harness.Consumed.Any<CatFedIntegrationEvent>()).Should().BeTrue();
+
+            var consumerHarness = harness.GetConsumerHarness<CatFedBrainConsumer>();
+            (await consumerHarness.Consumed.Any<CatFedIntegrationEvent>()).Should().BeTrue();
+
+            simulationEngineMock.Verify(x => x.HandleUserFeedAsync(
+                It.Is<UserFeedIntegrationEvent>(e =>
+                    e.CatId == catId &&
+                    e.UserId == userId &&
+                    e.Timestamp == occurredOn),
+                It.IsAny<CancellationToken>()), Times.Once);
         }
         finally
         {

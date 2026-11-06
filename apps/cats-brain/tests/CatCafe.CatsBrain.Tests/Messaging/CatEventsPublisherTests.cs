@@ -12,7 +12,7 @@ using Xunit;
 
 namespace CatCafe.CatsBrain.Tests.Messaging;
 
-public sealed class CatEventsPublisherTests
+public class CatEventsPublisherTests
 {
     [Fact]
     public async Task PublishMovementAsync_Should_Publish_CatTrajectoryChangedIntegrationEvent()

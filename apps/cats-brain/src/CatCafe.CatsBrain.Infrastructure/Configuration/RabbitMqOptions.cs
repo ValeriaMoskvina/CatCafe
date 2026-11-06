@@ -1,6 +1,6 @@
 namespace CatCafe.CatsBrain.Infrastructure.Configuration;
 
-public sealed class RabbitMqOptions
+public class RabbitMqOptions
 {
     public const string SectionName = "RabbitMq";
 

@@ -20,6 +20,7 @@ public static class DependencyInjection
         services.AddMassTransit(x =>
         {
             x.AddConsumer<CatCreatedBrainConsumer>();
+            x.AddConsumer<CatFedBrainConsumer>();
             x.AddConsumer<CatPettedBrainConsumer>();
             x.AddConsumer<CatDiedBrainConsumer>();
 
@@ -71,6 +72,7 @@ public static class DependencyInjection
                     });
 
                     e.ConfigureConsumer<CatCreatedBrainConsumer>(context);
+                    e.ConfigureConsumer<CatFedBrainConsumer>(context);
                     e.ConfigureConsumer<CatPettedBrainConsumer>(context);
                     e.ConfigureConsumer<CatDiedBrainConsumer>(context);
                 });

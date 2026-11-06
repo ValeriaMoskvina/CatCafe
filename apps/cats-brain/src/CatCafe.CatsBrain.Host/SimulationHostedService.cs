@@ -1,29 +1,34 @@
 using CatCafe.CatsBrain.Application.Ports;
+using CatCafe.CatsBrain.Host.Configuration;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace CatCafe.CatsBrain.Host;
 
 public class SimulationHostedService : BackgroundService
 {
-    private static readonly TimeSpan TickInterval = TimeSpan.FromMilliseconds(500);
-
     private readonly ISimulationEngine _simulationEngine;
     private readonly ILogger<SimulationHostedService> _logger;
+    private readonly TimeSpan _tickInterval;
 
     public SimulationHostedService(
         ISimulationEngine simulationEngine,
+        IOptions<SimulationOptions> options,
         ILogger<SimulationHostedService> logger)
     {
         _simulationEngine = simulationEngine;
         _logger = logger;
+
+        var intervalMs = options.Value?.TickIntervalMs > 0 ? options.Value.TickIntervalMs : 500;
+        _tickInterval = TimeSpan.FromMilliseconds(intervalMs);
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        _logger.LogInformation("Simulation timer started with interval {IntervalMs} ms", TickInterval.TotalMilliseconds);
+        _logger.LogInformation("Simulation timer started with interval {IntervalMs} ms", _tickInterval.TotalMilliseconds);
 
-        using var timer = new PeriodicTimer(TickInterval);
+        using var timer = new PeriodicTimer(_tickInterval);
 
         while (!stoppingToken.IsCancellationRequested && await timer.WaitForNextTickAsync(stoppingToken))
         {
@@ -34,9 +39,6 @@ public class SimulationHostedService : BackgroundService
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
                 break;
-            }
-            catch (NotImplementedException)
-            {
             }
             catch (Exception ex)
             {
