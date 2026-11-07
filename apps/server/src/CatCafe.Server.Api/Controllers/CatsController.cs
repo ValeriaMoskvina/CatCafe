@@ -1,7 +1,7 @@
 using System.Security.Claims;
 using CatCafe.Server.Api.Common;
-using CatCafe.Server.Api.Contracts.Cats;
 using CatCafe.Server.Api.Services;
+using CatCafe.Server.Application.Cats.DTOs;
 using CatCafe.Server.Application.Cats.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -31,7 +31,7 @@ public class CatsController : ControllerBase
 
     [Authorize]
     [HttpPost]
-    [ProducesResponseType(typeof(Application.Cats.DTOs.CatDto), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(CatDto), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
@@ -44,15 +44,7 @@ public class CatsController : ControllerBase
             return Unauthorized();
         }
 
-        var appRequest = new Application.Cats.DTOs.CreateCatRequest(
-            request.Name,
-            request.Gender,
-            request.Breed,
-            request.Color,
-            request.Character
-        );
-
-        var result = await _catService.CreateCatAsync(userId, appRequest, cancellationToken);
+        var result = await _catService.CreateCatAsync(userId, request, cancellationToken);
         if (result.IsFailure)
         {
             return result.ToProblemDetails();
@@ -64,7 +56,7 @@ public class CatsController : ControllerBase
 
     [Authorize]
     [HttpGet("my")]
-    [ProducesResponseType(typeof(IReadOnlyList<Application.Cats.DTOs.CatDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(IReadOnlyList<CatDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
     public async Task<IActionResult> GetMyCatsAsync(
         CancellationToken cancellationToken = default)
@@ -84,7 +76,7 @@ public class CatsController : ControllerBase
     }
 
     [HttpGet("{id:guid}")]
-    [ProducesResponseType(typeof(Application.Cats.DTOs.CatDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(CatDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetCatByIdAsync(
         [FromRoute] Guid id,

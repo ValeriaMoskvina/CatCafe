@@ -1,6 +1,6 @@
 using System.Security.Claims;
 using CatCafe.Server.Api.Common;
-using CatCafe.Server.Api.Contracts.Users;
+using CatCafe.Server.Application.Users.DTOs;
 using CatCafe.Server.Application.Users.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -28,7 +28,7 @@ public class UsersController : ControllerBase
 
     [Authorize]
     [HttpGet("me")]
-    [ProducesResponseType(typeof(Application.Users.DTOs.UserDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(UserDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetCurrentUserAsync(
