@@ -10,6 +10,7 @@ public class TokenService : ITokenService
     private readonly byte[] _secretKey;
     private readonly string _issuer;
     private readonly string _audience;
+    private readonly int _accessTokenLifetimeMinutes;
 
     public TokenService(IConfiguration? configuration = null)
     {
@@ -19,6 +20,9 @@ public class TokenService : ITokenService
         _secretKey = Encoding.UTF8.GetBytes(secret);
         _issuer = configuration?["Jwt:Issuer"] ?? "CatCafeServer";
         _audience = configuration?["Jwt:Audience"] ?? "CatCafeClient";
+        _accessTokenLifetimeMinutes = int.TryParse(configuration?["Jwt:AccessTokenLifetimeMinutes"], out var minutes) 
+            ? minutes 
+            : 15;
     }
 
     public string GenerateToken(Guid userId, string email, string username)
@@ -35,7 +39,7 @@ public class TokenService : ITokenService
             iss = _issuer,
             aud = _audience,
             iat = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
-            exp = DateTimeOffset.UtcNow.AddDays(7).ToUnixTimeSeconds()
+            exp = DateTimeOffset.UtcNow.AddMinutes(_accessTokenLifetimeMinutes).ToUnixTimeSeconds()
         };
         var payloadJson = JsonSerializer.Serialize(payload);
         var payloadBase64 = Base64UrlEncode(Encoding.UTF8.GetBytes(payloadJson));
@@ -46,6 +50,20 @@ public class TokenService : ITokenService
         var signatureBase64 = Base64UrlEncode(signatureBytes);
 
         return $"{unsignedToken}.{signatureBase64}";
+    }
+
+    public (string rawToken, string tokenHash) GenerateRefreshToken()
+    {
+        var randomBytes = RandomNumberGenerator.GetBytes(64);
+        var rawToken = Base64UrlEncode(randomBytes);
+        var tokenHash = HashToken(rawToken);
+        return (rawToken, tokenHash);
+    }
+
+    public string HashToken(string rawToken)
+    {
+        var hashBytes = SHA256.HashData(Encoding.UTF8.GetBytes(rawToken));
+        return Convert.ToHexString(hashBytes).ToLowerInvariant();
     }
 
     private static string Base64UrlEncode(byte[] input)

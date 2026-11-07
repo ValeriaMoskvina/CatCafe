@@ -49,4 +49,36 @@ public class AuthController : ControllerBase
 
         return Ok(result.Value);
     }
+
+    [HttpPost("refresh")]
+    [ProducesResponseType(typeof(AuthResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    public async Task<IActionResult> RefreshAsync(
+        [FromBody] RefreshTokenRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var result = await _userService.RefreshTokenAsync(request.RefreshToken, cancellationToken);
+        if (result.IsFailure)
+        {
+            return result.ToProblemDetails();
+        }
+
+        return Ok(result.Value);
+    }
+
+    [HttpPost("revoke")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> RevokeAsync(
+        [FromBody] RevokeTokenRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var result = await _userService.RevokeTokenAsync(request.RefreshToken, cancellationToken);
+        if (result.IsFailure)
+        {
+            return result.ToProblemDetails();
+        }
+
+        return Ok();
+    }
 }
