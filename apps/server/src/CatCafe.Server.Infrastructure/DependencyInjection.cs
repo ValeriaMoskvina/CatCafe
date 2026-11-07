@@ -52,7 +52,7 @@ public static class DependencyInjection
         services.AddScoped<ICatRepository, CatRepository>();
         services.AddScoped<IMapRepository, MapRepository>();
 
-        services.AddSingleton<IRabbitMqPublisher, RabbitMqPublisher>();
+        services.AddScoped<IRabbitMqPublisher, RabbitMqPublisher>();
         services.AddHostedService<OutboxProcessorBackgroundService>();
 
         services.AddScoped<ICatEventsBroadcaster, SignalRCatEventsBroadcaster>();

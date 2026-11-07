@@ -1,8 +1,8 @@
 using System.Security.Claims;
 using CatCafe.Server.Api.Common;
-using CatCafe.Server.Api.Services;
 using CatCafe.Server.Application.Cats.DTOs;
 using CatCafe.Server.Application.Cats.Services;
+using CatCafe.Server.Application.Common.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -14,12 +14,12 @@ namespace CatCafe.Server.Api.Controllers;
 public class CatsController : ControllerBase
 {
     private readonly ICatService _catService;
-    private readonly ICafeNotificationService _notificationService;
+    private readonly ICatEventsBroadcaster _broadcaster;
 
-    public CatsController(ICatService catService, ICafeNotificationService notificationService)
+    public CatsController(ICatService catService, ICatEventsBroadcaster broadcaster)
     {
         _catService = catService;
-        _notificationService = notificationService;
+        _broadcaster = broadcaster;
     }
 
     private bool TryGetCurrentUserId(out Guid userId)
@@ -50,7 +50,7 @@ public class CatsController : ControllerBase
             return result.ToProblemDetails();
         }
 
-        await _notificationService.NotifyCatCreatedAsync(result.Value);
+        await _broadcaster.BroadcastCatCreatedAsync(result.Value, cancellationToken);
         return StatusCode(StatusCodes.Status201Created, result.Value);
     }
 
@@ -114,7 +114,7 @@ public class CatsController : ControllerBase
             return result.ToProblemDetails();
         }
 
-        await _notificationService.NotifyCatFedAsync(id, userId);
+        await _broadcaster.BroadcastCatFedAsync(id, userId, cancellationToken);
         return Ok();
     }
 
@@ -141,7 +141,7 @@ public class CatsController : ControllerBase
             return result.ToProblemDetails();
         }
 
-        await _notificationService.NotifyCatPettedAsync(id, userId);
+        await _broadcaster.BroadcastCatPettedAsync(id, userId, cancellationToken);
         return Ok();
     }
 }

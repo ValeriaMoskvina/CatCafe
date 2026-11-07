@@ -1,8 +1,7 @@
 using System.Text;
-using CatCafe.Server.Api.Hubs;
-using CatCafe.Server.Api.Services;
 using CatCafe.Server.Application;
 using CatCafe.Server.Infrastructure;
+using CatCafe.Server.Infrastructure.Hubs;
 using CatCafe.Server.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
@@ -16,7 +15,6 @@ builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddProblemDetails();
 builder.Services.AddSignalR();
 builder.Services.AddHealthChecks();
-builder.Services.AddScoped<ICafeNotificationService, CafeNotificationService>();
 
 // JWT Authentication configuration
 var jwtKey = builder.Configuration["Jwt:SecretKey"] 
