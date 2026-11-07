@@ -12,15 +12,20 @@ public class MapConfiguration : IEntityTypeConfiguration<Map>
 
         builder.HasKey(m => m.Id);
 
+        builder.Property(m => m.Id)
+            .HasColumnName("id");
+
         builder.Property(m => m.Name)
+            .HasColumnName("name")
             .IsRequired()
             .HasMaxLength(128);
 
         builder.Property(m => m.Width)
+            .HasColumnName("width")
             .IsRequired();
 
         builder.Property(m => m.Height)
+            .HasColumnName("height")
             .IsRequired();
     }
 }
-

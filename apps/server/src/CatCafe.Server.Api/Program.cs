@@ -1,5 +1,6 @@
 using System.Text;
 using CatCafe.Server.Application;
+using CatCafe.Server.Domain.Maps;
 using CatCafe.Server.Infrastructure;
 using CatCafe.Server.Infrastructure.Hubs;
 using CatCafe.Server.Infrastructure.Persistence;
@@ -140,12 +141,28 @@ if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
     app.UseSwaggerUI();
+}
 
-    using var scope = app.Services.CreateScope();
+using (var scope = app.Services.CreateScope())
+{
     var dbContext = scope.ServiceProvider.GetRequiredService<CatCafeDbContext>();
     if (dbContext.Database.IsRelational())
     {
-        dbContext.Database.EnsureCreated();
+        await dbContext.Database.MigrateAsync();
+    }
+    else
+    {
+        await dbContext.Database.EnsureCreatedAsync();
+    }
+
+    if (!await dbContext.Maps.AnyAsync())
+    {
+        await dbContext.Maps.AddAsync(new Map(
+            Guid.Parse("00000000-0000-0000-0000-000000000001"),
+            "Main Hall",
+            100,
+            100));
+        await dbContext.SaveChangesAsync();
     }
 }
 

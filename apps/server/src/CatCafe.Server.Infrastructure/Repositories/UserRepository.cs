@@ -16,12 +16,31 @@ public class UserRepository : IUserRepository
 
     public async Task<User?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        return await _dbContext.Users.FirstOrDefaultAsync(u => u.Id == id, cancellationToken);
+        var user = await _dbContext.Users.FirstOrDefaultAsync(u => u.Id == id, cancellationToken);
+        if (user != null)
+        {
+            await PopulateCatIdsAsync(user, cancellationToken);
+        }
+        return user;
     }
 
     public async Task<User?> GetByEmailAsync(string email, CancellationToken cancellationToken = default)
     {
-        return await _dbContext.Users.FirstOrDefaultAsync(u => u.Email == email, cancellationToken);
+        var user = await _dbContext.Users.FirstOrDefaultAsync(u => u.Email == email, cancellationToken);
+        if (user != null)
+        {
+            await PopulateCatIdsAsync(user, cancellationToken);
+        }
+        return user;
+    }
+
+    private async Task PopulateCatIdsAsync(User user, CancellationToken cancellationToken)
+    {
+        var catIds = await _dbContext.Cats
+            .Where(c => c.OwnerId == user.Id && c.State.Health > 0 && (c.State.DeathTime == default || c.State.DeathTime > DateTimeOffset.UtcNow))
+            .Select(c => c.Id)
+            .ToListAsync(cancellationToken);
+        user.LoadCatIds(catIds);
     }
 
     public async Task AddAsync(User user, CancellationToken cancellationToken = default)
@@ -35,4 +54,3 @@ public class UserRepository : IUserRepository
         return Task.CompletedTask;
     }
 }
-
