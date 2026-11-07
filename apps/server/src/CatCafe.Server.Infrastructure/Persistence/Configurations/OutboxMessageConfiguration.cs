@@ -12,16 +12,28 @@ public class OutboxMessageConfiguration : IEntityTypeConfiguration<OutboxMessage
 
         builder.HasKey(o => o.Id);
 
+        builder.Property(o => o.Id)
+            .HasColumnName("id");
+
         builder.Property(o => o.Type)
+            .HasColumnName("type")
             .IsRequired()
             .HasMaxLength(256);
 
         builder.Property(o => o.Content)
+            .HasColumnName("content")
             .IsRequired()
             .HasColumnType("jsonb");
 
         builder.Property(o => o.OccurredOnUtc)
+            .HasColumnName("occurred_on_utc")
             .IsRequired();
+
+        builder.Property(o => o.ProcessedOnUtc)
+            .HasColumnName("processed_on_utc");
+
+        builder.Property(o => o.Error)
+            .HasColumnName("error");
 
         builder.HasIndex(o => o.OccurredOnUtc)
             .HasFilter("\"processed_on_utc\" IS NULL");

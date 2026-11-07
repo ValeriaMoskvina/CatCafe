@@ -9,9 +9,9 @@ public class RabbitMqVitalsPublisher : ICatVitalsPublisher
 {
     private readonly IPublishEndpoint _publishEndpoint;
 
-    public RabbitMqVitalsPublisher(IPublishEndpoint publishEndpoint)
+    public RabbitMqVitalsPublisher(IBus bus)
     {
-        _publishEndpoint = publishEndpoint;
+        _publishEndpoint = bus;
     }
 
     public Task PublishStateUpdatedAsync(CatStateUpdatedIntegrationEvent @event, CancellationToken cancellationToken = default)
