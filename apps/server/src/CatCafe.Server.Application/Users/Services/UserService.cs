@@ -5,7 +5,6 @@ using CatCafe.Server.Domain.Common.Results;
 using CatCafe.Server.Domain.Users;
 using CatCafe.Server.Domain.Users.Errors;
 using CatCafe.Server.Domain.Users.Repositories;
-using Microsoft.Extensions.Logging;
 
 namespace CatCafe.Server.Application.Users.Services;
 
@@ -16,22 +15,19 @@ public class UserService : IUserService
     private readonly IUnitOfWork _unitOfWork;
     private readonly IPasswordHasher _passwordHasher;
     private readonly ITokenService _tokenService;
-    private readonly ILogger<UserService>? _logger;
 
     public UserService(
         IUserRepository userRepository,
         IUnitOfWork unitOfWork,
         IPasswordHasher passwordHasher,
         ITokenService tokenService,
-        IRefreshTokenRepository? refreshTokenRepository = null,
-        ILogger<UserService>? logger = null)
+        IRefreshTokenRepository? refreshTokenRepository = null)
     {
         _userRepository = userRepository;
         _unitOfWork = unitOfWork;
         _passwordHasher = passwordHasher;
         _tokenService = tokenService;
         _refreshTokenRepository = refreshTokenRepository;
-        _logger = logger;
     }
 
     public async Task<Result<AuthResponse>> RegisterAsync(RegisterUserRequest request, CancellationToken ct = default)
@@ -148,11 +144,6 @@ public class UserService : IUserService
         // 1. REUSE DETECTION: Attempt to use already consumed token
         if (storedToken.IsUsed)
         {
-            _logger?.LogWarning(
-                "Security alert: Refresh token reuse detected for FamilyId {FamilyId}, UserId {UserId}. Revoking family.",
-                storedToken.FamilyId,
-                storedToken.UserId);
-
             await _refreshTokenRepository.RevokeFamilyAsync(
                 storedToken.FamilyId,
                 "AutomaticRevocation: Token reuse detected",

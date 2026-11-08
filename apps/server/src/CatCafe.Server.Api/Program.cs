@@ -1,4 +1,6 @@
 using System.Text;
+using CatCafe.Server.Api.Filters;
+using CatCafe.Server.Api.Middleware;
 using CatCafe.Server.Application;
 using CatCafe.Server.Domain.Maps;
 using CatCafe.Server.Infrastructure;
@@ -10,9 +12,14 @@ using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Logging.ClearProviders();
 
-builder.Services.AddControllers();
+builder.Services.AddControllers(options =>
+{
+    options.Filters.Add<ValidationActionFilter>();
+});
 builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddProblemDetails();
 builder.Services.AddSignalR();
 builder.Services.AddHealthChecks();
@@ -136,6 +143,9 @@ builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 
 var app = builder.Build();
+
+app.UseExceptionHandler();
+app.UseStatusCodePages();
 
 if (app.Environment.IsDevelopment())
 {
