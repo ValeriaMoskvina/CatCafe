@@ -38,6 +38,7 @@
       "arguments": {
         "x-queue-type": "quorum",
         "x-dead-letter-exchange": "catcafe.events.dlx",
+        "x-dead-letter-routing-key": "cats-brain.events",
         "x-delivery-limit": 5
       }
     },
@@ -49,6 +50,7 @@
       "arguments": {
         "x-queue-type": "quorum",
         "x-dead-letter-exchange": "catcafe.events.dlx",
+        "x-dead-letter-routing-key": "cats-worker.events",
         "x-delivery-limit": 5
       }
     },
@@ -60,6 +62,7 @@
       "arguments": {
         "x-queue-type": "quorum",
         "x-dead-letter-exchange": "catcafe.events.dlx",
+        "x-dead-letter-routing-key": "catcafe-server.events",
         "x-delivery-limit": 5
       }
     },
@@ -104,7 +107,7 @@
     {
       "name": "catcafe.events.dlx",
       "vhost": "/",
-      "type": "topic",
+      "type": "direct",
       "durable": true,
       "auto_delete": false,
       "internal": false,
@@ -203,14 +206,6 @@
     {
       "source": "catcafe.events.dlx",
       "vhost": "/",
-      "destination": "cats-brain.events.dlq",
-      "destination_type": "queue",
-      "routing_key": "#",
-      "arguments": {}
-    },
-    {
-      "source": "catcafe.events.dlx",
-      "vhost": "/",
       "destination": "cats-worker.events.dlq",
       "destination_type": "queue",
       "routing_key": "cats-worker.events",
@@ -219,25 +214,9 @@
     {
       "source": "catcafe.events.dlx",
       "vhost": "/",
-      "destination": "cats-worker.events.dlq",
-      "destination_type": "queue",
-      "routing_key": "#",
-      "arguments": {}
-    },
-    {
-      "source": "catcafe.events.dlx",
-      "vhost": "/",
       "destination": "catcafe-server.events.dlq",
       "destination_type": "queue",
       "routing_key": "catcafe-server.events",
-      "arguments": {}
-    },
-    {
-      "source": "catcafe.events.dlx",
-      "vhost": "/",
-      "destination": "catcafe-server.events.dlq",
-      "destination_type": "queue",
-      "routing_key": "#",
       "arguments": {}
     }
   ]
