@@ -35,7 +35,7 @@ public class OutboxProcessorBackgroundService : BackgroundService
                 List<OutboxMessage> messages;
                 IDbContextTransaction? transaction = null;
 
-                if (dbContext.Database.IsRelational())
+                if (dbContext.Database.IsNpgsql())
                 {
                     transaction = await dbContext.Database.BeginTransactionAsync(stoppingToken);
                     messages = await dbContext.OutboxMessages

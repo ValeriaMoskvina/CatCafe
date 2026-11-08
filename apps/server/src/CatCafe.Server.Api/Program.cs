@@ -17,6 +17,10 @@ builder.Logging.ClearProviders();
 builder.Services.AddControllers(options =>
 {
     options.Filters.Add<ValidationActionFilter>();
+})
+.AddJsonOptions(options =>
+{
+    options.JsonSerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter());
 });
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
@@ -156,7 +160,7 @@ if (app.Environment.IsDevelopment())
 using (var scope = app.Services.CreateScope())
 {
     var dbContext = scope.ServiceProvider.GetRequiredService<CatCafeDbContext>();
-    if (dbContext.Database.IsRelational())
+    if (dbContext.Database.IsNpgsql())
     {
         await dbContext.Database.MigrateAsync();
     }
@@ -188,3 +192,6 @@ app.MapControllers();
 app.MapHub<CafeHub>("/hubs/cafe");
 
 app.Run();
+
+public partial class Program { }
+
