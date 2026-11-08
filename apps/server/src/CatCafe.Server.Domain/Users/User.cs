@@ -56,4 +56,10 @@ public class User : AggregateRoot<Guid>
     {
         _catIds.Remove(catId);
     }
+
+    public void LoadCatIds(IEnumerable<Guid> catIds)
+    {
+        _catIds.Clear();
+        _catIds.AddRange(catIds);
+    }
 }

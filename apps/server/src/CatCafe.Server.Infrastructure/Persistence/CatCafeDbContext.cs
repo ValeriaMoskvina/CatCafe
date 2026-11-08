@@ -12,6 +12,7 @@ public class CatCafeDbContext : DbContext
     public DbSet<User> Users => Set<User>();
     public DbSet<Cat> Cats => Set<Cat>();
     public DbSet<Map> Maps => Set<Map>();
+    public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
 
     public CatCafeDbContext(DbContextOptions<CatCafeDbContext> options) : base(options) { }

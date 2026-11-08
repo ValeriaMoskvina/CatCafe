@@ -1,6 +1,7 @@
 using CatCafe.Server.Api.Common;
-using CatCafe.Server.Api.Contracts.Cafe;
+using CatCafe.Server.Application.Cafe.DTOs;
 using CatCafe.Server.Application.Cafe.Services;
+using CatCafe.Server.Application.Cats.DTOs;
 using Microsoft.AspNetCore.Mvc;
 
 namespace CatCafe.Server.Api.Controllers;
@@ -18,7 +19,7 @@ public class CafeController : ControllerBase
     }
 
     [HttpGet("map")]
-    [ProducesResponseType(typeof(Application.Cafe.DTOs.CafeMapDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(CafeMapDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetCafeMapAsync(
         CancellationToken cancellationToken = default)
     {
@@ -32,7 +33,7 @@ public class CafeController : ControllerBase
     }
 
     [HttpGet("cats")]
-    [ProducesResponseType(typeof(IReadOnlyList<Application.Cats.DTOs.CatDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(IReadOnlyList<CatDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetActiveCafeCatsAsync(
         CancellationToken cancellationToken = default)
     {

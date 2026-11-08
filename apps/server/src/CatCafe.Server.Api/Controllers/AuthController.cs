@@ -1,5 +1,5 @@
 using CatCafe.Server.Api.Common;
-using CatCafe.Server.Api.Contracts.Auth;
+using CatCafe.Server.Application.Users.DTOs;
 using CatCafe.Server.Application.Users.Services;
 using Microsoft.AspNetCore.Mvc;
 
@@ -18,14 +18,14 @@ public class AuthController : ControllerBase
     }
 
     [HttpPost("register")]
-    [ProducesResponseType(typeof(Application.Users.DTOs.AuthResponse), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(AuthResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> RegisterAsync(
-        [FromBody] RegisterRequest request,
+        [FromBody] RegisterUserRequest request,
         CancellationToken cancellationToken = default)
     {
-        var result = await _userService.RegisterAsync(new(request.UserName, request.Email, request.Password), cancellationToken);
+        var result = await _userService.RegisterAsync(request, cancellationToken);
         if (result.IsFailure)
         {
             return result.ToProblemDetails();
@@ -35,13 +35,13 @@ public class AuthController : ControllerBase
     }
 
     [HttpPost("login")]
-    [ProducesResponseType(typeof(Application.Users.DTOs.AuthResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(AuthResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
     public async Task<IActionResult> LoginAsync(
-        [FromBody] LoginRequest request,
+        [FromBody] LoginUserRequest request,
         CancellationToken cancellationToken = default)
     {
-        var result = await _userService.LoginAsync(new(request.Login, request.Password), cancellationToken);
+        var result = await _userService.LoginAsync(request, cancellationToken);
         if (result.IsFailure)
         {
             return result.ToProblemDetails();
@@ -51,12 +51,34 @@ public class AuthController : ControllerBase
     }
 
     [HttpPost("refresh")]
-    [ProducesResponseType(typeof(Application.Users.DTOs.AuthResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(AuthResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
-    public Task<IActionResult> RefreshAsync(
+    public async Task<IActionResult> RefreshAsync(
         [FromBody] RefreshTokenRequest request,
         CancellationToken cancellationToken = default)
     {
-        throw new NotImplementedException();
+        var result = await _userService.RefreshTokenAsync(request.RefreshToken, cancellationToken);
+        if (result.IsFailure)
+        {
+            return result.ToProblemDetails();
+        }
+
+        return Ok(result.Value);
+    }
+
+    [HttpPost("revoke")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> RevokeAsync(
+        [FromBody] RevokeTokenRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var result = await _userService.RevokeTokenAsync(request.RefreshToken, cancellationToken);
+        if (result.IsFailure)
+        {
+            return result.ToProblemDetails();
+        }
+
+        return Ok();
     }
 }

@@ -1,4 +1,7 @@
 using CatCafe.Server.Domain.Cats;
+using CatCafe.Server.Domain.Cats.Enums;
+using CatCafe.Server.Domain.Cats.ValueObjects;
+using CatCafe.Server.Domain.Users;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -12,29 +15,59 @@ public class CatConfiguration : IEntityTypeConfiguration<Cat>
 
         builder.HasKey(c => c.Id);
 
+        builder.Property(c => c.Id)
+            .HasColumnName("id");
+
         builder.Property(c => c.Name)
+            .HasColumnName("name")
             .IsRequired()
             .HasMaxLength(64);
 
         builder.Property(c => c.OwnerId)
+            .HasColumnName("owner_id")
             .IsRequired();
 
         builder.HasIndex(c => c.OwnerId);
 
+        builder.HasOne<User>()
+            .WithMany()
+            .HasForeignKey(c => c.OwnerId)
+            .OnDelete(DeleteBehavior.Restrict);
+
         builder.Property(c => c.Gender)
-            .HasConversion<string>();
+            .HasColumnName("gender")
+            .HasConversion<string>()
+            .HasMaxLength(16);
 
         builder.Property(c => c.Color)
-            .HasConversion<string>();
+            .HasColumnName("color")
+            .HasConversion<string>()
+            .HasMaxLength(32);
 
         builder.Property(c => c.Breed)
-            .HasConversion<string>();
+            .HasColumnName("breed")
+            .HasConversion<string>()
+            .HasMaxLength(64);
 
-        builder.ComplexProperty(c => c.Character, cb =>
-        {
-            cb.Property(ch => ch.Type).HasConversion<string>().HasColumnName("character_type");
-            cb.Property(ch => ch.Name).HasColumnName("character_name").HasMaxLength(64);
-        });
+        builder.Property(c => c.Birthday)
+            .HasColumnName("birthday")
+            .IsRequired();
+
+        builder.Property(c => c.LastInteractedAtUtc)
+            .HasColumnName("last_interacted_at_utc");
+
+        builder.Ignore(c => c.CurrentPosition);
+        builder.Ignore(c => c.CurrentAction);
+        builder.Ignore(c => c.MovementVersion);
+        builder.Ignore(c => c.IsAlive);
+
+        builder.Property(c => c.Character)
+            .HasConversion(
+                ch => ch.Type.ToString(),
+                val => CatCharacter.FromType(Enum.Parse<CharacterType>(val)))
+            .HasColumnName("character_type")
+            .HasMaxLength(32)
+            .IsRequired();
 
         builder.ComplexProperty(c => c.Coefficients, cb =>
         {
@@ -54,7 +87,7 @@ public class CatConfiguration : IEntityTypeConfiguration<Cat>
         builder.ComplexProperty(c => c.Movement, mb =>
         {
             mb.Property(m => m.MovementVersion).HasColumnName("movement_version");
-            mb.Property(m => m.Action).HasConversion<string>().HasColumnName("movement_action");
+            mb.Property(m => m.Action).HasConversion<string>().HasColumnName("movement_action").HasMaxLength(32);
             mb.Property(m => m.Speed).HasColumnName("movement_speed");
             mb.Property(m => m.StartedAt).HasColumnName("movement_started_at");
 

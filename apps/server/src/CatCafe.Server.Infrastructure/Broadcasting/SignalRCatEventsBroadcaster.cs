@@ -1,8 +1,10 @@
-using CatCafe.Contracts.Models;
+using CatCafe.Server.Application.Cats.DTOs;
 using CatCafe.Server.Application.Common.Interfaces;
 using CatCafe.Server.Application.Common.Models;
 using CatCafe.Server.Infrastructure.Hubs;
 using Microsoft.AspNetCore.SignalR;
+using ContractMovementDto = CatCafe.Contracts.Models.CatMovementDto;
+using CommonStateDto = CatCafe.Server.Application.Common.Models.CatStateDto;
 
 namespace CatCafe.Server.Infrastructure.Broadcasting;
 
@@ -15,7 +17,12 @@ public class SignalRCatEventsBroadcaster : ICatEventsBroadcaster
         _hubContext = hubContext;
     }
 
-    public Task BroadcastCatMovedAsync(CatMovementDto movement, CancellationToken cancellationToken = default)
+    public Task BroadcastCatCreatedAsync(CatDto cat, CancellationToken cancellationToken = default)
+    {
+        return _hubContext.Clients.All.CatCreated(cat);
+    }
+
+    public Task BroadcastCatMovedAsync(ContractMovementDto movement, CancellationToken cancellationToken = default)
     {
         return _hubContext.Clients.All.CatMoved(movement);
     }
@@ -25,7 +32,17 @@ public class SignalRCatEventsBroadcaster : ICatEventsBroadcaster
         return _hubContext.Clients.All.CatActionStarted(action);
     }
 
-    public Task BroadcastCatStateUpdatedAsync(Guid catId, CatStateDto state, CancellationToken cancellationToken = default)
+    public Task BroadcastCatFedAsync(Guid catId, Guid userId, CancellationToken cancellationToken = default)
+    {
+        return _hubContext.Clients.All.CatFed(catId, userId);
+    }
+
+    public Task BroadcastCatPettedAsync(Guid catId, Guid userId, CancellationToken cancellationToken = default)
+    {
+        return _hubContext.Clients.All.CatPetted(catId, userId);
+    }
+
+    public Task BroadcastCatStateUpdatedAsync(Guid catId, CommonStateDto state, CancellationToken cancellationToken = default)
     {
         return _hubContext.Clients.All.CatStateUpdated(catId, state);
     }

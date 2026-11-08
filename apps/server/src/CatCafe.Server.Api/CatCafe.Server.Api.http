@@ -1,6 +1,72 @@
 @CatCafe.Server.Api_HostAddress = http://localhost:5167
 
-GET {{CatCafe.Server.Api_HostAddress}}/weatherforecast/
+### 1. Регистрация нового игрока
+# @name register
+POST {{CatCafe.Server.Api_HostAddress}}/api/v1/auth/register
+Content-Type: application/json
+
+{
+  "userName": "CatLover",
+  "email": "catlover@example.com",
+  "password": "SecretPassword123"
+}
+
+### 2. Вход игрока (Логин)
+# @name login
+POST {{CatCafe.Server.Api_HostAddress}}/api/v1/auth/login
+Content-Type: application/json
+
+{
+  "login": "catlover@example.com",
+  "password": "SecretPassword123"
+}
+
+### Токен, полученный из ответа логина
+@authToken = {{login.response.body.token}}
+
+### 3. Получение профиля текущего игрока (требуется Bearer токен)
+GET {{CatCafe.Server.Api_HostAddress}}/api/v1/users/me
+Accept: application/json
+Authorization: Bearer {{authToken}}
+
+### 4. Создание кошки (требуется Bearer токен)
+# @name createCat
+POST {{CatCafe.Server.Api_HostAddress}}/api/v1/cats
+Content-Type: application/json
+Authorization: Bearer {{authToken}}
+
+{
+  "name": "Барсик",
+  "gender": 0,
+  "breed": 0,
+  "color": 2,
+  "character": 1
+}
+
+### ID созданной кошки
+@catId = {{createCat.response.body.id}}
+
+### 5. Получение списка моих кошек (требуется Bearer токен)
+GET {{CatCafe.Server.Api_HostAddress}}/api/v1/cats/my
+Accept: application/json
+Authorization: Bearer {{authToken}}
+
+### 6. Получение кошки по ID (публичный запрос)
+GET {{CatCafe.Server.Api_HostAddress}}/api/v1/cats/{{catId}}
 Accept: application/json
 
-###
+### 7. Покормить кошку (требуется Bearer токен)
+POST {{CatCafe.Server.Api_HostAddress}}/api/v1/cats/{{catId}}/feed
+Authorization: Bearer {{authToken}}
+
+### 8. Погладить кошку (требуется Bearer токен)
+POST {{CatCafe.Server.Api_HostAddress}}/api/v1/cats/{{catId}}/pet
+Authorization: Bearer {{authToken}}
+
+### 9. Получить карту кафе (публичный запрос)
+GET {{CatCafe.Server.Api_HostAddress}}/api/v1/cafe/map
+Accept: application/json
+
+### 10. Получить всех активных кошек в кафе (публичный запрос)
+GET {{CatCafe.Server.Api_HostAddress}}/api/v1/cafe/cats
+Accept: application/json
