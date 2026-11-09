@@ -99,6 +99,7 @@ public class Room
     {
         var eligibleCats = _cats.Values
             .Where(c => c.RendezvousState == RendezvousState.None &&
+                        c.CanEncounter(now) &&
                         (c.CurrentAction == CatActionType.Stand || c.CurrentAction == CatActionType.Walk))
             .ToList();
 

@@ -249,4 +249,36 @@ public class RoomTests
         Assert.Contains(events, e => e is CatCafe.CatsBrain.Domain.Events.CatActionEndedDomainEvent ended && ended.CatId == catA.Id && ended.Action == CatActionType.Fight);
         Assert.Contains(events, e => e is CatCafe.CatsBrain.Domain.Events.CatActionEndedDomainEvent ended && ended.CatId == catB.Id && ended.Action == CatActionType.Fight);
     }
+
+    [Fact]
+    public void CheckEncounters_AfterLickingCompletes_DoesNotImmediatelyReEnterLickingDueToCooldown()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var room = Room.Create(Guid.NewGuid());
+
+        var catA = CatAgent.Create(Guid.NewGuid(), CatCharacter.Friendly, CatCoefficients.Default, new Position(5, 5), now);
+        var catB = CatAgent.Create(Guid.NewGuid(), CatCharacter.Friendly, CatCoefficients.Default, new Position(5, 6), now);
+
+        room.AddCat(catA);
+        room.AddCat(catB);
+        room.CheckEncounters(now);
+
+        Assert.Equal(CatActionType.Lick, catA.CurrentAction);
+        Assert.Equal(CatActionType.Lick, catB.CurrentAction);
+
+        var expireTime = catA.ActionExpiresAt!.Value.AddMilliseconds(100);
+        room.Tick(expireTime);
+
+        Assert.Equal(CatActionType.Stand, catA.CurrentAction);
+        Assert.Equal(CatActionType.Stand, catB.CurrentAction);
+        Assert.Equal(RendezvousState.None, catA.RendezvousState);
+        Assert.Equal(RendezvousState.None, catB.RendezvousState);
+
+        room.CheckEncounters(expireTime);
+
+        Assert.Equal(CatActionType.Stand, catA.CurrentAction);
+        Assert.Equal(CatActionType.Stand, catB.CurrentAction);
+        Assert.Equal(RendezvousState.None, catA.RendezvousState);
+        Assert.Equal(RendezvousState.None, catB.RendezvousState);
+    }
 }

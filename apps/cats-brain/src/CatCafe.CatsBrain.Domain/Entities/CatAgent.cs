@@ -22,9 +22,12 @@ public class CatAgent
     public Position? RendezvousPoint { get; private set; }
     public DateTimeOffset ActionStartedAt { get; private set; }
     public DateTimeOffset? ActionExpiresAt { get; private set; }
+    public DateTimeOffset? EncounterCooldownUntil { get; private set; }
     public long MovementVersion { get; private set; } = 1;
 
     public IReadOnlyCollection<IDomainEvent> DomainEvents => _domainEvents.AsReadOnly();
+
+    public bool CanEncounter(DateTimeOffset now) => !EncounterCooldownUntil.HasValue || now >= EncounterCooldownUntil.Value;
 
     public static CatAgent Create(
         Guid id,
@@ -292,6 +295,7 @@ public class CatAgent
             CurrentAction = engagementType;
             ActionStartedAt = now;
             ActionExpiresAt = now + duration;
+            EncounterCooldownUntil = ActionExpiresAt.Value + TimeSpan.FromSeconds(10.0);
 
             _domainEvents.Add(new CatActionStartedDomainEvent(Id, engagementType, EngagedWithCatId, duration.TotalSeconds, now));
 
@@ -334,6 +338,7 @@ public class CatAgent
         ActionStartedAt = now;
         var standDuration = CalculateStandDuration();
         ActionExpiresAt = now + standDuration;
+        EncounterCooldownUntil = ActionExpiresAt.Value + TimeSpan.FromSeconds(10.0);
 
         _domainEvents.Add(new CatActionStartedDomainEvent(Id, CatActionType.Stand, null, standDuration.TotalSeconds, now));
     }
@@ -358,6 +363,7 @@ public class CatAgent
         ActionStartedAt = now;
         var standDuration = CalculateStandDuration();
         ActionExpiresAt = now + standDuration;
+        EncounterCooldownUntil = ActionExpiresAt.Value + TimeSpan.FromSeconds(10.0);
 
         _domainEvents.Add(new CatActionStartedDomainEvent(Id, CatActionType.Stand, null, standDuration.TotalSeconds, now));
 
