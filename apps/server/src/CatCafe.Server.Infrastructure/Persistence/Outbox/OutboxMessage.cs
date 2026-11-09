@@ -8,5 +8,7 @@ public class OutboxMessage
     public DateTimeOffset OccurredOnUtc { get; set; }
     public DateTimeOffset? ProcessedOnUtc { get; set; }
     public string? Error { get; set; }
+    public int RetryCount { get; set; } = 0;
+    public bool IsDeadLetter { get; set; } = false;
 }
 

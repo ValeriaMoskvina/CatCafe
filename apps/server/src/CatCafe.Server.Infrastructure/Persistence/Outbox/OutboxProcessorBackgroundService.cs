@@ -11,6 +11,7 @@ public class OutboxProcessorBackgroundService : BackgroundService
 {
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<OutboxProcessorBackgroundService> _logger;
+    public const int MaxRetryAttempts = 5;
 
     public OutboxProcessorBackgroundService(
         IServiceScopeFactory scopeFactory,
@@ -32,59 +33,9 @@ public class OutboxProcessorBackgroundService : BackgroundService
                 var dbContext = scope.ServiceProvider.GetRequiredService<CatCafeDbContext>();
                 var publisher = scope.ServiceProvider.GetRequiredService<IRabbitMqPublisher>();
 
-                List<OutboxMessage> messages;
-                IDbContextTransaction? transaction = null;
-
-                if (dbContext.Database.IsNpgsql())
+                var processedCount = await ProcessBatchAsync(dbContext, publisher, stoppingToken);
+                if (processedCount == 0)
                 {
-                    transaction = await dbContext.Database.BeginTransactionAsync(stoppingToken);
-                    messages = await dbContext.OutboxMessages
-                        .FromSqlRaw(@"
-                            SELECT * FROM ""outbox_messages""
-                            WHERE ""processed_on_utc"" IS NULL
-                            ORDER BY ""occurred_on_utc""
-                            LIMIT 20
-                            FOR UPDATE SKIP LOCKED")
-                        .ToListAsync(stoppingToken);
-                }
-                else
-                {
-                    messages = await dbContext.OutboxMessages
-                        .Where(m => m.ProcessedOnUtc == null)
-                        .OrderBy(m => m.OccurredOnUtc)
-                        .Take(20)
-                        .ToListAsync(stoppingToken);
-                }
-
-                if (messages.Count > 0)
-                {
-                    foreach (var message in messages)
-                    {
-                        try
-                        {
-                            await publisher.PublishAsync(message.Type, message.Content, stoppingToken);
-                            message.ProcessedOnUtc = DateTimeOffset.UtcNow;
-                            message.Error = null;
-                        }
-                        catch (Exception ex)
-                        {
-                            message.Error = ex.Message;
-                            _logger.LogError(ex, "Failed to publish outbox message {MessageId} of type {MessageType}.", message.Id, message.Type);
-                        }
-                    }
-
-                    await dbContext.SaveChangesAsync(stoppingToken);
-                    if (transaction != null)
-                    {
-                        await transaction.CommitAsync(stoppingToken);
-                    }
-                }
-                else
-                {
-                    if (transaction != null)
-                    {
-                        await transaction.CommitAsync(stoppingToken);
-                    }
                     await Task.Delay(500, stoppingToken);
                 }
             }
@@ -100,5 +51,77 @@ public class OutboxProcessorBackgroundService : BackgroundService
         }
 
         _logger.LogInformation("OutboxProcessorBackgroundService stopped.");
+    }
+
+    public async Task<int> ProcessBatchAsync(
+        CatCafeDbContext dbContext,
+        IRabbitMqPublisher publisher,
+        CancellationToken cancellationToken = default)
+    {
+        List<OutboxMessage> messages;
+        IDbContextTransaction? transaction = null;
+
+        if (dbContext.Database.IsNpgsql())
+        {
+            transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+            messages = await dbContext.OutboxMessages
+                .FromSqlRaw(@"
+                    SELECT * FROM ""outbox_messages""
+                    WHERE ""processed_on_utc"" IS NULL AND ""is_dead_letter"" = FALSE
+                    ORDER BY ""occurred_on_utc""
+                    LIMIT 20
+                    FOR UPDATE SKIP LOCKED")
+                .ToListAsync(cancellationToken);
+        }
+        else
+        {
+            messages = await dbContext.OutboxMessages
+                .Where(m => m.ProcessedOnUtc == null && !m.IsDeadLetter)
+                .OrderBy(m => m.OccurredOnUtc)
+                .Take(20)
+                .ToListAsync(cancellationToken);
+        }
+
+        if (messages.Count > 0)
+        {
+            foreach (var message in messages)
+            {
+                try
+                {
+                    await publisher.PublishAsync(message.Type, message.Content, cancellationToken);
+                    message.ProcessedOnUtc = DateTimeOffset.UtcNow;
+                    message.Error = null;
+                }
+                catch (Exception ex)
+                {
+                    message.RetryCount++;
+                    message.Error = ex.Message;
+                    if (message.RetryCount >= MaxRetryAttempts)
+                    {
+                        message.IsDeadLetter = true;
+                        _logger.LogError(ex, "Failed to publish outbox message {MessageId} of type {MessageType}. Max retries reached ({MaxRetries}), marked as dead-letter.", message.Id, message.Type, MaxRetryAttempts);
+                    }
+                    else
+                    {
+                        _logger.LogWarning(ex, "Failed to publish outbox message {MessageId} of type {MessageType}. Retry {RetryCount}/{MaxRetries}.", message.Id, message.Type, message.RetryCount, MaxRetryAttempts);
+                    }
+                }
+            }
+
+            await dbContext.SaveChangesAsync(cancellationToken);
+            if (transaction != null)
+            {
+                await transaction.CommitAsync(cancellationToken);
+            }
+        }
+        else
+        {
+            if (transaction != null)
+            {
+                await transaction.CommitAsync(cancellationToken);
+            }
+        }
+
+        return messages.Count;
     }
 }

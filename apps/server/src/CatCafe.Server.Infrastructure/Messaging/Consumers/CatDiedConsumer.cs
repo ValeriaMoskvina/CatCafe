@@ -1,6 +1,7 @@
 using CatCafe.Contracts.Events;
 using CatCafe.Server.Application.Common.Interfaces;
 using CatCafe.Server.Domain.Cats.Repositories;
+using CatCafe.Server.Domain.Common;
 using CatCafe.Server.Domain.Users.Repositories;
 using MassTransit;
 using Microsoft.Extensions.Logging;
@@ -10,17 +11,20 @@ namespace CatCafe.Server.Infrastructure.Messaging.Consumers;
 public class CatDiedConsumer : IConsumer<CatDiedIntegrationEvent>
 {
     private readonly ICatRepository _catRepository;
+    private readonly IUnitOfWork _unitOfWork;
     private readonly ICatEventsBroadcaster _broadcaster;
     private readonly ILogger<CatDiedConsumer> _logger;
     private readonly IUserRepository? _userRepository;
 
     public CatDiedConsumer(
         ICatRepository catRepository,
+        IUnitOfWork unitOfWork,
         ICatEventsBroadcaster broadcaster,
         ILogger<CatDiedConsumer> logger,
         IUserRepository? userRepository = null)
     {
         _catRepository = catRepository;
+        _unitOfWork = unitOfWork;
         _broadcaster = broadcaster;
         _logger = logger;
         _userRepository = userRepository;
@@ -49,6 +53,7 @@ public class CatDiedConsumer : IConsumer<CatDiedIntegrationEvent>
             }
         }
 
+        await _unitOfWork.SaveChangesAsync(context.CancellationToken);
         await _broadcaster.BroadcastCatDiedAsync(message.CatId, context.CancellationToken);
     }
 }
