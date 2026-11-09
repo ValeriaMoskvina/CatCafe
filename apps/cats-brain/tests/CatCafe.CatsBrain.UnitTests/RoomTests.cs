@@ -196,4 +196,57 @@ public class RoomTests
         var secondCallEvents = room.CollectAndClearDomainEvents();
         Assert.Empty(secondCallEvents);
     }
+
+    [Fact]
+    public void RemoveCat_WhenFighting_CollectsEndedEventsForBothCatsAndPartnerReturnsToStand()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var room = Room.Create(Guid.NewGuid());
+
+        var catA = CatAgent.Create(Guid.NewGuid(), CatCharacter.Aggressive, CatCoefficients.Default, new Position(5, 5), now);
+        var catB = CatAgent.Create(Guid.NewGuid(), CatCharacter.Normal, CatCoefficients.Default, new Position(5, 6), now);
+
+        room.AddCat(catA);
+        room.AddCat(catB);
+        room.CheckEncounters(now);
+        room.CollectAndClearDomainEvents();
+
+        Assert.Equal(CatActionType.Fight, catA.CurrentAction);
+        Assert.Equal(CatActionType.Fight, catB.CurrentAction);
+
+        var removed = room.RemoveCat(catA.Id);
+
+        Assert.True(removed);
+        Assert.Equal(CatActionType.Stand, catB.CurrentAction);
+        Assert.Equal(RendezvousState.None, catB.RendezvousState);
+
+        var events = room.CollectAndClearDomainEvents();
+
+        Assert.Contains(events, e => e is CatCafe.CatsBrain.Domain.Events.CatActionEndedDomainEvent ended && ended.CatId == catA.Id && ended.Action == CatActionType.Fight);
+        Assert.Contains(events, e => e is CatCafe.CatsBrain.Domain.Events.CatActionEndedDomainEvent ended && ended.CatId == catB.Id && ended.Action == CatActionType.Fight);
+        Assert.Contains(events, e => e is CatCafe.CatsBrain.Domain.Events.CatActionStartedDomainEvent started && started.CatId == catB.Id && started.Action == CatActionType.Stand);
+    }
+
+    [Fact]
+    public void RemoveCat_WhenBothFightingCatsDie_CollectsEndedEventsForBoth()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var room = Room.Create(Guid.NewGuid());
+
+        var catA = CatAgent.Create(Guid.NewGuid(), CatCharacter.Aggressive, CatCoefficients.Default, new Position(5, 5), now);
+        var catB = CatAgent.Create(Guid.NewGuid(), CatCharacter.Aggressive, CatCoefficients.Default, new Position(5, 6), now);
+
+        room.AddCat(catA);
+        room.AddCat(catB);
+        room.CheckEncounters(now);
+        room.CollectAndClearDomainEvents();
+
+        room.RemoveCat(catA.Id);
+        room.RemoveCat(catB.Id);
+
+        var events = room.CollectAndClearDomainEvents();
+
+        Assert.Contains(events, e => e is CatCafe.CatsBrain.Domain.Events.CatActionEndedDomainEvent ended && ended.CatId == catA.Id && ended.Action == CatActionType.Fight);
+        Assert.Contains(events, e => e is CatCafe.CatsBrain.Domain.Events.CatActionEndedDomainEvent ended && ended.CatId == catB.Id && ended.Action == CatActionType.Fight);
+    }
 }

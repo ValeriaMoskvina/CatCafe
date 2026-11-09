@@ -22,6 +22,7 @@ public class CatPettedBrainConsumer : IConsumer<CatPettedIntegrationEvent>
     public async Task Consume(ConsumeContext<CatPettedIntegrationEvent> context)
     {
         var message = context.Message;
+        _logger.LogInformation("Received CatPettedIntegrationEvent for cat {CatId} by user {UserId}", message.CatId, message.UserId);
 
         var appEvent = new UserPetIntegrationEvent(
             message.CatId,

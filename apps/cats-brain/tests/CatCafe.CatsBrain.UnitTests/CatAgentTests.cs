@@ -459,7 +459,7 @@ public class CatAgentTests
 
         var vitalsEffect = cat.DomainEvents.OfType<CatVitalsEffectDomainEvent>().Single();
         Assert.Equal("FightDamage", vitalsEffect.Reason);
-        Assert.Equal(-10.0, vitalsEffect.DeltaHealth);
+        Assert.InRange(vitalsEffect.DeltaHealth, -25.0, -10.0);
         Assert.Equal(5.0, vitalsEffect.DeltaHunger);
         Assert.Equal(-10.0, vitalsEffect.DeltaHappiness);
     }

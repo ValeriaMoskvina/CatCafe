@@ -23,6 +23,7 @@ public class CatCreatedBrainConsumer : IConsumer<CatCreatedIntegrationEvent>
     public async Task Consume(ConsumeContext<CatCreatedIntegrationEvent> context)
     {
         var message = context.Message;
+        _logger.LogInformation("Received CatCreatedIntegrationEvent for cat {CatId} ({Name})", message.CatId, message.Name);
 
         var character = Enum.TryParse<CatCharacter>(message.Character, true, out var parsedChar)
             ? parsedChar

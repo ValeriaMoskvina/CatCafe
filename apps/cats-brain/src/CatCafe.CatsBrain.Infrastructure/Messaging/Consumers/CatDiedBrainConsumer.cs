@@ -21,6 +21,7 @@ public class CatDiedBrainConsumer : IConsumer<CatDiedIntegrationEvent>
     public async Task Consume(ConsumeContext<CatDiedIntegrationEvent> context)
     {
         var message = context.Message;
+        _logger.LogInformation("Received CatDiedIntegrationEvent for cat {CatId}", message.CatId);
         await _simulationEngine.HandleCatDiedAsync(message.CatId, context.CancellationToken);
     }
 }

@@ -9,6 +9,7 @@ public class Room
     private const double EncounterDistanceThreshold = 2.0;
 
     private readonly Dictionary<Guid, CatAgent> _cats = [];
+    private readonly List<IDomainEvent> _pendingDomainEvents = [];
 
     private Room()
     {
@@ -47,10 +48,24 @@ public class Room
     {
         if (_cats.Remove(catId, out var removedCat))
         {
-            if (removedCat.EngagedWithCatId.HasValue &&
-                _cats.TryGetValue(removedCat.EngagedWithCatId.Value, out var partner))
+            var now = DateTimeOffset.UtcNow;
+            var partnerId = removedCat.EngagedWithCatId;
+
+            if (removedCat.CurrentAction != CatActionType.Stand)
             {
-                partner.CancelEngagement(DateTimeOffset.UtcNow);
+                removedCat.CancelEngagement(now);
+            }
+
+            if (removedCat.DomainEvents.Count > 0)
+            {
+                _pendingDomainEvents.AddRange(removedCat.DomainEvents);
+                removedCat.ClearDomainEvents();
+            }
+
+            if (partnerId.HasValue &&
+                _cats.TryGetValue(partnerId.Value, out var partner))
+            {
+                partner.CancelEngagement(now);
             }
 
             return true;
@@ -133,7 +148,8 @@ public class Room
 
     public IReadOnlyList<IDomainEvent> CollectAndClearDomainEvents()
     {
-        var events = new List<IDomainEvent>();
+        var events = new List<IDomainEvent>(_pendingDomainEvents);
+        _pendingDomainEvents.Clear();
 
         foreach (var cat in _cats.Values)
         {
