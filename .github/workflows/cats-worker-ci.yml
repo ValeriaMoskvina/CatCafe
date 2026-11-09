@@ -25,13 +25,13 @@ jobs:
           dotnet-version: '8.0.x'
 
       - name: Restore dependencies
-        run: dotnet restore apps/cats-worker/CatCafe.CatsWorker.slnx
+        run: dotnet restore apps/cats-worker/CatCafe.CatsWorker.sln
 
       - name: Build
-        run: dotnet build apps/cats-worker/CatCafe.CatsWorker.slnx --no-restore -c Release
+        run: dotnet build apps/cats-worker/CatCafe.CatsWorker.sln --no-restore -c Release
 
       - name: Run Tests
-        run: dotnet test apps/cats-worker/CatCafe.CatsWorker.slnx --no-build -c Release
+        run: dotnet test apps/cats-worker/CatCafe.CatsWorker.sln --no-build -c Release
 
       - name: Build Docker Image
         run: docker build -t catcafe-cats-worker -f apps/cats-worker/Dockerfile .

@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/CatCafe.CatsBrain.Application/CatCafe.CatsBrain.Application.csproj" />
+    <Project Path="src/CatCafe.CatsBrain.Domain/CatCafe.CatsBrain.Domain.csproj" />
+    <Project Path="src/CatCafe.CatsBrain.Host/CatCafe.CatsBrain.Host.csproj" />
+    <Project Path="src/CatCafe.CatsBrain.Infrastructure/CatCafe.CatsBrain.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/CatCafe.CatsBrain.Tests/CatCafe.CatsBrain.Tests.csproj" />
+  </Folder>
+  <Project Path="../common/CatCafe.Contracts/CatCafe.Contracts.csproj" />
+</Solution>
