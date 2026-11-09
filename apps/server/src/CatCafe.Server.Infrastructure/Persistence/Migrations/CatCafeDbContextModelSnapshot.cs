@@ -301,6 +301,12 @@ namespace CatCafe.Server.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("error");
 
+                    b.Property<bool>("IsDeadLetter")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_dead_letter");
+
                     b.Property<DateTimeOffset>("OccurredOnUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("occurred_on_utc");
@@ -308,6 +314,12 @@ namespace CatCafe.Server.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("ProcessedOnUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("processed_on_utc");
+
+                    b.Property<int>("RetryCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("retry_count");
 
                     b.Property<string>("Type")
                         .IsRequired()
@@ -318,7 +330,7 @@ namespace CatCafe.Server.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("OccurredOnUtc")
-                        .HasFilter("\"processed_on_utc\" IS NULL");
+                        .HasFilter("\"processed_on_utc\" IS NULL AND \"is_dead_letter\" = FALSE");
 
                     b.ToTable("outbox_messages", (string)null);
                 });

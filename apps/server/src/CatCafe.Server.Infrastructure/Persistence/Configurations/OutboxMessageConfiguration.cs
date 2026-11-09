@@ -35,8 +35,15 @@ public class OutboxMessageConfiguration : IEntityTypeConfiguration<OutboxMessage
         builder.Property(o => o.Error)
             .HasColumnName("error");
 
+        builder.Property(o => o.RetryCount)
+            .HasColumnName("retry_count")
+            .HasDefaultValue(0);
+
+        builder.Property(o => o.IsDeadLetter)
+            .HasColumnName("is_dead_letter")
+            .HasDefaultValue(false);
+
         builder.HasIndex(o => o.OccurredOnUtc)
-            .HasFilter("\"processed_on_utc\" IS NULL");
+            .HasFilter("\"processed_on_utc\" IS NULL AND \"is_dead_letter\" = FALSE");
     }
 }
-

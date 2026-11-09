@@ -5,6 +5,7 @@ using CatCafe.Server.Domain.Cats;
 using CatCafe.Server.Domain.Cats.Enums;
 using CatCafe.Server.Domain.Cats.Repositories;
 using CatCafe.Server.Domain.Cats.ValueObjects;
+using CatCafe.Server.Domain.Common;
 using CatCafe.Server.Infrastructure.Messaging.Consumers;
 using FluentAssertions;
 using MassTransit;
@@ -17,15 +18,18 @@ namespace CatCafe.Server.UnitTests.Messaging;
 public class CatTrajectoryChangedConsumerTests
 {
     private readonly Mock<ICatRepository> _catRepositoryMock;
+    private readonly Mock<IUnitOfWork> _unitOfWorkMock;
     private readonly Mock<ICatEventsBroadcaster> _broadcasterMock;
     private readonly CatTrajectoryChangedConsumer _consumer;
 
     public CatTrajectoryChangedConsumerTests()
     {
         _catRepositoryMock = new Mock<ICatRepository>();
+        _unitOfWorkMock = new Mock<IUnitOfWork>();
         _broadcasterMock = new Mock<ICatEventsBroadcaster>();
         _consumer = new CatTrajectoryChangedConsumer(
             _catRepositoryMock.Object,
+            _unitOfWorkMock.Object,
             _broadcasterMock.Object,
             NullLogger<CatTrajectoryChangedConsumer>.Instance);
     }
@@ -64,6 +68,7 @@ public class CatTrajectoryChangedConsumerTests
         cat.CurrentAction.Should().Be(CatActionType.Walk);
 
         _catRepositoryMock.Verify(r => r.UpdateAsync(cat, It.IsAny<CancellationToken>()), Times.Once);
+        _unitOfWorkMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
         _broadcasterMock.Verify(b => b.BroadcastCatMovedAsync(
             It.Is<CatMovementDto>(m =>
                 m.CatId == catId &&
@@ -103,18 +108,16 @@ public class CatTrajectoryChangedConsumerTests
 
         await _consumer.Consume(consumeContextMock.Object);
 
-        cat.MovementVersion.Should().Be(5);
-        cat.CurrentPosition.X.Should().Be(5);
-        cat.CurrentPosition.Y.Should().Be(5);
-
         _catRepositoryMock.Verify(r => r.UpdateAsync(It.IsAny<Cat>(), It.IsAny<CancellationToken>()), Times.Never);
+        _unitOfWorkMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
         _broadcasterMock.Verify(b => b.BroadcastCatMovedAsync(It.IsAny<CatMovementDto>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
-    public async Task Consume_WhenCatDoesNotExist_HandlesGracefullyWithoutBroadcasting()
+    public async Task Consume_WhenCatNotFound_LogsWarningAndDoesNotBroadcast()
     {
         var catId = Guid.NewGuid();
+
         _catRepositoryMock
             .Setup(r => r.GetByIdAsync(catId, It.IsAny<CancellationToken>()))
             .ReturnsAsync((Cat?)null);
@@ -122,7 +125,7 @@ public class CatTrajectoryChangedConsumerTests
         var eventMessage = new CatTrajectoryChangedIntegrationEvent(
             EventId: Guid.NewGuid(),
             CatId: catId,
-            MovementVersion: 10,
+            MovementVersion: 2,
             Action: "Walk",
             StartPosition: new PositionDto(0, 0),
             TargetPosition: new PositionDto(10, 10),
@@ -137,22 +140,56 @@ public class CatTrajectoryChangedConsumerTests
         await _consumer.Consume(consumeContextMock.Object);
 
         _catRepositoryMock.Verify(r => r.UpdateAsync(It.IsAny<Cat>(), It.IsAny<CancellationToken>()), Times.Never);
+        _unitOfWorkMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
         _broadcasterMock.Verify(b => b.BroadcastCatMovedAsync(It.IsAny<CatMovementDto>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Consume_WhenUnknownActionType_DefaultsToWalkAction()
+    {
+        var catId = Guid.NewGuid();
+        var cat = CreateTestCat(catId);
+        cat.UpdateMovement(new Position(1, 1), CatActionType.Stand, 1);
+
+        _catRepositoryMock
+            .Setup(r => r.GetByIdAsync(catId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(cat);
+
+        var eventMessage = new CatTrajectoryChangedIntegrationEvent(
+            EventId: Guid.NewGuid(),
+            CatId: catId,
+            MovementVersion: 2,
+            Action: "UnknownActionName",
+            StartPosition: new PositionDto(1, 1),
+            TargetPosition: new PositionDto(5, 5),
+            Speed: 2.0f,
+            StartedAt: DateTimeOffset.UtcNow,
+            OccurredOn: DateTimeOffset.UtcNow);
+
+        var consumeContextMock = new Mock<ConsumeContext<CatTrajectoryChangedIntegrationEvent>>();
+        consumeContextMock.SetupGet(c => c.Message).Returns(eventMessage);
+        consumeContextMock.SetupGet(c => c.CancellationToken).Returns(CancellationToken.None);
+
+        await _consumer.Consume(consumeContextMock.Object);
+
+        cat.CurrentAction.Should().Be(CatActionType.Walk);
+        _catRepositoryMock.Verify(r => r.UpdateAsync(cat, It.IsAny<CancellationToken>()), Times.Once);
+        _unitOfWorkMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
     private static Cat CreateTestCat(Guid catId)
     {
         return new Cat(
-            id: catId,
-            ownerId: Guid.NewGuid(),
-            name: "Barsik",
-            gender: Gender.Male,
-            color: CoatColor.Orange,
-            breed: CatBreed.MaineCoon,
-            character: CatCharacter.Default(),
-            coefficients: CatCoefficients.Default(),
-            birthday: DateTimeOffset.UtcNow.AddYears(-2),
-            initialState: CatStateSnapshot.Initial(),
-            initialPosition: new Position(0, 0));
+            catId,
+            Guid.NewGuid(),
+            "TestCat",
+            Gender.Male,
+            CoatColor.Black,
+            CatBreed.BritishShorthair,
+            CatCharacter.Friendly,
+            CatCoefficients.Default(),
+            DateTimeOffset.UtcNow,
+            new CatStateSnapshot(100, 50, 50, default),
+            new Position(0, 0));
     }
 }

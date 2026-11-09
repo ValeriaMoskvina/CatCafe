@@ -5,6 +5,7 @@ using CatCafe.Server.Domain.Cats;
 using CatCafe.Server.Domain.Cats.Enums;
 using CatCafe.Server.Domain.Cats.Repositories;
 using CatCafe.Server.Domain.Cats.ValueObjects;
+using CatCafe.Server.Domain.Common;
 using CatCafe.Server.Infrastructure.Messaging.Consumers;
 using FluentAssertions;
 using MassTransit;
@@ -17,15 +18,18 @@ namespace CatCafe.Server.UnitTests.Messaging;
 public class CatStateUpdatedConsumerTests
 {
     private readonly Mock<ICatRepository> _catRepositoryMock;
+    private readonly Mock<IUnitOfWork> _unitOfWorkMock;
     private readonly Mock<ICatEventsBroadcaster> _broadcasterMock;
     private readonly CatStateUpdatedConsumer _consumer;
 
     public CatStateUpdatedConsumerTests()
     {
         _catRepositoryMock = new Mock<ICatRepository>();
+        _unitOfWorkMock = new Mock<IUnitOfWork>();
         _broadcasterMock = new Mock<ICatEventsBroadcaster>();
         _consumer = new CatStateUpdatedConsumer(
             _catRepositoryMock.Object,
+            _unitOfWorkMock.Object,
             _broadcasterMock.Object,
             NullLogger<CatStateUpdatedConsumer>.Instance);
     }
@@ -63,6 +67,7 @@ public class CatStateUpdatedConsumerTests
         cat.State.DeathTime.Should().Be(deathTime);
 
         _catRepositoryMock.Verify(r => r.UpdateAsync(cat, It.IsAny<CancellationToken>()), Times.Once);
+        _unitOfWorkMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
         _broadcasterMock.Verify(b => b.BroadcastCatStateUpdatedAsync(
             catId,
             It.Is<CatStateDto>(s =>
@@ -75,9 +80,10 @@ public class CatStateUpdatedConsumerTests
     }
 
     [Fact]
-    public async Task Consume_WhenCatDoesNotExist_HandlesGracefullyWithoutBroadcasting()
+    public async Task Consume_WhenCatNotFound_LogsWarningAndDoesNotBroadcast()
     {
         var catId = Guid.NewGuid();
+
         _catRepositoryMock
             .Setup(r => r.GetByIdAsync(catId, It.IsAny<CancellationToken>()))
             .ReturnsAsync((Cat?)null);
@@ -85,11 +91,11 @@ public class CatStateUpdatedConsumerTests
         var eventMessage = new CatStateUpdatedIntegrationEvent(
             EventId: Guid.NewGuid(),
             CatId: catId,
-            Health: 50,
-            Hunger: 50,
-            Happiness: 50,
-            Energy: 50,
-            DeathTime: null,
+            Health: 85,
+            Hunger: 30,
+            Happiness: 90,
+            Energy: 75,
+            DeathTime: DateTimeOffset.UtcNow.AddDays(5),
             OccurredOn: DateTimeOffset.UtcNow);
 
         var consumeContextMock = new Mock<ConsumeContext<CatStateUpdatedIntegrationEvent>>();
@@ -99,22 +105,54 @@ public class CatStateUpdatedConsumerTests
         await _consumer.Consume(consumeContextMock.Object);
 
         _catRepositoryMock.Verify(r => r.UpdateAsync(It.IsAny<Cat>(), It.IsAny<CancellationToken>()), Times.Never);
+        _unitOfWorkMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
         _broadcasterMock.Verify(b => b.BroadcastCatStateUpdatedAsync(It.IsAny<Guid>(), It.IsAny<CatStateDto>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Consume_WhenDeathTimeIsNull_DefaultsDeathTimeToDefault()
+    {
+        var catId = Guid.NewGuid();
+        var cat = CreateTestCat(catId);
+
+        _catRepositoryMock
+            .Setup(r => r.GetByIdAsync(catId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(cat);
+
+        var eventMessage = new CatStateUpdatedIntegrationEvent(
+            EventId: Guid.NewGuid(),
+            CatId: catId,
+            Health: 100,
+            Hunger: 10,
+            Happiness: 100,
+            Energy: 100,
+            DeathTime: null,
+            OccurredOn: DateTimeOffset.UtcNow);
+
+        var consumeContextMock = new Mock<ConsumeContext<CatStateUpdatedIntegrationEvent>>();
+        consumeContextMock.SetupGet(c => c.Message).Returns(eventMessage);
+        consumeContextMock.SetupGet(c => c.CancellationToken).Returns(CancellationToken.None);
+
+        await _consumer.Consume(consumeContextMock.Object);
+
+        cat.State.DeathTime.Should().Be(default(DateTimeOffset));
+        _catRepositoryMock.Verify(r => r.UpdateAsync(cat, It.IsAny<CancellationToken>()), Times.Once);
+        _unitOfWorkMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
     private static Cat CreateTestCat(Guid catId)
     {
         return new Cat(
-            id: catId,
-            ownerId: Guid.NewGuid(),
-            name: "Murzik",
-            gender: Gender.Male,
-            color: CoatColor.Black,
-            breed: CatBreed.BritishShorthair,
-            character: CatCharacter.Default(),
-            coefficients: CatCoefficients.Default(),
-            birthday: DateTimeOffset.UtcNow.AddYears(-1),
-            initialState: CatStateSnapshot.Initial(),
-            initialPosition: new Position(0, 0));
+            catId,
+            Guid.NewGuid(),
+            "TestCat",
+            Gender.Male,
+            CoatColor.Black,
+            CatBreed.BritishShorthair,
+            CatCharacter.Friendly,
+            CatCoefficients.Default(),
+            DateTimeOffset.UtcNow,
+            new CatStateSnapshot(100, 50, 50, default),
+            new Position(0, 0));
     }
 }
