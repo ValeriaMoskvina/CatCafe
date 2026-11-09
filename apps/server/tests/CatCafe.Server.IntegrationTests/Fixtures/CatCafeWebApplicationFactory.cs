@@ -3,6 +3,7 @@ using CatCafe.Server.Application.Common.Security;
 using CatCafe.Server.Domain.Users;
 using CatCafe.Server.Domain.Users.Repositories;
 using CatCafe.Server.Infrastructure.Messaging;
+using CatCafe.Server.Infrastructure.Messaging.Consumers;
 using CatCafe.Server.Infrastructure.Persistence;
 using CatCafe.Server.Infrastructure.Persistence.Outbox;
 using MassTransit;
@@ -168,7 +169,13 @@ public class CatCafeWebApplicationFactory : WebApplicationFactory<Program>
                 services.Remove(descriptor);
             }
 
-            services.AddMassTransitTestHarness();
+            services.AddMassTransitTestHarness(x =>
+            {
+                x.AddConsumer<CatTrajectoryChangedConsumer>();
+                x.AddConsumer<CatActionChangedConsumer>();
+                x.AddConsumer<CatStateUpdatedConsumer>();
+                x.AddConsumer<CatDiedConsumer>();
+            });
         });
     }
 

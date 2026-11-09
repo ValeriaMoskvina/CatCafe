@@ -4,6 +4,7 @@ using CatCafe.Server.Application.Common.Interfaces;
 using CatCafe.Server.Domain.Cats.Enums;
 using CatCafe.Server.Domain.Cats.Repositories;
 using CatCafe.Server.Domain.Cats.ValueObjects;
+using CatCafe.Server.Domain.Common;
 using MassTransit;
 using Microsoft.Extensions.Logging;
 
@@ -12,15 +13,18 @@ namespace CatCafe.Server.Infrastructure.Messaging.Consumers;
 public class CatTrajectoryChangedConsumer : IConsumer<CatTrajectoryChangedIntegrationEvent>
 {
     private readonly ICatRepository _catRepository;
+    private readonly IUnitOfWork _unitOfWork;
     private readonly ICatEventsBroadcaster _broadcaster;
     private readonly ILogger<CatTrajectoryChangedConsumer> _logger;
 
     public CatTrajectoryChangedConsumer(
         ICatRepository catRepository,
+        IUnitOfWork unitOfWork,
         ICatEventsBroadcaster broadcaster,
         ILogger<CatTrajectoryChangedConsumer> logger)
     {
         _catRepository = catRepository;
+        _unitOfWork = unitOfWork;
         _broadcaster = broadcaster;
         _logger = logger;
     }
@@ -53,6 +57,7 @@ public class CatTrajectoryChangedConsumer : IConsumer<CatTrajectoryChangedIntegr
         var targetPosition = new Position(message.TargetPosition.X, message.TargetPosition.Y);
         cat.UpdateMovement(targetPosition, actionType, message.MovementVersion);
         await _catRepository.UpdateAsync(cat, context.CancellationToken);
+        await _unitOfWork.SaveChangesAsync(context.CancellationToken);
 
         var movementDto = new CatMovementDto(
             message.MovementVersion,

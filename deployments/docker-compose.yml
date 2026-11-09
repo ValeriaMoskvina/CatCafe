@@ -44,7 +44,7 @@ services:
       - catcafe-net
 
   minio:
-    image: minio/minio:latest
+    image: pgsty/minio:latest
     container_name: catcafe-minio
     restart: unless-stopped
     command: server /data --console-address ":9001"
