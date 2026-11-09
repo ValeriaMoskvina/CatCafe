@@ -38,6 +38,7 @@ export function getSignalRConnection(): signalR.HubConnection {
   hubConnection.onreconnected(async () => {
     useSignalRStore.getState().setConnectionState('connected');
     try {
+      await hubConnection?.invoke('JoinCafe');
       const cats = await catApi.getCats();
       useCatStore.getState().setCats(cats);
     } catch (err) {
@@ -64,9 +65,16 @@ export function getSignalRConnection(): signalR.HubConnection {
     }
   );
 
-  hubConnection.on('CatActionStarted', (catId: string, action: CatAction) => {
-    useCatStore.getState().setAction(catId, action);
-  });
+  hubConnection.on(
+    'CatActionStarted',
+    (catIdOrDto: string | { catId?: string; action?: CatAction }, action?: CatAction) => {
+      if (typeof catIdOrDto === 'string' && action) {
+        useCatStore.getState().setAction(catIdOrDto, action);
+      } else if (typeof catIdOrDto === 'object' && catIdOrDto.catId && catIdOrDto.action) {
+        useCatStore.getState().setAction(catIdOrDto.catId, catIdOrDto.action);
+      }
+    }
+  );
 
   hubConnection.on('CatFed', (catId: string) => {
     useCatStore.getState().addEffect(catId, 'food');
@@ -95,6 +103,11 @@ export async function startSignalR(): Promise<void> {
 
   try {
     await connection.start();
+    try {
+      await connection.invoke('JoinCafe');
+    } catch (joinErr) {
+      console.error('Failed to join cafe room:', joinErr);
+    }
     useSignalRStore.getState().setConnectionState('connected');
   } catch (err) {
     console.error('SignalR start failed:', err);

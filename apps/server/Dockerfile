@@ -22,6 +22,7 @@ COPY --from=build /app/publish .
 
 RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
 
+USER app
 EXPOSE 8080
 
 ENTRYPOINT ["dotnet", "CatCafe.Server.Api.dll"]

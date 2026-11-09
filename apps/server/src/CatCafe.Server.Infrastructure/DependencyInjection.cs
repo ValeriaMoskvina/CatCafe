@@ -84,6 +84,7 @@ public static class DependencyInjection
                     e.ConfigureConsumeTopology = false;
                     e.SetQuorumQueue();
                     e.SetQueueArgument("x-dead-letter-exchange", "catcafe.events.dlx");
+                    e.SetQueueArgument("x-dead-letter-routing-key", rabbitMqOptions.ServerQueueName);
                     e.SetQueueArgument("x-delivery-limit", 5);
 
                     e.Bind(rabbitMqOptions.ExchangeName, s =>

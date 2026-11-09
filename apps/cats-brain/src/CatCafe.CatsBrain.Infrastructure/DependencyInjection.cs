@@ -48,8 +48,9 @@ public static class DependencyInjection
                 cfg.ReceiveEndpoint(options.QueueName, e =>
                 {
                     e.ConfigureConsumeTopology = false;
-                    e.SetQueueArgument("x-queue-type", "quorum");
+                    e.SetQuorumQueue();
                     e.SetQueueArgument("x-dead-letter-exchange", "catcafe.events.dlx");
+                    e.SetQueueArgument("x-dead-letter-routing-key", options.QueueName);
                     e.SetQueueArgument("x-delivery-limit", 5);
 
                     e.Bind(options.ExchangeName, s =>
