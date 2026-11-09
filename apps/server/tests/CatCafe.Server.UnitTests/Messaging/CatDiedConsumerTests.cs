@@ -4,6 +4,8 @@ using CatCafe.Server.Domain.Cats;
 using CatCafe.Server.Domain.Cats.Enums;
 using CatCafe.Server.Domain.Cats.Repositories;
 using CatCafe.Server.Domain.Cats.ValueObjects;
+using CatCafe.Server.Domain.Users;
+using CatCafe.Server.Domain.Users.Repositories;
 using CatCafe.Server.Infrastructure.Messaging.Consumers;
 using FluentAssertions;
 using MassTransit;
@@ -17,16 +19,19 @@ public class CatDiedConsumerTests
 {
     private readonly Mock<ICatRepository> _catRepositoryMock;
     private readonly Mock<ICatEventsBroadcaster> _broadcasterMock;
+    private readonly Mock<IUserRepository> _userRepositoryMock;
     private readonly CatDiedConsumer _consumer;
 
     public CatDiedConsumerTests()
     {
         _catRepositoryMock = new Mock<ICatRepository>();
         _broadcasterMock = new Mock<ICatEventsBroadcaster>();
+        _userRepositoryMock = new Mock<IUserRepository>();
         _consumer = new CatDiedConsumer(
             _catRepositoryMock.Object,
             _broadcasterMock.Object,
-            NullLogger<CatDiedConsumer>.Instance);
+            NullLogger<CatDiedConsumer>.Instance,
+            _userRepositoryMock.Object);
     }
 
     [Fact]
@@ -35,10 +40,16 @@ public class CatDiedConsumerTests
         var catId = Guid.NewGuid();
         var cat = CreateTestCat(catId);
         var deathTime = DateTimeOffset.UtcNow;
+        var owner = new User(cat.OwnerId, "Owner", "owner@example.com");
+        owner.AddCat(catId);
 
         _catRepositoryMock
             .Setup(r => r.GetByIdAsync(catId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(cat);
+
+        _userRepositoryMock
+            .Setup(r => r.GetByIdAsync(cat.OwnerId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(owner);
 
         var eventMessage = new CatDiedIntegrationEvent(
             EventId: Guid.NewGuid(),
@@ -56,8 +67,10 @@ public class CatDiedConsumerTests
         cat.IsAlive.Should().BeFalse();
         cat.State.Health.Should().Be(0);
         cat.State.DeathTime.Should().Be(deathTime);
+        owner.CatIds.Should().NotContain(catId);
 
         _catRepositoryMock.Verify(r => r.UpdateAsync(cat, It.IsAny<CancellationToken>()), Times.Once);
+        _userRepositoryMock.Verify(r => r.UpdateAsync(owner, It.IsAny<CancellationToken>()), Times.Once);
         _broadcasterMock.Verify(b => b.BroadcastCatDiedAsync(catId, It.IsAny<CancellationToken>()), Times.Once);
     }
 

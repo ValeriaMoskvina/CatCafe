@@ -1,39 +1,188 @@
-using CatCafe.Server.Api.Hubs;
-using CatCafe.Server.Api.Services;
+using System.Text;
+using CatCafe.Server.Api.Filters;
+using CatCafe.Server.Api.Middleware;
 using CatCafe.Server.Application;
+using CatCafe.Server.Domain.Maps;
 using CatCafe.Server.Infrastructure;
+using CatCafe.Server.Infrastructure.Hubs;
 using CatCafe.Server.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
+using Microsoft.OpenApi.Models;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Logging.ClearProviders();
 
-builder.Services.AddControllers();
+builder.Services.AddControllers(options =>
+{
+    options.Filters.Add<ValidationActionFilter>();
+})
+.AddJsonOptions(options =>
+{
+    options.JsonSerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter());
+});
 builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen();
+builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddProblemDetails();
 builder.Services.AddSignalR();
 builder.Services.AddHealthChecks();
-builder.Services.AddScoped<ICafeNotificationService, CafeNotificationService>();
+
+// JWT Authentication configuration
+var jwtKey = builder.Configuration["Jwt:SecretKey"] 
+          ?? builder.Configuration["Jwt:Key"] 
+          ?? (builder.Environment.IsDevelopment() 
+              ? "CatCafeSuperSecretKeyForJwtSigning1234567890!" 
+              : throw new InvalidOperationException("Ключ JWT не сконфигурирован в настройках окружения."));
+
+var jwtIssuer = builder.Configuration["Jwt:Issuer"] ?? "CatCafeServer";
+var jwtAudience = builder.Configuration["Jwt:Audience"] ?? "CatCafeClient";
+
+builder.Services.AddAuthentication(options =>
+{
+    options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
+    options.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
+})
+.AddJwtBearer(options =>
+{
+    options.RequireHttpsMetadata = !builder.Environment.IsDevelopment();
+    options.SaveToken = true;
+    options.TokenValidationParameters = new TokenValidationParameters
+    {
+        ValidateIssuer = true,
+        ValidIssuer = jwtIssuer,
+        ValidateAudience = true,
+        ValidAudience = jwtAudience,
+        ValidateLifetime = true,
+        ValidateIssuerSigningKey = true,
+        IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey)),
+        ClockSkew = TimeSpan.FromMinutes(1)
+    };
+
+    options.Events = new JwtBearerEvents
+    {
+        // Поддержка передачи токена для SignalR WebSockets/SSE через query параметр 'access_token'
+        OnMessageReceived = context =>
+        {
+            var accessToken = context.Request.Query["access_token"];
+            var path = context.HttpContext.Request.Path;
+            if (!string.IsNullOrEmpty(accessToken) && path.StartsWithSegments("/hubs"))
+            {
+                context.Token = accessToken;
+            }
+            return Task.CompletedTask;
+        },
+        OnChallenge = async context =>
+        {
+            context.HandleResponse();
+            var problemDetailsService = context.HttpContext.RequestServices.GetRequiredService<IProblemDetailsService>();
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            await problemDetailsService.WriteAsync(new ProblemDetailsContext
+            {
+                HttpContext = context.HttpContext,
+                ProblemDetails =
+                {
+                    Status = StatusCodes.Status401Unauthorized,
+                    Title = "Unauthorized",
+                    Type = "https://httpstatuses.com/401",
+                    Detail = "Пользователь не авторизован. Пожалуйста, выполните вход в систему."
+                }
+            });
+        },
+        OnForbidden = async context =>
+        {
+            var problemDetailsService = context.HttpContext.RequestServices.GetRequiredService<IProblemDetailsService>();
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            await problemDetailsService.WriteAsync(new ProblemDetailsContext
+            {
+                HttpContext = context.HttpContext,
+                ProblemDetails =
+                {
+                    Status = StatusCodes.Status403Forbidden,
+                    Title = "Forbidden",
+                    Type = "https://httpstatuses.com/403",
+                    Detail = "У вас нет прав для доступа к этому ресурсу."
+                }
+            });
+        }
+    };
+});
+
+builder.Services.AddSwaggerGen(options =>
+{
+    options.SwaggerDoc("v1", new OpenApiInfo
+    {
+        Title = "CatCafe Server API",
+        Version = "v1",
+        Description = "CatCafe Clean Architecture API with JWT Authentication & SignalR"
+    });
+
+    options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+    {
+        Name = "Authorization",
+        In = ParameterLocation.Header,
+        Type = SecuritySchemeType.Http,
+        Scheme = "Bearer",
+        BearerFormat = "JWT",
+        Description = "Вставьте JWT токен (полученный из ответа /api/v1/auth/login). Префикс 'Bearer' добавляется автоматически."
+    });
+
+    options.AddSecurityRequirement(new OpenApiSecurityRequirement
+    {
+        {
+            new OpenApiSecurityScheme
+            {
+                Reference = new OpenApiReference
+                {
+                    Type = ReferenceType.SecurityScheme,
+                    Id = "Bearer"
+                }
+            },
+            Array.Empty<string>()
+        }
+    });
+});
 
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 
 var app = builder.Build();
 
+app.UseExceptionHandler();
+app.UseStatusCodePages();
+
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
     app.UseSwaggerUI();
+}
 
-    using var scope = app.Services.CreateScope();
+using (var scope = app.Services.CreateScope())
+{
     var dbContext = scope.ServiceProvider.GetRequiredService<CatCafeDbContext>();
-    if (dbContext.Database.IsRelational())
+    if (dbContext.Database.IsNpgsql())
     {
-        dbContext.Database.EnsureCreated();
+        await dbContext.Database.MigrateAsync();
+    }
+    else
+    {
+        await dbContext.Database.EnsureCreatedAsync();
+    }
+
+    if (!await dbContext.Maps.AnyAsync())
+    {
+        await dbContext.Maps.AddAsync(new Map(
+            Guid.Parse("00000000-0000-0000-0000-000000000001"),
+            "Main Hall",
+            100,
+            100));
+        await dbContext.SaveChangesAsync();
     }
 }
 
 app.UseHttpsRedirection();
+
+app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapHealthChecks("/health/live");
@@ -43,3 +192,6 @@ app.MapControllers();
 app.MapHub<CafeHub>("/hubs/cafe");
 
 app.Run();
+
+public partial class Program { }
+

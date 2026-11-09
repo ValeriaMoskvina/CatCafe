@@ -4,6 +4,7 @@ using CatCafe.CatsWorker.Infrastructure.Configuration;
 using CatCafe.CatsWorker.Infrastructure.Messaging;
 using CatCafe.CatsWorker.Infrastructure.Messaging.Consumers;
 using CatCafe.Contracts;
+using CatCafe.Contracts.Events;
 using MassTransit;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -41,6 +42,7 @@ public static class DependencyInjection
                     endpoint.SetQuorumQueue();
                     endpoint.SetQueueArgument("x-delivery-limit", 5);
                     endpoint.SetQueueArgument("x-dead-letter-exchange", "catcafe.events.dlx");
+                    endpoint.SetQueueArgument("x-dead-letter-routing-key", rabbitOptions.QueueName);
 
                     endpoint.ConfigureConsumeTopology = false;
 
@@ -74,6 +76,14 @@ public static class DependencyInjection
                     endpoint.ConfigureConsumer<CatFedConsumer>(context);
                     endpoint.ConfigureConsumer<CatPettedConsumer>(context);
                 });
+
+                cfg.Message<CatStateUpdatedIntegrationEvent>(m => m.SetEntityName(rabbitOptions.ExchangeName));
+                cfg.Publish<CatStateUpdatedIntegrationEvent>(p => p.ExchangeType = "topic");
+                cfg.Send<CatStateUpdatedIntegrationEvent>(s => s.UseRoutingKeyFormatter(_ => EventRoutingKeys.CatStateUpdated));
+
+                cfg.Message<CatDiedIntegrationEvent>(m => m.SetEntityName(rabbitOptions.ExchangeName));
+                cfg.Publish<CatDiedIntegrationEvent>(p => p.ExchangeType = "topic");
+                cfg.Send<CatDiedIntegrationEvent>(s => s.UseRoutingKeyFormatter(_ => EventRoutingKeys.CatDied));
             });
         });
 

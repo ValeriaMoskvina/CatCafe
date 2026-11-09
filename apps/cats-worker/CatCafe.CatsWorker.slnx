@@ -7,6 +7,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/CatCafe.CatsWorker.Tests/CatCafe.CatsWorker.Tests.csproj" />
+    <Project Path="tests/CatCafe.CatsWorker.UnitTests/CatCafe.CatsWorker.UnitTests.csproj" />
   </Folder>
   <Project Path="../common/CatCafe.Contracts/CatCafe.Contracts.csproj" />
 </Solution>

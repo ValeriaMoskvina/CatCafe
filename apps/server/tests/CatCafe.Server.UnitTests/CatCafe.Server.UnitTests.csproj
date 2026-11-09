@@ -28,6 +28,7 @@
     <ProjectReference Include="..\..\src\CatCafe.Server.Domain\CatCafe.Server.Domain.csproj" />
     <ProjectReference Include="..\..\src\CatCafe.Server.Application\CatCafe.Server.Application.csproj" />
     <ProjectReference Include="..\..\src\CatCafe.Server.Infrastructure\CatCafe.Server.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\CatCafe.Server.Api\CatCafe.Server.Api.csproj" />
     <ProjectReference Include="..\..\..\common\CatCafe.Contracts\CatCafe.Contracts.csproj" />
   </ItemGroup>
 

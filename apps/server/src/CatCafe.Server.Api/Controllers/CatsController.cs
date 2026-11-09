@@ -1,7 +1,9 @@
+using System.Security.Claims;
 using CatCafe.Server.Api.Common;
-using CatCafe.Server.Api.Contracts.Cats;
-using CatCafe.Server.Api.Services;
+using CatCafe.Server.Application.Cats.DTOs;
 using CatCafe.Server.Application.Cats.Services;
+using CatCafe.Server.Application.Common.Interfaces;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace CatCafe.Server.Api.Controllers;
@@ -12,47 +14,58 @@ namespace CatCafe.Server.Api.Controllers;
 public class CatsController : ControllerBase
 {
     private readonly ICatService _catService;
-    private readonly ICafeNotificationService _notificationService;
+    private readonly ICatEventsBroadcaster _broadcaster;
 
-    public CatsController(ICatService catService, ICafeNotificationService notificationService)
+    public CatsController(ICatService catService, ICatEventsBroadcaster broadcaster)
     {
         _catService = catService;
-        _notificationService = notificationService;
+        _broadcaster = broadcaster;
     }
 
+    private bool TryGetCurrentUserId(out Guid userId)
+    {
+        var claim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value 
+                 ?? User.FindFirst("sub")?.Value;
+        return Guid.TryParse(claim, out userId);
+    }
+
+    [Authorize]
     [HttpPost]
-    [ProducesResponseType(typeof(Application.Cats.DTOs.CatDto), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(CatDto), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> CreateCatAsync(
         [FromBody] CreateCatRequest request,
         CancellationToken cancellationToken = default)
     {
-        var userId = Guid.Empty; // Extracted from Auth Context in production
-        var appRequest = new Application.Cats.DTOs.CreateCatRequest(
-            request.Name,
-            request.Gender,
-            request.Breed,
-            request.Color,
-            request.Character
-        );
+        if (!TryGetCurrentUserId(out var userId))
+        {
+            return Unauthorized();
+        }
 
-        var result = await _catService.CreateCatAsync(userId, appRequest, cancellationToken);
+        var result = await _catService.CreateCatAsync(userId, request, cancellationToken);
         if (result.IsFailure)
         {
             return result.ToProblemDetails();
         }
 
-        await _notificationService.NotifyCatCreatedAsync(result.Value);
+        await _broadcaster.BroadcastCatCreatedAsync(result.Value, cancellationToken);
         return StatusCode(StatusCodes.Status201Created, result.Value);
     }
 
+    [Authorize]
     [HttpGet("my")]
-    [ProducesResponseType(typeof(IReadOnlyList<Application.Cats.DTOs.CatDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(IReadOnlyList<CatDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
     public async Task<IActionResult> GetMyCatsAsync(
         CancellationToken cancellationToken = default)
     {
-        var userId = Guid.Empty;
+        if (!TryGetCurrentUserId(out var userId))
+        {
+            return Unauthorized();
+        }
+
         var result = await _catService.GetUserCatsAsync(userId, cancellationToken);
         if (result.IsFailure)
         {
@@ -63,7 +76,7 @@ public class CatsController : ControllerBase
     }
 
     [HttpGet("{id:guid}")]
-    [ProducesResponseType(typeof(Application.Cats.DTOs.CatDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(CatDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetCatByIdAsync(
         [FromRoute] Guid id,
@@ -78,41 +91,57 @@ public class CatsController : ControllerBase
         return Ok(result.Value);
     }
 
+    [Authorize]
     [HttpPost("{id:guid}/feed")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status429TooManyRequests)]
     public async Task<IActionResult> FeedCatAsync(
         [FromRoute] Guid id,
         CancellationToken cancellationToken = default)
     {
-        var userId = Guid.Empty;
+        if (!TryGetCurrentUserId(out var userId))
+        {
+            return Unauthorized();
+        }
+
         var result = await _catService.FeedCatAsync(id, userId, cancellationToken);
         if (result.IsFailure)
         {
             return result.ToProblemDetails();
         }
 
-        await _notificationService.NotifyCatFedAsync(id, userId);
+        await _broadcaster.BroadcastCatFedAsync(id, userId, cancellationToken);
         return Ok();
     }
 
+    [Authorize]
     [HttpPost("{id:guid}/pet")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status429TooManyRequests)]
     public async Task<IActionResult> PetCatAsync(
         [FromRoute] Guid id,
         CancellationToken cancellationToken = default)
     {
-        var userId = Guid.Empty;
+        if (!TryGetCurrentUserId(out var userId))
+        {
+            return Unauthorized();
+        }
+
         var result = await _catService.PetCatAsync(id, userId, cancellationToken);
         if (result.IsFailure)
         {
             return result.ToProblemDetails();
         }
 
-        await _notificationService.NotifyCatPettedAsync(id, userId);
+        await _broadcaster.BroadcastCatPettedAsync(id, userId, cancellationToken);
         return Ok();
     }
 }

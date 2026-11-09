@@ -12,11 +12,16 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
 
         builder.HasKey(u => u.Id);
 
+        builder.Property(u => u.Id)
+            .HasColumnName("id");
+
         builder.Property(u => u.UserName)
+            .HasColumnName("username")
             .IsRequired()
             .HasMaxLength(64);
 
         builder.Property(u => u.Email)
+            .HasColumnName("email")
             .IsRequired()
             .HasMaxLength(256);
 
@@ -24,15 +29,14 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
             .IsUnique();
 
         builder.Property(u => u.PasswordHash)
+            .HasColumnName("password_hash")
             .IsRequired()
             .HasMaxLength(512);
 
         builder.Property(u => u.Version)
+            .HasColumnName("xmin")
             .IsRowVersion();
 
         builder.Ignore(u => u.CatIds);
-        builder.Property<List<Guid>>("_catIds")
-            .HasColumnName("cat_ids");
     }
 }
-

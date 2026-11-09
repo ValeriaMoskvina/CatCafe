@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - main
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 jobs:
@@ -21,3 +24,4 @@ jobs:
           docker build -t catcafe-server -f apps/server/Dockerfile .
           docker build -t catcafe-cats-brain -f apps/cats-brain/Dockerfile .
           docker build -t catcafe-cats-worker -f apps/cats-worker/Dockerfile .
+          docker build -t catcafe-frontend -f apps/frontend/Dockerfile .

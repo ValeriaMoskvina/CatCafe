@@ -1,6 +1,7 @@
 using CatCafe.Contracts.Events;
 using CatCafe.Server.Application.Common.Interfaces;
 using CatCafe.Server.Domain.Cats.Repositories;
+using CatCafe.Server.Domain.Users.Repositories;
 using MassTransit;
 using Microsoft.Extensions.Logging;
 
@@ -11,15 +12,18 @@ public class CatDiedConsumer : IConsumer<CatDiedIntegrationEvent>
     private readonly ICatRepository _catRepository;
     private readonly ICatEventsBroadcaster _broadcaster;
     private readonly ILogger<CatDiedConsumer> _logger;
+    private readonly IUserRepository? _userRepository;
 
     public CatDiedConsumer(
         ICatRepository catRepository,
         ICatEventsBroadcaster broadcaster,
-        ILogger<CatDiedConsumer> logger)
+        ILogger<CatDiedConsumer> logger,
+        IUserRepository? userRepository = null)
     {
         _catRepository = catRepository;
         _broadcaster = broadcaster;
         _logger = logger;
+        _userRepository = userRepository;
     }
 
     public async Task Consume(ConsumeContext<CatDiedIntegrationEvent> context)
@@ -34,6 +38,16 @@ public class CatDiedConsumer : IConsumer<CatDiedIntegrationEvent>
 
         cat.MarkDead(message.DeathTime);
         await _catRepository.UpdateAsync(cat, context.CancellationToken);
+
+        if (_userRepository != null)
+        {
+            var user = await _userRepository.GetByIdAsync(cat.OwnerId, context.CancellationToken);
+            if (user != null)
+            {
+                user.RemoveCat(cat.Id);
+                await _userRepository.UpdateAsync(user, context.CancellationToken);
+            }
+        }
 
         await _broadcaster.BroadcastCatDiedAsync(message.CatId, context.CancellationToken);
     }

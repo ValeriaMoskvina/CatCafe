@@ -49,10 +49,11 @@ public static class DependencyInjection
 
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<IUserRepository, UserRepository>();
+        services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
         services.AddScoped<ICatRepository, CatRepository>();
         services.AddScoped<IMapRepository, MapRepository>();
 
-        services.AddSingleton<IRabbitMqPublisher, RabbitMqPublisher>();
+        services.AddScoped<IRabbitMqPublisher, RabbitMqPublisher>();
         services.AddHostedService<OutboxProcessorBackgroundService>();
 
         services.AddScoped<ICatEventsBroadcaster, SignalRCatEventsBroadcaster>();
@@ -83,6 +84,7 @@ public static class DependencyInjection
                     e.ConfigureConsumeTopology = false;
                     e.SetQuorumQueue();
                     e.SetQueueArgument("x-dead-letter-exchange", "catcafe.events.dlx");
+                    e.SetQueueArgument("x-dead-letter-routing-key", rabbitMqOptions.ServerQueueName);
                     e.SetQueueArgument("x-delivery-limit", 5);
 
                     e.Bind(rabbitMqOptions.ExchangeName, s =>
