@@ -6,5 +6,7 @@ public enum CoatColor
     Black,
     Orange,
     Grey,
-    Brown
+    Brown,
+    Siamese,
+    Calico
 }

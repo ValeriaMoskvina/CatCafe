@@ -332,4 +332,30 @@ public class AuditPersistenceTests : IClassFixture<CatCafeWebApplicationFactory>
             pendingMessages.Should().NotContain(m => m.Id == msgId, "Dead-lettered messages must be excluded from pending queue");
         }
     }
+
+    [Fact]
+    public async Task CreateCat_WithFrontendDefaultValues_BritishAndOrange_Returns201Created()
+    {
+        // Arrange: Exact payload sent by frontend CreateCatModal (default values)
+        var (client, _) = await RegisterAndAuthenticateUserAsync("frontend_cat");
+        var frontendPayload = new
+        {
+            name = "BarsikFromFrontend",
+            gender = "Male",
+            breed = "British",
+            coatColor = "Orange",
+            character = "Normal"
+        };
+
+        // Act
+        var response = await client.PostAsJsonAsync("/api/v1/cats", frontendPayload);
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.Created);
+        var catDto = await response.Content.ReadFromJsonAsync<CatDto>();
+        catDto.Should().NotBeNull();
+        catDto!.Breed.Should().Be("British");
+        catDto.CoatColor.Should().Be("Orange");
+        catDto.Character.Should().Be("Normal");
+    }
 }

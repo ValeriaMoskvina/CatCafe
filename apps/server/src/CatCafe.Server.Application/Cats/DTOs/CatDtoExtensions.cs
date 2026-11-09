@@ -13,7 +13,7 @@ public static class CatDtoExtensions
             cat.Gender.ToString(),
             cat.Breed.ToString(),
             cat.Color.ToString(),
-            cat.Character.Name,
+            cat.Character.Type.ToString(),
             cat.Coefficients,
             new CatStateDto(cat.State.Health, cat.State.Hunger, cat.State.Happiness, cat.State.DeathTime),
             new CatMovementDto(
@@ -27,4 +27,3 @@ public static class CatDtoExtensions
         );
     }
 }
-
