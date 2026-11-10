@@ -26,8 +26,8 @@ public static class DependencyInjection
         services.Configure<RabbitMqOptions>(configuration.GetSection(RabbitMqOptions.SectionName));
         var rabbitMqOptions = configuration.GetSection(RabbitMqOptions.SectionName).Get<RabbitMqOptions>() ?? new RabbitMqOptions();
 
-        var dbConnectionString = connectionString 
-            ?? configuration.GetConnectionString("DefaultConnection") 
+        var dbConnectionString = connectionString
+            ?? configuration.GetConnectionString("DefaultConnection")
             ?? configuration.GetConnectionString("Postgres");
 
         services.AddSingleton<OutboxSaveChangesInterceptor>();

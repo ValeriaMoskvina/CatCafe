@@ -63,13 +63,11 @@ public class CatsAndCafeEndpointsTests : IClassFixture<CatCafeWebApplicationFact
     [Fact]
     public async Task GetCafeMap_Returns200Ok_WithDefaultMap()
     {
-        // Arrange
+
         var client = _factory.CreateClient();
 
-        // Act
         var response = await client.GetAsync("/api/v1/cafe/map");
 
-        // Assert
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         var map = await response.Content.ReadFromJsonAsync<CafeMapDto>();
         map.Should().NotBeNull();
@@ -81,13 +79,11 @@ public class CatsAndCafeEndpointsTests : IClassFixture<CatCafeWebApplicationFact
     [Fact]
     public async Task GetActiveCafeCats_Returns200Ok()
     {
-        // Arrange
+
         var client = _factory.CreateClient();
 
-        // Act
         var response = await client.GetAsync("/api/v1/cafe/cats");
 
-        // Assert
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         var cats = await response.Content.ReadFromJsonAsync<List<CatDto>>();
         cats.Should().NotBeNull();
@@ -96,7 +92,7 @@ public class CatsAndCafeEndpointsTests : IClassFixture<CatCafeWebApplicationFact
     [Fact]
     public async Task CreateCat_WithoutAuthorization_Returns401Unauthorized()
     {
-        // Arrange
+
         var client = _factory.CreateClient();
         var request = new CreateCatRequest(
             "UnauthorizedCat",
@@ -105,17 +101,15 @@ public class CatsAndCafeEndpointsTests : IClassFixture<CatCafeWebApplicationFact
             CoatColor.White,
             CharacterType.Friendly);
 
-        // Act
         var response = await client.PostAsJsonAsync("/api/v1/cats", request);
 
-        // Assert
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 
     [Fact]
     public async Task CreateCat_WithValidData_Returns201CreatedAndCatDto()
     {
-        // Arrange
+
         var (client, auth) = await CreateAuthenticatedClientAsync();
         var request = new CreateCatRequest(
             "Whiskers",
@@ -124,10 +118,8 @@ public class CatsAndCafeEndpointsTests : IClassFixture<CatCafeWebApplicationFact
             CoatColor.White,
             CharacterType.Friendly);
 
-        // Act
         var response = await client.PostAsJsonAsync("/api/v1/cats", request);
 
-        // Assert
         response.StatusCode.Should().Be(HttpStatusCode.Created);
         var cat = await response.Content.ReadFromJsonAsync<CatDto>();
         cat.Should().NotBeNull();
@@ -140,7 +132,7 @@ public class CatsAndCafeEndpointsTests : IClassFixture<CatCafeWebApplicationFact
     [Fact]
     public async Task CreateCat_WithInvalidData_Returns400BadRequest()
     {
-        // Arrange
+
         var (client, _) = await CreateAuthenticatedClientAsync();
         var request = new CreateCatRequest(
             "",
@@ -149,20 +141,17 @@ public class CatsAndCafeEndpointsTests : IClassFixture<CatCafeWebApplicationFact
             CoatColor.White,
             CharacterType.Friendly);
 
-        // Act
         var response = await client.PostAsJsonAsync("/api/v1/cats", request);
 
-        // Assert
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
     [Fact]
     public async Task CreateCat_WhenLimitExceeded_Returns409Conflict()
     {
-        // Arrange
+
         var (client, _) = await CreateAuthenticatedClientAsync();
 
-        // Create 3 cats successfully
         for (int i = 1; i <= 3; i++)
         {
             var createResponse = await client.PostAsJsonAsync("/api/v1/cats", new CreateCatRequest(
@@ -174,7 +163,6 @@ public class CatsAndCafeEndpointsTests : IClassFixture<CatCafeWebApplicationFact
             createResponse.StatusCode.Should().Be(HttpStatusCode.Created);
         }
 
-        // Act: Attempt to create 4th cat
         var response = await client.PostAsJsonAsync("/api/v1/cats", new CreateCatRequest(
             "Cat_4",
             Gender.Male,
@@ -182,23 +170,20 @@ public class CatsAndCafeEndpointsTests : IClassFixture<CatCafeWebApplicationFact
             CoatColor.Orange,
             CharacterType.Friendly));
 
-        // Assert
         response.StatusCode.Should().Be(HttpStatusCode.Conflict);
     }
 
     [Fact]
     public async Task GetCatById_WhenExists_Returns200Ok()
     {
-        // Arrange
+
         var (client, _) = await CreateAuthenticatedClientAsync();
         var createdCat = await CreateCatAsync(client, "TargetCat");
 
         var anonymousClient = _factory.CreateClient();
 
-        // Act
         var response = await anonymousClient.GetAsync($"/api/v1/cats/{createdCat.Id}");
 
-        // Assert
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         var cat = await response.Content.ReadFromJsonAsync<CatDto>();
         cat.Should().NotBeNull();
@@ -209,28 +194,24 @@ public class CatsAndCafeEndpointsTests : IClassFixture<CatCafeWebApplicationFact
     [Fact]
     public async Task GetCatById_WhenNotExists_Returns404NotFound()
     {
-        // Arrange
+
         var client = _factory.CreateClient();
 
-        // Act
         var response = await client.GetAsync($"/api/v1/cats/{Guid.NewGuid()}");
 
-        // Assert
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
     [Fact]
     public async Task GetMyCats_ReturnsUserCats()
     {
-        // Arrange
+
         var (client, auth) = await CreateAuthenticatedClientAsync();
         var cat1 = await CreateCatAsync(client, "MyCat1");
         var cat2 = await CreateCatAsync(client, "MyCat2");
 
-        // Act
         var response = await client.GetAsync("/api/v1/cats/my");
 
-        // Assert
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         var cats = await response.Content.ReadFromJsonAsync<List<CatDto>>();
         cats.Should().NotBeNull();
@@ -242,12 +223,10 @@ public class CatsAndCafeEndpointsTests : IClassFixture<CatCafeWebApplicationFact
     [Fact]
     public async Task FeedCat_WhenAuthenticated_Returns200Ok()
     {
-        // Arrange
+
         var (client, _) = await CreateAuthenticatedClientAsync();
         var cat = await CreateCatAsync(client, "HungryCat");
 
-        // In Cat entity, feeding requires Hunger >= 10. Newly created cats start with hunger = 0.
-        // Update the cat state in database to simulate hunger.
         using (var scope = _factory.Services.CreateScope())
         {
             var dbContext = scope.ServiceProvider.GetRequiredService<CatCafeDbContext>();
@@ -257,24 +236,20 @@ public class CatsAndCafeEndpointsTests : IClassFixture<CatCafeWebApplicationFact
             await dbContext.SaveChangesAsync();
         }
 
-        // Act
         var response = await client.PostAsync($"/api/v1/cats/{cat.Id}/feed", null);
 
-        // Assert
         response.StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
     [Fact]
     public async Task PetCat_WhenAuthenticated_Returns200Ok()
     {
-        // Arrange
+
         var (client, _) = await CreateAuthenticatedClientAsync();
         var cat = await CreateCatAsync(client, "PettedCat");
 
-        // Act
         var response = await client.PostAsync($"/api/v1/cats/{cat.Id}/pet", null);
 
-        // Assert
         response.StatusCode.Should().Be(HttpStatusCode.OK);
     }
 }

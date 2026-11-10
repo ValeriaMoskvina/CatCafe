@@ -4,10 +4,10 @@
 
 namespace CatCafe.Server.Infrastructure.Persistence.Migrations
 {
-    /// <inheritdoc />
+
     public partial class AddOutboxRetryAndDeadLetter : Migration
     {
-        /// <inheritdoc />
+
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.DropIndex(
@@ -35,7 +35,6 @@ namespace CatCafe.Server.Infrastructure.Persistence.Migrations
                 filter: "\"processed_on_utc\" IS NULL AND \"is_dead_letter\" = FALSE");
         }
 
-        /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.DropIndex(

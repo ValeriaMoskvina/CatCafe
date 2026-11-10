@@ -48,20 +48,17 @@ public class AuditPersistenceTests : IClassFixture<CatCafeWebApplicationFactory>
     [Fact]
     public async Task GetCurrentUser_Returns200Ok_AndReflectsDatabaseState()
     {
-        // Arrange
+
         var (client, auth) = await RegisterAndAuthenticateUserAsync("user_me");
 
-        // Act
         var response = await client.GetAsync("/api/v1/users/me");
 
-        // Assert
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         var userDto = await response.Content.ReadFromJsonAsync<UserDto>();
         userDto.Should().NotBeNull();
         userDto!.Id.Should().Be(auth.UserId);
         userDto.Email.Should().Be(auth.Email);
 
-        // Verify direct DB persistence
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<CatCafeDbContext>();
         var dbUser = await db.Users.FirstOrDefaultAsync(u => u.Id == auth.UserId);
@@ -72,19 +69,16 @@ public class AuditPersistenceTests : IClassFixture<CatCafeWebApplicationFactory>
     [Fact]
     public async Task CreateCat_PersistsCatAndOutboxMessageToDatabase()
     {
-        // Arrange
+
         var (client, auth) = await RegisterAndAuthenticateUserAsync("cat_persist");
         var createRequest = new CreateCatRequest("AuditBarsik", Gender.Male, CatBreed.BritishShorthair, CoatColor.Orange, CharacterType.Friendly);
 
-        // Act
         var response = await client.PostAsJsonAsync("/api/v1/cats", createRequest);
 
-        // Assert
         response.StatusCode.Should().Be(HttpStatusCode.Created);
         var catDto = await response.Content.ReadFromJsonAsync<CatDto>();
         catDto.Should().NotBeNull();
 
-        // 1. Verify Cat row exists in DB
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<CatCafeDbContext>();
         var dbCat = await db.Cats.FirstOrDefaultAsync(c => c.Id == catDto!.Id);
@@ -92,7 +86,6 @@ public class AuditPersistenceTests : IClassFixture<CatCafeWebApplicationFactory>
         dbCat!.Name.Should().Be("AuditBarsik");
         dbCat.OwnerId.Should().Be(auth.UserId);
 
-        // 2. Verify OutboxMessage row exists in DB
         var outboxMessage = await db.OutboxMessages.FirstOrDefaultAsync(m => m.Type == "CatCreatedDomainEvent" && m.Content.Contains(catDto!.Id.ToString()));
         outboxMessage.Should().NotBeNull();
         outboxMessage!.ProcessedOnUtc.Should().BeNull("New outbox message should be unprocessed");
@@ -101,13 +94,12 @@ public class AuditPersistenceTests : IClassFixture<CatCafeWebApplicationFactory>
     [Fact]
     public async Task FeedCat_UpdatesDatabaseState_AndCreatesOutboxMessage()
     {
-        // Arrange
+
         var (client, auth) = await RegisterAndAuthenticateUserAsync("cat_feed");
         var createRequest = new CreateCatRequest("FeedBarsik", Gender.Male, CatBreed.BritishShorthair, CoatColor.Black, CharacterType.Friendly);
         var createResponse = await client.PostAsJsonAsync("/api/v1/cats", createRequest);
         var catDto = (await createResponse.Content.ReadFromJsonAsync<CatDto>())!;
 
-        // Artificially increase hunger to 80 in DB so cat can be fed
         using (var setupScope = _factory.Services.CreateScope())
         {
             var db = setupScope.ServiceProvider.GetRequiredService<CatCafeDbContext>();
@@ -116,13 +108,10 @@ public class AuditPersistenceTests : IClassFixture<CatCafeWebApplicationFactory>
             await db.SaveChangesAsync();
         }
 
-        // Act
         var response = await client.PostAsync($"/api/v1/cats/{catDto.Id}/feed", null);
 
-        // Assert
         response.StatusCode.Should().Be(HttpStatusCode.OK);
 
-        // Verify DB State
         using (var verifyScope = _factory.Services.CreateScope())
         {
             var db = verifyScope.ServiceProvider.GetRequiredService<CatCafeDbContext>();
@@ -138,18 +127,15 @@ public class AuditPersistenceTests : IClassFixture<CatCafeWebApplicationFactory>
     [Fact]
     public async Task FeedCat_ByNonOwner_Returns403Forbidden()
     {
-        // Arrange: User A owns the cat
+
         var (clientA, authA) = await RegisterAndAuthenticateUserAsync("user_a");
         var createResponse = await clientA.PostAsJsonAsync("/api/v1/cats", new CreateCatRequest("CatA", Gender.Female, CatBreed.MaineCoon, CoatColor.White, CharacterType.Friendly));
         var catDto = (await createResponse.Content.ReadFromJsonAsync<CatDto>())!;
 
-        // User B tries to feed User A's cat
         var (clientB, _) = await RegisterAndAuthenticateUserAsync("user_b");
 
-        // Act
         var response = await clientB.PostAsync($"/api/v1/cats/{catDto.Id}/feed", null);
 
-        // Assert
         response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
         var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>();
         problem.Should().NotBeNull();
@@ -159,12 +145,11 @@ public class AuditPersistenceTests : IClassFixture<CatCafeWebApplicationFactory>
     [Fact]
     public async Task FeedCat_WithinCooldown_Returns429TooManyRequests()
     {
-        // Arrange
+
         var (client, auth) = await RegisterAndAuthenticateUserAsync("cat_cooldown");
         var createResponse = await client.PostAsJsonAsync("/api/v1/cats", new CreateCatRequest("CooldownCat", Gender.Male, CatBreed.BritishShorthair, CoatColor.Grey, CharacterType.Friendly));
         var catDto = (await createResponse.Content.ReadFromJsonAsync<CatDto>())!;
 
-        // Set hunger to 90
         using (var setupScope = _factory.Services.CreateScope())
         {
             var db = setupScope.ServiceProvider.GetRequiredService<CatCafeDbContext>();
@@ -173,14 +158,11 @@ public class AuditPersistenceTests : IClassFixture<CatCafeWebApplicationFactory>
             await db.SaveChangesAsync();
         }
 
-        // First feed
         var firstResponse = await client.PostAsync($"/api/v1/cats/{catDto.Id}/feed", null);
         firstResponse.StatusCode.Should().Be(HttpStatusCode.OK);
 
-        // Second feed immediately (within 3 seconds)
         var secondResponse = await client.PostAsync($"/api/v1/cats/{catDto.Id}/feed", null);
 
-        // Assert
         secondResponse.StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
         var problem = await secondResponse.Content.ReadFromJsonAsync<ProblemDetails>();
         problem.Should().NotBeNull();
@@ -236,7 +218,6 @@ public class AuditPersistenceTests : IClassFixture<CatCafeWebApplicationFactory>
             await consumer.Consume(contextMock.Object);
         }
 
-        // Assert: Read cat from fresh DbContext to see if changes persisted in DB
         using (var verifyScope = _factory.Services.CreateScope())
         {
             var db = verifyScope.ServiceProvider.GetRequiredService<CatCafeDbContext>();
@@ -251,17 +232,15 @@ public class AuditPersistenceTests : IClassFixture<CatCafeWebApplicationFactory>
     [Fact]
     public async Task Cors_PreflightRequest_ReturnsOkWithAccessControlHeaders()
     {
-        // Arrange
+
         var client = _factory.CreateClient();
         var request = new HttpRequestMessage(HttpMethod.Options, "/api/v1/cats");
         request.Headers.Add("Origin", "http://localhost:3000");
         request.Headers.Add("Access-Control-Request-Method", "POST");
         request.Headers.Add("Access-Control-Request-Headers", "authorization,content-type");
 
-        // Act
         var response = await client.SendAsync(request);
 
-        // Assert
         response.StatusCode.Should().Be(HttpStatusCode.NoContent);
         response.Headers.Contains("Access-Control-Allow-Origin").Should().BeTrue();
         response.Headers.GetValues("Access-Control-Allow-Origin").Should().Contain("http://localhost:3000");
@@ -272,15 +251,13 @@ public class AuditPersistenceTests : IClassFixture<CatCafeWebApplicationFactory>
     [Fact]
     public async Task Cors_ActualRequest_ReturnsAccessControlHeaders()
     {
-        // Arrange
+
         var client = _factory.CreateClient();
         var request = new HttpRequestMessage(HttpMethod.Get, "/health/live");
         request.Headers.Add("Origin", "http://localhost:3000");
 
-        // Act
         var response = await client.SendAsync(request);
 
-        // Assert
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         response.Headers.Contains("Access-Control-Allow-Origin").Should().BeTrue();
         response.Headers.GetValues("Access-Control-Allow-Origin").Should().Contain("http://localhost:3000");
@@ -293,7 +270,6 @@ public class AuditPersistenceTests : IClassFixture<CatCafeWebApplicationFactory>
     {
         var msgId = Guid.NewGuid();
 
-        // 1. Seed OutboxMessage with default values
         using (var setupScope = _factory.Services.CreateScope())
         {
             var db = setupScope.ServiceProvider.GetRequiredService<CatCafeDbContext>();
@@ -308,7 +284,6 @@ public class AuditPersistenceTests : IClassFixture<CatCafeWebApplicationFactory>
             await db.SaveChangesAsync();
         }
 
-        // 2. Verify defaults
         using (var verifyScope = _factory.Services.CreateScope())
         {
             var db = verifyScope.ServiceProvider.GetRequiredService<CatCafeDbContext>();
@@ -316,14 +291,12 @@ public class AuditPersistenceTests : IClassFixture<CatCafeWebApplicationFactory>
             saved.RetryCount.Should().Be(0);
             saved.IsDeadLetter.Should().BeFalse();
 
-            // Simulate retries reaching max
             saved.RetryCount = 5;
             saved.IsDeadLetter = true;
             saved.Error = "Simulated delivery failure";
             await db.SaveChangesAsync();
         }
 
-        // 3. Verify queries for active unprocessed messages ignore dead lettered
         using (var queryScope = _factory.Services.CreateScope())
         {
             var db = queryScope.ServiceProvider.GetRequiredService<CatCafeDbContext>();
@@ -338,7 +311,7 @@ public class AuditPersistenceTests : IClassFixture<CatCafeWebApplicationFactory>
     [Fact]
     public async Task CreateCat_WithFrontendDefaultValues_BritishAndOrange_Returns201Created()
     {
-        // Arrange: Exact payload sent by frontend CreateCatModal (default values)
+
         var (client, _) = await RegisterAndAuthenticateUserAsync("frontend_cat");
         var frontendPayload = new
         {
@@ -349,10 +322,8 @@ public class AuditPersistenceTests : IClassFixture<CatCafeWebApplicationFactory>
             character = "Normal"
         };
 
-        // Act
         var response = await client.PostAsJsonAsync("/api/v1/cats", frontendPayload);
 
-        // Assert
         response.StatusCode.Should().Be(HttpStatusCode.Created);
         var catDto = await response.Content.ReadFromJsonAsync<CatDto>();
         catDto.Should().NotBeNull();

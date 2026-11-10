@@ -91,14 +91,12 @@ public class RefreshTokenServiceTests
         refreshResult.Value.RefreshToken.Should().NotBeNullOrWhiteSpace();
         refreshResult.Value.RefreshToken.Should().NotBe(initialRefreshToken);
 
-        // Old token must be marked as used
         var oldHash = _tokenService.HashToken(initialRefreshToken);
         var oldStoredToken = await _refreshTokenRepo.GetByTokenHashAsync(oldHash);
         oldStoredToken.Should().NotBeNull();
         oldStoredToken!.IsUsed.Should().BeTrue();
         oldStoredToken.UsedAtUtc.Should().NotBeNull();
 
-        // New token must belong to the SAME family
         var newHash = _tokenService.HashToken(refreshResult.Value.RefreshToken);
         var newStoredToken = await _refreshTokenRepo.GetByTokenHashAsync(newHash);
         newStoredToken.Should().NotBeNull();
@@ -114,23 +112,19 @@ public class RefreshTokenServiceTests
         var reg = await service.RegisterAsync(new RegisterUserRequest("Grace", "grace@catcafe.local", "securepassword123"));
         var token1 = reg.Value.RefreshToken;
 
-        // Legitimate rotation: Token1 -> Token2
         var rotate1 = await service.RefreshTokenAsync(token1);
         rotate1.IsSuccess.Should().BeTrue();
         var token2 = rotate1.Value.RefreshToken;
 
-        // Attacker replays Token1 (already used)
         var replayResult = await service.RefreshTokenAsync(token1);
         replayResult.IsFailure.Should().BeTrue();
         replayResult.Error.Code.Should().Be(UserErrors.RefreshTokenReused.Code);
 
-        // Entire family must now be revoked!
         var token2Hash = _tokenService.HashToken(token2);
         var storedToken2 = await _refreshTokenRepo.GetByTokenHashAsync(token2Hash);
         storedToken2.Should().NotBeNull();
         storedToken2!.IsRevoked.Should().BeTrue();
 
-        // Legitimate user attempting to use Token2 is now locked out
         var token2Refresh = await service.RefreshTokenAsync(token2);
         token2Refresh.IsFailure.Should().BeTrue();
         token2Refresh.Error.Code.Should().Be(UserErrors.InvalidRefreshToken.Code);
@@ -145,7 +139,6 @@ public class RefreshTokenServiceTests
         var rawToken = reg.Value.RefreshToken;
         var tokenHash = _tokenService.HashToken(rawToken);
 
-        // Manually expire the token
         var storedToken = await _refreshTokenRepo.GetByTokenHashAsync(tokenHash);
         var expiredToken = new RefreshToken(
             id: Guid.NewGuid(),

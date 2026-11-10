@@ -120,7 +120,7 @@ public class CatCafeWebApplicationFactory : WebApplicationFactory<Program>
 
         builder.ConfigureServices(services =>
         {
-            // 1. Remove existing DbContext registrations
+
             var dbContextDescriptors = services.Where(d =>
                 d.ServiceType == typeof(DbContextOptions<CatCafeDbContext>) ||
                 d.ServiceType == typeof(CatCafeDbContext)).ToList();
@@ -130,7 +130,6 @@ public class CatCafeWebApplicationFactory : WebApplicationFactory<Program>
                 services.Remove(descriptor);
             }
 
-            // Register DbContext with shared in-memory SQLite connection
             services.AddDbContext<CatCafeDbContext>((sp, options) =>
             {
                 var interceptor = sp.GetRequiredService<OutboxSaveChangesInterceptor>();
@@ -139,7 +138,6 @@ public class CatCafeWebApplicationFactory : WebApplicationFactory<Program>
                 options.ReplaceService<IModelCustomizer, SqliteTestModelCustomizer>();
             });
 
-            // Replace UserRepository with SQLite-compatible TestUserRepository for testing
             var userRepoDescriptors = services.Where(d => d.ServiceType == typeof(IUserRepository)).ToList();
             foreach (var descriptor in userRepoDescriptors)
             {
@@ -147,8 +145,7 @@ public class CatCafeWebApplicationFactory : WebApplicationFactory<Program>
             }
             services.AddScoped<IUserRepository, TestUserRepository>();
 
-            // 2. Remove outbox processor background service to prevent race conditions during test assertions
-            var outboxServices = services.Where(d => 
+            var outboxServices = services.Where(d =>
                 d.ImplementationType == typeof(OutboxProcessorBackgroundService)).ToList();
 
             foreach (var s in outboxServices)
@@ -156,12 +153,11 @@ public class CatCafeWebApplicationFactory : WebApplicationFactory<Program>
                 services.Remove(s);
             }
 
-            // 3. Remove production MassTransit registrations and hosted services
             var massTransitDescriptors = services.Where(d =>
                 (d.ServiceType.Namespace != null && d.ServiceType.Namespace.StartsWith("MassTransit", StringComparison.OrdinalIgnoreCase)) ||
                 (d.ImplementationType != null && d.ImplementationType.Namespace != null && d.ImplementationType.Namespace.StartsWith("MassTransit", StringComparison.OrdinalIgnoreCase)) ||
-                (d.ServiceType == typeof(Microsoft.Extensions.Hosting.IHostedService) && 
-                 (d.ImplementationType?.FullName?.Contains("MassTransit") == true || 
+                (d.ServiceType == typeof(Microsoft.Extensions.Hosting.IHostedService) &&
+                 (d.ImplementationType?.FullName?.Contains("MassTransit") == true ||
                   d.ImplementationFactory?.Method.ReturnType.FullName?.Contains("MassTransit") == true))).ToList();
 
             foreach (var descriptor in massTransitDescriptors)

@@ -4,9 +4,6 @@ using CatCafe.Contracts.Events;
 
 namespace CatCafe.CatsWorker.Application.Ports;
 
-/// <summary>
-/// Порт координации расчёта физиологических показателей кошек.
-/// </summary>
 public interface IVitalsEngine
 {
     int TrackedCatsCount { get; }

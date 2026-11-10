@@ -14,14 +14,14 @@ public class TokenService : ITokenService
 
     public TokenService(IConfiguration? configuration = null)
     {
-        var secret = configuration?["Jwt:SecretKey"] 
-                  ?? configuration?["Jwt:Key"] 
+        var secret = configuration?["Jwt:SecretKey"]
+                  ?? configuration?["Jwt:Key"]
                   ?? "CatCafeSuperSecretKeyForJwtSigning1234567890!";
         _secretKey = Encoding.UTF8.GetBytes(secret);
         _issuer = configuration?["Jwt:Issuer"] ?? "CatCafeServer";
         _audience = configuration?["Jwt:Audience"] ?? "CatCafeClient";
-        _accessTokenLifetimeMinutes = int.TryParse(configuration?["Jwt:AccessTokenLifetimeMinutes"], out var minutes) 
-            ? minutes 
+        _accessTokenLifetimeMinutes = int.TryParse(configuration?["Jwt:AccessTokenLifetimeMinutes"], out var minutes)
+            ? minutes
             : 15;
     }
 

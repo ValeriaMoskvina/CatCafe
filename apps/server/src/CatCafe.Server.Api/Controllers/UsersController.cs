@@ -21,7 +21,7 @@ public class UsersController : ControllerBase
 
     private bool TryGetCurrentUserId(out Guid userId)
     {
-        var claim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value 
+        var claim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value
                  ?? User.FindFirst("sub")?.Value;
         return Guid.TryParse(claim, out userId);
     }

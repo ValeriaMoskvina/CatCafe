@@ -12,10 +12,6 @@ using Microsoft.Extensions.Options;
 
 namespace CatCafe.CatsWorker.Application.Services;
 
-/// <summary>
-/// Сервис расчёта динамики витальных показателей кошек.
-/// Управляет сущностями CatVitals, применяет эффекты от действий и запускает периодический пересчет деградации.
-/// </summary>
 public class VitalsEngine : IVitalsEngine
 {
     private readonly ICatVitalsPublisher _vitalsPublisher;

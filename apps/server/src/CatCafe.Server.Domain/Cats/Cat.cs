@@ -17,7 +17,7 @@ public class Cat : AggregateRoot<Guid>
     public CatBreed Breed { get; private set; }
     public CatCharacter Character { get; private set; } = null!;
     public CatCoefficients Coefficients { get; private set; } = null!;
-    
+
     public CatStateSnapshot State { get; private set; } = null!;
     public CatMovement Movement { get; private set; } = null!;
 

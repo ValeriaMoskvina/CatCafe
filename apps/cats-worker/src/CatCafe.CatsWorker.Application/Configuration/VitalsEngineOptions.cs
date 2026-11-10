@@ -1,8 +1,5 @@
 namespace CatCafe.CatsWorker.Application.Configuration;
 
-/// <summary>
-/// Параметры расчёта естественной деградации жизненных показателей кошек (в процентах).
-/// </summary>
 public sealed class VitalsEngineOptions
 {
     public const string SectionName = "VitalsEngine";

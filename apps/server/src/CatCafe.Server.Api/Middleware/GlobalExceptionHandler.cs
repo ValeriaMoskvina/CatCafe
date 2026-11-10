@@ -5,9 +5,6 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace CatCafe.Server.Api.Middleware;
 
-/// <summary>
-/// Глобальный обработчик исключений .NET 8 (RFC 7807 ProblemDetails).
-/// </summary>
 public sealed class GlobalExceptionHandler : IExceptionHandler
 {
     private readonly IProblemDetailsService _problemDetailsService;

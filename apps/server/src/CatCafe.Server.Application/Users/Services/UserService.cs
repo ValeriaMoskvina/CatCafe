@@ -141,7 +141,6 @@ public class UserService : IUserService
             return Result.Failure<AuthResponse>(UserErrors.InvalidRefreshToken);
         }
 
-        // 1. REUSE DETECTION: Attempt to use already consumed token
         if (storedToken.IsUsed)
         {
             await _refreshTokenRepository.RevokeFamilyAsync(
@@ -153,26 +152,22 @@ public class UserService : IUserService
             return Result.Failure<AuthResponse>(UserErrors.RefreshTokenReused);
         }
 
-        // 2. REVOKED CHECK
         if (storedToken.IsRevoked)
         {
             return Result.Failure<AuthResponse>(UserErrors.InvalidRefreshToken);
         }
 
-        // 3. EXPIRATION CHECK
         if (storedToken.IsExpired)
         {
             return Result.Failure<AuthResponse>(UserErrors.ExpiredRefreshToken);
         }
 
-        // 4. VERIFY USER
         var user = await _userRepository.GetByIdAsync(storedToken.UserId, ct);
         if (user == null)
         {
             return Result.Failure<AuthResponse>(UserErrors.NotFound);
         }
 
-        // 5. ROTATION
         var (newRawToken, newTokenHash) = _tokenService.GenerateRefreshToken();
         var now = DateTimeOffset.UtcNow;
         var newRefreshToken = new RefreshToken(

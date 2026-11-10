@@ -22,7 +22,7 @@ public class GlobalExceptionHandlerTests
     [Fact]
     public async Task TryHandleAsync_WhenValidationException_ReturnsBadRequestWithValidationErrors()
     {
-        // Arrange
+
         var httpContext = new DefaultHttpContext();
         var failures = new List<ValidationFailure>
         {
@@ -38,10 +38,8 @@ public class GlobalExceptionHandlerTests
             .Callback<ProblemDetailsContext>(ctx => capturedContext = ctx)
             .Returns(new ValueTask<bool>(true));
 
-        // Act
         var result = await _handler.TryHandleAsync(httpContext, exception, CancellationToken.None);
 
-        // Assert
         result.Should().BeTrue();
         httpContext.Response.StatusCode.Should().Be(StatusCodes.Status400BadRequest);
 
@@ -61,7 +59,7 @@ public class GlobalExceptionHandlerTests
     [Fact]
     public async Task TryHandleAsync_WhenUnauthorizedAccessException_ReturnsUnauthorized()
     {
-        // Arrange
+
         var httpContext = new DefaultHttpContext();
         var exception = new UnauthorizedAccessException("Custom unauthorized message");
 
@@ -71,10 +69,8 @@ public class GlobalExceptionHandlerTests
             .Callback<ProblemDetailsContext>(ctx => capturedContext = ctx)
             .Returns(new ValueTask<bool>(true));
 
-        // Act
         var result = await _handler.TryHandleAsync(httpContext, exception, CancellationToken.None);
 
-        // Assert
         result.Should().BeTrue();
         httpContext.Response.StatusCode.Should().Be(StatusCodes.Status401Unauthorized);
 
@@ -87,7 +83,7 @@ public class GlobalExceptionHandlerTests
     [Fact]
     public async Task TryHandleAsync_WhenArgumentException_ReturnsBadRequest()
     {
-        // Arrange
+
         var httpContext = new DefaultHttpContext();
         var exception = new ArgumentException("Parameter is invalid");
 
@@ -97,10 +93,8 @@ public class GlobalExceptionHandlerTests
             .Callback<ProblemDetailsContext>(ctx => capturedContext = ctx)
             .Returns(new ValueTask<bool>(true));
 
-        // Act
         var result = await _handler.TryHandleAsync(httpContext, exception, CancellationToken.None);
 
-        // Assert
         result.Should().BeTrue();
         httpContext.Response.StatusCode.Should().Be(StatusCodes.Status400BadRequest);
 
@@ -113,7 +107,7 @@ public class GlobalExceptionHandlerTests
     [Fact]
     public async Task TryHandleAsync_WhenInvalidOperationException_ReturnsBadRequest()
     {
-        // Arrange
+
         var httpContext = new DefaultHttpContext();
         var exception = new InvalidOperationException("Invalid operation in current state");
 
@@ -123,10 +117,8 @@ public class GlobalExceptionHandlerTests
             .Callback<ProblemDetailsContext>(ctx => capturedContext = ctx)
             .Returns(new ValueTask<bool>(true));
 
-        // Act
         var result = await _handler.TryHandleAsync(httpContext, exception, CancellationToken.None);
 
-        // Assert
         result.Should().BeTrue();
         httpContext.Response.StatusCode.Should().Be(StatusCodes.Status400BadRequest);
 
@@ -139,7 +131,7 @@ public class GlobalExceptionHandlerTests
     [Fact]
     public async Task TryHandleAsync_WhenGenericException_ReturnsInternalServerErrorAndMasksDetails()
     {
-        // Arrange
+
         var httpContext = new DefaultHttpContext
         {
             TraceIdentifier = "test-trace-id-12345"
@@ -152,10 +144,8 @@ public class GlobalExceptionHandlerTests
             .Callback<ProblemDetailsContext>(ctx => capturedContext = ctx)
             .Returns(new ValueTask<bool>(true));
 
-        // Act
         var result = await _handler.TryHandleAsync(httpContext, exception, CancellationToken.None);
 
-        // Assert
         result.Should().BeTrue();
         httpContext.Response.StatusCode.Should().Be(StatusCodes.Status500InternalServerError);
 

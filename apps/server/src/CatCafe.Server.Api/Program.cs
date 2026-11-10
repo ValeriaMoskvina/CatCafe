@@ -28,7 +28,6 @@ builder.Services.AddProblemDetails();
 builder.Services.AddSignalR();
 builder.Services.AddHealthChecks();
 
-// CORS configuration
 var corsOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
     ?? new[] { "http://localhost:3000", "http://localhost:5173", "http://127.0.0.1:3000", "http://127.0.0.1:5173" };
 
@@ -43,11 +42,10 @@ builder.Services.AddCors(options =>
     });
 });
 
-// JWT Authentication configuration
-var jwtKey = builder.Configuration["Jwt:SecretKey"] 
-          ?? builder.Configuration["Jwt:Key"] 
-          ?? (builder.Environment.IsDevelopment() 
-              ? "CatCafeSuperSecretKeyForJwtSigning1234567890!" 
+var jwtKey = builder.Configuration["Jwt:SecretKey"]
+          ?? builder.Configuration["Jwt:Key"]
+          ?? (builder.Environment.IsDevelopment()
+              ? "CatCafeSuperSecretKeyForJwtSigning1234567890!"
               : throw new InvalidOperationException("Ключ JWT не сконфигурирован в настройках окружения."));
 
 var jwtIssuer = builder.Configuration["Jwt:Issuer"] ?? "CatCafeServer";
@@ -76,7 +74,7 @@ builder.Services.AddAuthentication(options =>
 
     options.Events = new JwtBearerEvents
     {
-        // Поддержка передачи токена для SignalR WebSockets/SSE через query параметр 'access_token'
+
         OnMessageReceived = context =>
         {
             var accessToken = context.Request.Query["access_token"];

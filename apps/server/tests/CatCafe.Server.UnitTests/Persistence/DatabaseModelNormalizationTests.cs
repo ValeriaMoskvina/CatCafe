@@ -27,7 +27,7 @@ public class DatabaseModelNormalizationTests
         var userEntity = dbContext.Model.FindEntityType(typeof(User));
 
         userEntity.Should().NotBeNull();
-        // Verify cat_ids is not mapped as a column
+
         userEntity!.FindProperty("cat_ids").Should().BeNull();
         userEntity.FindProperty("_catIds").Should().BeNull();
     }
@@ -39,11 +39,10 @@ public class DatabaseModelNormalizationTests
         var catEntity = dbContext.Model.FindEntityType(typeof(Cat));
 
         catEntity.Should().NotBeNull();
-        // Verify character_name column does not exist (3NF transitive dependency eliminated)
+
         var properties = catEntity!.GetProperties().ToList();
         properties.Should().NotContain(p => p.Name == "character_name" || p.GetColumnName() == "character_name");
-        
-        // Verify character_type property exists and maps to CatCharacter
+
         var characterProp = catEntity.FindProperty(nameof(Cat.Character));
         characterProp.Should().NotBeNull();
         characterProp!.GetColumnName().Should().Be("character_type");
@@ -74,11 +73,9 @@ public class DatabaseModelNormalizationTests
         var converter = characterProp!.GetValueConverter();
         converter.Should().NotBeNull();
 
-        // Check converting to provider (string)
         var toProvider = converter!.ConvertToProvider(CatCharacter.Aggressive);
         toProvider.Should().Be("Aggressive");
 
-        // Check converting from provider (CatCharacter)
         var fromProvider = converter.ConvertFromProvider("Aggressive") as CatCharacter;
         fromProvider.Should().NotBeNull();
         fromProvider!.Type.Should().Be(CharacterType.Aggressive);

@@ -21,11 +21,11 @@ public class User : AggregateRoot<Guid>
 
     public User(Guid id, string userName, string email, string passwordHash = "") : base(id)
     {
-        UserName = !string.IsNullOrWhiteSpace(userName) 
-            ? userName 
+        UserName = !string.IsNullOrWhiteSpace(userName)
+            ? userName
             : throw new ArgumentException("UserName cannot be empty.", nameof(userName));
-        Email = !string.IsNullOrWhiteSpace(email) 
-            ? email 
+        Email = !string.IsNullOrWhiteSpace(email)
+            ? email
             : throw new ArgumentException("Email cannot be empty.", nameof(email));
         PasswordHash = passwordHash;
     }

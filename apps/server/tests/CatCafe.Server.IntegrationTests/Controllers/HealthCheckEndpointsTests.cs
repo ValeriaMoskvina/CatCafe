@@ -17,13 +17,11 @@ public class HealthCheckEndpointsTests : IClassFixture<CatCafeWebApplicationFact
     [Fact]
     public async Task GetHealthLive_ReturnsOk_WithHealthyStatus()
     {
-        // Arrange
+
         var client = _factory.CreateClient();
 
-        // Act
         var response = await client.GetAsync("/health/live");
 
-        // Assert
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         var content = await response.Content.ReadAsStringAsync();
         content.Should().Be("Healthy");
@@ -32,13 +30,11 @@ public class HealthCheckEndpointsTests : IClassFixture<CatCafeWebApplicationFact
     [Fact]
     public async Task GetHealthReady_ReturnsOk_WithHealthyStatus()
     {
-        // Arrange
+
         var client = _factory.CreateClient();
 
-        // Act
         var response = await client.GetAsync("/health/ready");
 
-        // Assert
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         var content = await response.Content.ReadAsStringAsync();
         content.Should().Be("Healthy");

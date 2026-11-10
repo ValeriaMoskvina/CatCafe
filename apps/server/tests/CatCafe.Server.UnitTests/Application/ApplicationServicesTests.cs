@@ -152,28 +152,22 @@ public class ApplicationServicesTests
 
         var catService = new CatService(_catRepo, _userRepo, _catCreationService, _uow);
 
-        // 1st cat
         var c1 = await catService.CreateCatAsync(userId, new CreateCatRequest("Murzik", Gender.Male, CatBreed.BritishShorthair, CoatColor.Black, CharacterType.Friendly));
         Assert.True(c1.IsSuccess);
 
-        // 2nd cat
         var c2 = await catService.CreateCatAsync(userId, new CreateCatRequest("Ryzhik", Gender.Male, CatBreed.MaineCoon, CoatColor.Orange, CharacterType.Normal));
         Assert.True(c2.IsSuccess);
 
-        // 3rd cat
         var c3 = await catService.CreateCatAsync(userId, new CreateCatRequest("Snezhok", Gender.Male, CatBreed.BritishShorthair, CoatColor.White, CharacterType.Aggressive));
         Assert.True(c3.IsSuccess);
 
-        // 4th cat (should fail with limit exceeded)
         var c4 = await catService.CreateCatAsync(userId, new CreateCatRequest("Pushok", Gender.Male, CatBreed.MaineCoon, CoatColor.Grey, CharacterType.Friendly));
         Assert.True(c4.IsFailure);
 
-        // Now cat 1 dies -> frees slot for a new cat
         var deadState = new CatStateSnapshot(health: 0, hunger: 100, happiness: 0, deathTime: DateTimeOffset.UtcNow);
         var deathResult = await catService.ApplyStateUpdateAsync(c1.Value.Id, deadState);
         Assert.True(deathResult.IsSuccess);
 
-        // Now creating the 4th cat must succeed
         var c4Retry = await catService.CreateCatAsync(userId, new CreateCatRequest("Pushok", Gender.Male, CatBreed.MaineCoon, CoatColor.Grey, CharacterType.Friendly));
         Assert.True(c4Retry.IsSuccess);
     }

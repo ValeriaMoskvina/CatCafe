@@ -28,7 +28,7 @@ public class CafeService : ICafeService
 
         if (map == null)
         {
-            // Стандартная карта, если в базе данных нет ни одной карты
+
             return Result.Success(new CafeMapDto(
                 DefaultMapId,
                 100f,

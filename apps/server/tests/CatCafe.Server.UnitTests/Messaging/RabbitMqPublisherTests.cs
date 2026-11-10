@@ -32,7 +32,7 @@ public class RabbitMqPublisherTests
     [Fact]
     public async Task PublishAsync_WhenCatCreatedDomainEvent_PublishesCatCreatedIntegrationEvent()
     {
-        // Arrange
+
         var catId = Guid.NewGuid();
         var ownerId = Guid.NewGuid();
         var domainEvent = new CatCreatedDomainEvent(
@@ -49,10 +49,8 @@ public class RabbitMqPublisherTests
 
         var content = JsonSerializer.Serialize(domainEvent, SerializerOptions);
 
-        // Act
         await _publisher.PublishAsync(nameof(CatCreatedDomainEvent), content);
 
-        // Assert
         _publishEndpointMock.Verify(x => x.Publish(
             It.Is<CatCreatedIntegrationEvent>(e =>
                 e.CatId == catId &&
@@ -71,16 +69,14 @@ public class RabbitMqPublisherTests
     [Fact]
     public async Task PublishAsync_WhenCatFedDomainEvent_PublishesCatFedIntegrationEvent()
     {
-        // Arrange
+
         var catId = Guid.NewGuid();
         var userId = Guid.NewGuid();
         var domainEvent = new CatFedDomainEvent(catId, userId, DateTimeOffset.UtcNow);
         var content = JsonSerializer.Serialize(domainEvent, SerializerOptions);
 
-        // Act
         await _publisher.PublishAsync(nameof(CatFedDomainEvent), content);
 
-        // Assert
         _publishEndpointMock.Verify(x => x.Publish(
             It.Is<CatFedIntegrationEvent>(e =>
                 e.CatId == catId &&
@@ -91,16 +87,14 @@ public class RabbitMqPublisherTests
     [Fact]
     public async Task PublishAsync_WhenCatPettedDomainEvent_PublishesCatPettedIntegrationEvent()
     {
-        // Arrange
+
         var catId = Guid.NewGuid();
         var userId = Guid.NewGuid();
         var domainEvent = new CatPettedDomainEvent(catId, userId, DateTimeOffset.UtcNow);
         var content = JsonSerializer.Serialize(domainEvent, SerializerOptions);
 
-        // Act
         await _publisher.PublishAsync(nameof(CatPettedDomainEvent), content);
 
-        // Assert
         _publishEndpointMock.Verify(x => x.Publish(
             It.Is<CatPettedIntegrationEvent>(e =>
                 e.CatId == catId &&
@@ -111,10 +105,9 @@ public class RabbitMqPublisherTests
     [Fact]
     public async Task PublishAsync_WhenUnknownEvent_DoesNotPublish()
     {
-        // Act
+
         await _publisher.PublishAsync("SomeOtherUnknownEvent", "{}");
 
-        // Assert
         _publishEndpointMock.Verify(x => x.Publish(It.IsAny<object>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 }

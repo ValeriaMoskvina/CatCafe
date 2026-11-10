@@ -22,7 +22,7 @@ public class OutboxProcessorBackgroundServiceTests
     [Fact]
     public async Task ProcessBatchAsync_WhenPublishSucceeds_MarksMessageAsProcessed()
     {
-        // Arrange
+
         var dbName = Guid.NewGuid().ToString();
         using var db = CreateDbContext(dbName);
         var msgId = Guid.NewGuid();
@@ -48,10 +48,8 @@ public class OutboxProcessorBackgroundServiceTests
             serviceScopeFactoryMock.Object,
             NullLogger<OutboxProcessorBackgroundService>.Instance);
 
-        // Act
         var processed = await processor.ProcessBatchAsync(db, publisherMock.Object);
 
-        // Assert
         processed.Should().Be(1);
         var updated = await db.OutboxMessages.FirstAsync(m => m.Id == msgId);
         updated.ProcessedOnUtc.Should().NotBeNull();
@@ -63,7 +61,7 @@ public class OutboxProcessorBackgroundServiceTests
     [Fact]
     public async Task ProcessBatchAsync_WhenPublishFails_IncrementsRetryCountAndSetsError()
     {
-        // Arrange
+
         var dbName = Guid.NewGuid().ToString();
         using var db = CreateDbContext(dbName);
         var msgId = Guid.NewGuid();
@@ -88,10 +86,8 @@ public class OutboxProcessorBackgroundServiceTests
             new Mock<IServiceScopeFactory>().Object,
             NullLogger<OutboxProcessorBackgroundService>.Instance);
 
-        // Act
         var processed = await processor.ProcessBatchAsync(db, publisherMock.Object);
 
-        // Assert
         processed.Should().Be(1);
         var updated = await db.OutboxMessages.FirstAsync(m => m.Id == msgId);
         updated.ProcessedOnUtc.Should().BeNull();
@@ -103,7 +99,7 @@ public class OutboxProcessorBackgroundServiceTests
     [Fact]
     public async Task ProcessBatchAsync_WhenRetryCountReachesMax_MarksMessageAsDeadLetter()
     {
-        // Arrange
+
         var dbName = Guid.NewGuid().ToString();
         using var db = CreateDbContext(dbName);
         var msgId = Guid.NewGuid();
@@ -113,7 +109,7 @@ public class OutboxProcessorBackgroundServiceTests
             Type = "CatFedDomainEvent",
             Content = "{}",
             OccurredOnUtc = DateTimeOffset.UtcNow,
-            RetryCount = 4, // 4 retries already happened, this will be 5th
+            RetryCount = 4,
             IsDeadLetter = false
         };
         db.OutboxMessages.Add(message);
@@ -128,10 +124,8 @@ public class OutboxProcessorBackgroundServiceTests
             new Mock<IServiceScopeFactory>().Object,
             NullLogger<OutboxProcessorBackgroundService>.Instance);
 
-        // Act
         await processor.ProcessBatchAsync(db, publisherMock.Object);
 
-        // Assert
         var updated = await db.OutboxMessages.FirstAsync(m => m.Id == msgId);
         updated.RetryCount.Should().Be(5);
         updated.IsDeadLetter.Should().BeTrue("After 5 retries, message must be dead-lettered to unblock the queue");
@@ -142,13 +136,12 @@ public class OutboxProcessorBackgroundServiceTests
     [Fact]
     public async Task ProcessBatchAsync_DeadLetteredMessages_AreSkippedByProcessor()
     {
-        // Arrange
+
         var dbName = Guid.NewGuid().ToString();
         using var db = CreateDbContext(dbName);
         var poisonPillId = Guid.NewGuid();
         var normalMsgId = Guid.NewGuid();
 
-        // 1. Poison pill already dead lettered
         db.OutboxMessages.Add(new OutboxMessage
         {
             Id = poisonPillId,
@@ -159,7 +152,6 @@ public class OutboxProcessorBackgroundServiceTests
             IsDeadLetter = true
         });
 
-        // 2. Normal unprocessed message
         db.OutboxMessages.Add(new OutboxMessage
         {
             Id = normalMsgId,
@@ -180,10 +172,8 @@ public class OutboxProcessorBackgroundServiceTests
             new Mock<IServiceScopeFactory>().Object,
             NullLogger<OutboxProcessorBackgroundService>.Instance);
 
-        // Act
         var processed = await processor.ProcessBatchAsync(db, publisherMock.Object);
 
-        // Assert: only the normal message is processed
         processed.Should().Be(1);
         publisherMock.Verify(p => p.PublishAsync("NormalEvent", "{}", It.IsAny<CancellationToken>()), Times.Once);
         publisherMock.Verify(p => p.PublishAsync("PoisonPillEvent", It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
