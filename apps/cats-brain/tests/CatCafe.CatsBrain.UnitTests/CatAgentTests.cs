@@ -557,4 +557,22 @@ public class CatAgentTests
         Assert.Contains(cat.DomainEvents, e => e is CatActionEndedDomainEvent ended && ended.Action == CatActionType.Fight);
         Assert.Contains(cat.DomainEvents, e => e is CatActionStartedDomainEvent started && started.Action == CatActionType.Stand);
     }
+
+    [Fact]
+    public void StartEngagement_Fight_EmitsMatchingActionIdInActionStartedAndVitalsEffectEvents()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var partnerId = Guid.NewGuid();
+        var cat = CatAgent.Create(Guid.NewGuid(), CatCharacter.Aggressive, CatCoefficients.Default, new Position(5, 5), now);
+        var duration = TimeSpan.FromSeconds(5.0);
+
+        cat.StartEngagement(CatActionType.Fight, now, duration, partnerId);
+
+        var actionStarted = cat.DomainEvents.OfType<CatActionStartedDomainEvent>().Single(e => e.Action == CatActionType.Fight);
+        var vitalsEffect = cat.DomainEvents.OfType<CatVitalsEffectDomainEvent>().Single(e => e.Reason == "FightDamage");
+
+        Assert.NotEqual(Guid.Empty, cat.CurrentActionId);
+        Assert.Equal(cat.CurrentActionId, actionStarted.ActionId);
+        Assert.Equal(cat.CurrentActionId, vitalsEffect.ActionId);
+    }
 }

@@ -143,6 +143,23 @@ public class Room
     {
         foreach (var cat in _cats.Values)
         {
+            if (cat.CurrentAction == CatActionType.Fight || cat.CurrentAction == CatActionType.Lick)
+            {
+                if (cat.ActionExpiresAt.HasValue && now >= cat.ActionExpiresAt.Value)
+                {
+                    var partnerId = cat.EngagedWithCatId;
+                    cat.CompleteEngagement(now);
+                    if (partnerId.HasValue && _cats.TryGetValue(partnerId.Value, out var partner))
+                    {
+                        if (partner.CurrentAction == CatActionType.Fight || partner.CurrentAction == CatActionType.Lick)
+                        {
+                            partner.CompleteEngagement(now);
+                        }
+                    }
+                    continue;
+                }
+            }
+
             cat.Tick(now, Bounds);
         }
     }

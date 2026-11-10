@@ -6,23 +6,14 @@ using Microsoft.Extensions.Logging;
 
 namespace CatCafe.Server.Infrastructure.Messaging.Consumers;
 
-public class CatActionChangedConsumer : IConsumer<CatActionChangedIntegrationEvent>
+public class CatActionChangedConsumer(
+    ICatEventsBroadcaster broadcaster,
+    ILogger<CatActionChangedConsumer> logger) : IConsumer<CatActionChangedIntegrationEvent>
 {
-    private readonly ICatEventsBroadcaster _broadcaster;
-    private readonly ILogger<CatActionChangedConsumer> _logger;
-
-    public CatActionChangedConsumer(
-        ICatEventsBroadcaster broadcaster,
-        ILogger<CatActionChangedConsumer> logger)
-    {
-        _broadcaster = broadcaster;
-        _logger = logger;
-    }
-
     public async Task Consume(ConsumeContext<CatActionChangedIntegrationEvent> context)
     {
         var message = context.Message;
-        _logger.LogInformation(
+        logger.LogInformation(
             "Broadcasting action started: ActionId {ActionId}, Action {Action}, ActorCatId {ActorCatId}, TargetCatId {TargetCatId}.",
             message.ActionId,
             message.Action,
@@ -37,6 +28,6 @@ public class CatActionChangedConsumer : IConsumer<CatActionChangedIntegrationEve
             message.Action,
             message.MovementVersion);
 
-        await _broadcaster.BroadcastCatActionStartedAsync(actionDto, context.CancellationToken);
+        await broadcaster.BroadcastCatActionStartedAsync(actionDto, context.CancellationToken);
     }
 }

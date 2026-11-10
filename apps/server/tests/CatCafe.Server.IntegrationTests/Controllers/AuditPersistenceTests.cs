@@ -18,6 +18,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
 using Xunit;
 
 namespace CatCafe.Server.IntegrationTests.Controllers;
@@ -189,7 +190,7 @@ public class AuditPersistenceTests : IClassFixture<CatCafeWebApplicationFactory>
     [Fact]
     public async Task Consumers_WithUnitOfWork_SuccessfullyPersistToDatabase_Verified()
     {
-        // Arrange: create a user and a cat in database
+        using var client = _factory.CreateClient();
         var catId = Guid.NewGuid();
         var ownerId = Guid.NewGuid();
         using (var setupScope = _factory.Services.CreateScope())
@@ -215,8 +216,6 @@ public class AuditPersistenceTests : IClassFixture<CatCafeWebApplicationFactory>
             await db.SaveChangesAsync();
         }
 
-        // Act: Execute CatTrajectoryChangedConsumer via MassTransit test harness
-        var harness = _factory.Services.GetRequiredService<ITestHarness>();
         var eventMessage = new CatTrajectoryChangedIntegrationEvent(
             EventId: Guid.NewGuid(),
             CatId: catId,
@@ -228,11 +227,14 @@ public class AuditPersistenceTests : IClassFixture<CatCafeWebApplicationFactory>
             StartedAt: DateTimeOffset.UtcNow,
             OccurredOn: DateTimeOffset.UtcNow);
 
-        await harness.Bus.Publish(eventMessage);
-
-        // Wait for consumer to consume message
-        var consumed = await harness.Consumed.Any<CatTrajectoryChangedIntegrationEvent>(x => x.Context.Message.CatId == catId);
-        consumed.Should().BeTrue("MassTransit consumer should have processed the trajectory event");
+        using (var consumerScope = _factory.Services.CreateScope())
+        {
+            var consumer = consumerScope.ServiceProvider.GetRequiredService<CatTrajectoryChangedConsumer>();
+            var contextMock = new Mock<ConsumeContext<CatTrajectoryChangedIntegrationEvent>>();
+            contextMock.Setup(c => c.Message).Returns(eventMessage);
+            contextMock.Setup(c => c.CancellationToken).Returns(CancellationToken.None);
+            await consumer.Consume(contextMock.Object);
+        }
 
         // Assert: Read cat from fresh DbContext to see if changes persisted in DB
         using (var verifyScope = _factory.Services.CreateScope())

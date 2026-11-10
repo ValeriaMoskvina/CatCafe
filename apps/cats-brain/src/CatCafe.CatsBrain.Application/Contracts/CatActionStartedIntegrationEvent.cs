@@ -7,5 +7,6 @@ public sealed record CatActionStartedIntegrationEvent(
     CatActionType Action,
     Guid? TargetCatId,
     double DurationSeconds,
-    DateTimeOffset StartedAt
+    DateTimeOffset StartedAt,
+    Guid ActionId = default
 );

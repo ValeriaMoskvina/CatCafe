@@ -372,4 +372,168 @@ public class VitalsEngineTests
         var cat = _engine.Cats.First(c => c.Id == catId);
         Assert.False(cat.IsAlive);
     }
+
+    [Fact]
+    public async Task HandleActionChangedAndVitalsEffect_WithSameActionId_DamagesOnlyOnce()
+    {
+        var actorId = Guid.NewGuid();
+        var targetId = Guid.NewGuid();
+        var actionId = Guid.NewGuid();
+        var now = DateTimeOffset.UtcNow;
+
+        await _engine.HandleCatCreatedAsync(new CatCreatedIntegrationEvent(
+            Guid.NewGuid(),
+            actorId,
+            Guid.NewGuid(),
+            "Tom",
+            "British",
+            "Blue",
+            "Male",
+            "Lazy",
+            new CatCoefficientsDto(1.0f, 1.0f, 1.0f),
+            new PositionDto(10.0f, 10.0f),
+            now
+        ));
+
+        await _engine.HandleCatCreatedAsync(new CatCreatedIntegrationEvent(
+            Guid.NewGuid(),
+            targetId,
+            Guid.NewGuid(),
+            "Felix",
+            "British",
+            "Black",
+            "Male",
+            "Aggressive",
+            new CatCoefficientsDto(1.0f, 1.0f, 1.0f),
+            new PositionDto(10.0f, 10.0f),
+            now
+        ));
+
+        _publisherMock.Invocations.Clear();
+
+        var fightAction = new CatActionChangedIntegrationEvent(
+            Guid.NewGuid(),
+            actionId,
+            "enc-combat",
+            actorId,
+            targetId,
+            "Fight",
+            1,
+            now
+        );
+        await _engine.HandleActionChangedAsync(fightAction);
+
+        var actor = _engine.Cats.First(c => c.Id == actorId);
+        Assert.Equal(90.0, actor.Health);
+
+        var duplicateVitalsEffect = new CatVitalsEffectIntegrationEvent(
+            Guid.NewGuid(),
+            actorId,
+            actionId,
+            "FightDamage",
+            -20,
+            0,
+            0,
+            now
+        );
+        await _engine.HandleVitalsEffectAsync(duplicateVitalsEffect);
+
+        Assert.Equal(90.0, actor.Health);
+    }
+
+    [Fact]
+    public async Task PruneDeadCats_RemovesDeadCatsOlderThanGracePeriod_LeavesAliveCatsUntouched()
+    {
+        var aliveCatId = Guid.NewGuid();
+        var deadCatId = Guid.NewGuid();
+        var now = DateTimeOffset.UtcNow;
+
+        await _engine.HandleCatCreatedAsync(new CatCreatedIntegrationEvent(
+            Guid.NewGuid(),
+            aliveCatId,
+            Guid.NewGuid(),
+            "AliveCat",
+            "British",
+            "White",
+            "Female",
+            "Normal",
+            new CatCoefficientsDto(1.0f, 1.0f, 1.0f),
+            new PositionDto(0.0f, 0.0f),
+            now
+        ));
+
+        await _engine.HandleCatCreatedAsync(new CatCreatedIntegrationEvent(
+            Guid.NewGuid(),
+            deadCatId,
+            Guid.NewGuid(),
+            "DeadCat",
+            "British",
+            "Black",
+            "Male",
+            "Normal",
+            new CatCoefficientsDto(1.0f, 1.0f, 1.0f),
+            new PositionDto(1.0f, 1.0f),
+            now
+        ));
+
+        await _engine.HandleVitalsEffectAsync(new CatVitalsEffectIntegrationEvent(
+            Guid.NewGuid(),
+            deadCatId,
+            Guid.NewGuid(),
+            "FatalBlow",
+            -100,
+            0,
+            0,
+            now
+        ));
+
+        Assert.Equal(2, _engine.TrackedCatsCount);
+
+        var prunedZero = _engine.PruneDeadCats(TimeSpan.FromMinutes(5), now);
+        Assert.Equal(0, prunedZero);
+        Assert.Equal(2, _engine.TrackedCatsCount);
+
+        var prunedOne = _engine.PruneDeadCats(TimeSpan.FromMinutes(1), now.AddMinutes(2));
+        Assert.Equal(1, prunedOne);
+        Assert.Equal(1, _engine.TrackedCatsCount);
+        Assert.True(_engine.TryGetCat(aliveCatId, out _));
+        Assert.False(_engine.TryGetCat(deadCatId, out _));
+    }
+
+    [Fact]
+    public async Task ProcessManyActionIds_DoesNotExceedCapacityLimit()
+    {
+        var catId = Guid.NewGuid();
+        var now = DateTimeOffset.UtcNow;
+
+        await _engine.HandleCatCreatedAsync(new CatCreatedIntegrationEvent(
+            Guid.NewGuid(),
+            catId,
+            Guid.NewGuid(),
+            "TestCat",
+            "British",
+            "Grey",
+            "Male",
+            "Normal",
+            new CatCoefficientsDto(1.0f, 1.0f, 1.0f),
+            new PositionDto(0.0f, 0.0f),
+            now
+        ));
+
+        for (var i = 0; i < 2500; i++)
+        {
+            await _engine.HandleVitalsEffectAsync(new CatVitalsEffectIntegrationEvent(
+                Guid.NewGuid(),
+                catId,
+                Guid.NewGuid(),
+                "MinorEffect",
+                0,
+                0,
+                0,
+                now
+            ));
+        }
+
+        Assert.True(_engine.TrackedCatsCount == 1);
+    }
 }

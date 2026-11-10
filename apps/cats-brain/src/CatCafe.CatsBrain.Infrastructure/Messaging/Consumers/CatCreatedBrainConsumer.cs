@@ -7,23 +7,14 @@ using Microsoft.Extensions.Logging;
 
 namespace CatCafe.CatsBrain.Infrastructure.Messaging.Consumers;
 
-public class CatCreatedBrainConsumer : IConsumer<CatCreatedIntegrationEvent>
+public class CatCreatedBrainConsumer(
+    ISimulationEngine simulationEngine,
+    ILogger<CatCreatedBrainConsumer> logger) : IConsumer<CatCreatedIntegrationEvent>
 {
-    private readonly ISimulationEngine _simulationEngine;
-    private readonly ILogger<CatCreatedBrainConsumer> _logger;
-
-    public CatCreatedBrainConsumer(
-        ISimulationEngine simulationEngine,
-        ILogger<CatCreatedBrainConsumer> logger)
-    {
-        _simulationEngine = simulationEngine;
-        _logger = logger;
-    }
-
     public async Task Consume(ConsumeContext<CatCreatedIntegrationEvent> context)
     {
         var message = context.Message;
-        _logger.LogInformation("Received CatCreatedIntegrationEvent for cat {CatId} ({Name})", message.CatId, message.Name);
+        logger.LogInformation("Received CatCreatedIntegrationEvent for cat {CatId} ({Name})", message.CatId, message.Name);
 
         var character = Enum.TryParse<CatCharacter>(message.Character, true, out var parsedChar)
             ? parsedChar
@@ -50,6 +41,6 @@ public class CatCreatedBrainConsumer : IConsumer<CatCreatedIntegrationEvent>
             message.OccurredOn
         );
 
-        await _simulationEngine.HandleCatCreatedAsync(appEvent, context.CancellationToken);
+        await simulationEngine.HandleCatCreatedAsync(appEvent, context.CancellationToken);
     }
 }

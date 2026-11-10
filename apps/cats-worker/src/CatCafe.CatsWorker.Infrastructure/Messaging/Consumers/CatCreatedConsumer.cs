@@ -4,17 +4,10 @@ using MassTransit;
 
 namespace CatCafe.CatsWorker.Infrastructure.Messaging.Consumers;
 
-public sealed class CatCreatedConsumer : IConsumer<CatCreatedIntegrationEvent>
+public sealed class CatCreatedConsumer(IVitalsEngine vitalsEngine) : IConsumer<CatCreatedIntegrationEvent>
 {
-    private readonly IVitalsEngine _vitalsEngine;
-
-    public CatCreatedConsumer(IVitalsEngine vitalsEngine)
-    {
-        _vitalsEngine = vitalsEngine;
-    }
-
     public async Task Consume(ConsumeContext<CatCreatedIntegrationEvent> context)
     {
-        await _vitalsEngine.HandleCatCreatedAsync(context.Message, context.CancellationToken);
+        await vitalsEngine.HandleCatCreatedAsync(context.Message, context.CancellationToken);
     }
 }

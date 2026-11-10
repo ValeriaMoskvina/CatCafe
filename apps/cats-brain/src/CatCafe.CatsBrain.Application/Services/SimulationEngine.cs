@@ -149,7 +149,8 @@ public class SimulationEngine : ISimulationEngine
                         actionStarted.Action,
                         actionStarted.TargetCatId,
                         actionStarted.DurationSeconds,
-                        actionStarted.StartedAt
+                        actionStarted.StartedAt,
+                        actionStarted.ActionId
                     ), cancellationToken);
                     break;
 
@@ -168,7 +169,8 @@ public class SimulationEngine : ISimulationEngine
                         vitalsEffect.DeltaHealth,
                         vitalsEffect.DeltaHunger,
                         vitalsEffect.DeltaHappiness,
-                        vitalsEffect.Timestamp
+                        vitalsEffect.Timestamp,
+                        vitalsEffect.ActionId
                     ), cancellationToken);
                     break;
             }

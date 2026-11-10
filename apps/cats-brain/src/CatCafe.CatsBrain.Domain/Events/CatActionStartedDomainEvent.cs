@@ -7,7 +7,8 @@ public sealed record CatActionStartedDomainEvent(
     CatActionType Action,
     Guid? TargetCatId,
     double DurationSeconds,
-    DateTimeOffset StartedAt
+    DateTimeOffset StartedAt,
+    Guid ActionId = default
 ) : IDomainEvent
 {
     public DateTimeOffset OccurredAt => StartedAt;

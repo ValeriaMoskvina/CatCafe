@@ -6,4 +6,7 @@ public sealed record CatActionDto(
     Guid ActorCatId,
     Guid TargetCatId,
     string Action,
-    long MovementVersion);
+    long MovementVersion)
+{
+    public Guid CatId => ActorCatId;
+}

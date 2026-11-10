@@ -8,19 +8,10 @@ using Microsoft.Extensions.Logging;
 
 namespace CatCafe.CatsBrain.Infrastructure.Messaging;
 
-public class RabbitMqCatEventsPublisher : ICatEventsPublisher
+public class RabbitMqCatEventsPublisher(
+    IBus bus,
+    ILogger<RabbitMqCatEventsPublisher> logger) : ICatEventsPublisher
 {
-    private readonly IPublishEndpoint _publishEndpoint;
-    private readonly ILogger<RabbitMqCatEventsPublisher> _logger;
-
-    public RabbitMqCatEventsPublisher(
-        IBus bus,
-        ILogger<RabbitMqCatEventsPublisher> logger)
-    {
-        _publishEndpoint = bus;
-        _logger = logger;
-    }
-
     public Task PublishMovementAsync(CatMovementUpdateIntegrationEvent @event, CancellationToken cancellationToken = default)
     {
         var integrationEvent = new CatTrajectoryChangedIntegrationEvent(
@@ -40,7 +31,7 @@ public class RabbitMqCatEventsPublisher : ICatEventsPublisher
 
     public Task PublishActionStartedAsync(CatActionStartedIntegrationEvent @event, CancellationToken cancellationToken = default)
     {
-        var actionId = Guid.NewGuid();
+        var actionId = @event.ActionId != Guid.Empty ? @event.ActionId : Guid.NewGuid();
         var encounterId = @event.TargetCatId.HasValue ? $"enc_{@event.CatId}_{@event.TargetCatId}" : string.Empty;
         var integrationEvent = new CatActionChangedIntegrationEvent(
             Guid.NewGuid(),
@@ -75,10 +66,11 @@ public class RabbitMqCatEventsPublisher : ICatEventsPublisher
 
     public Task PublishVitalsEffectAsync(CatCafe.CatsBrain.Application.Contracts.CatVitalsEffectIntegrationEvent @event, CancellationToken cancellationToken = default)
     {
+        var actionId = @event.ActionId != Guid.Empty ? @event.ActionId : Guid.NewGuid();
         var integrationEvent = new CatCafe.Contracts.Events.CatVitalsEffectIntegrationEvent(
             Guid.NewGuid(),
             @event.CatId,
-            Guid.NewGuid(),
+            actionId,
             @event.Reason,
             (int)Math.Round(@event.DeltaHealth),
             (int)Math.Round(@event.DeltaHunger),
@@ -91,7 +83,8 @@ public class RabbitMqCatEventsPublisher : ICatEventsPublisher
 
     public Task PublishTrajectoryChangedAsync(CatTrajectoryChangedIntegrationEvent @event, CancellationToken cancellationToken = default)
     {
-        return _publishEndpoint.Publish(@event, context =>
+        logger.LogDebug("Publishing CatTrajectoryChangedIntegrationEvent for cat {CatId}", @event.CatId);
+        return bus.Publish(@event, context =>
         {
             context.SetRoutingKey(EventRoutingKeys.CatTrajectoryChanged);
         }, cancellationToken);
@@ -99,7 +92,8 @@ public class RabbitMqCatEventsPublisher : ICatEventsPublisher
 
     public Task PublishActionChangedAsync(CatActionChangedIntegrationEvent @event, CancellationToken cancellationToken = default)
     {
-        return _publishEndpoint.Publish(@event, context =>
+        logger.LogDebug("Publishing CatActionChangedIntegrationEvent for cat {CatId}, Action {Action}", @event.ActorCatId, @event.Action);
+        return bus.Publish(@event, context =>
         {
             context.SetRoutingKey(EventRoutingKeys.CatActionChanged);
         }, cancellationToken);
@@ -107,7 +101,8 @@ public class RabbitMqCatEventsPublisher : ICatEventsPublisher
 
     public Task PublishVitalsEffectAsync(CatCafe.Contracts.Events.CatVitalsEffectIntegrationEvent @event, CancellationToken cancellationToken = default)
     {
-        return _publishEndpoint.Publish(@event, context =>
+        logger.LogDebug("Publishing CatVitalsEffectIntegrationEvent for cat {CatId}, Reason {Reason}", @event.CatId, @event.Reason);
+        return bus.Publish(@event, context =>
         {
             context.SetRoutingKey(EventRoutingKeys.CatVitalsEffect);
         }, cancellationToken);

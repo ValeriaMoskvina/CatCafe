@@ -6,5 +6,6 @@ public sealed record CatVitalsEffectIntegrationEvent(
     double DeltaHealth,
     double DeltaHunger,
     double DeltaHappiness,
-    DateTimeOffset Timestamp
+    DateTimeOffset Timestamp,
+    Guid ActionId = default
 );

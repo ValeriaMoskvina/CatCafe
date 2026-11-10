@@ -6,7 +6,8 @@ public sealed record CatVitalsEffectDomainEvent(
     double DeltaHealth,
     double DeltaHunger,
     double DeltaHappiness,
-    DateTimeOffset Timestamp
+    DateTimeOffset Timestamp,
+    Guid ActionId = default
 ) : IDomainEvent
 {
     public DateTimeOffset OccurredAt => Timestamp;

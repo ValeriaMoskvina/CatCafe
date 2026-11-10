@@ -9,6 +9,7 @@ using CatCafe.Server.Domain.Cats;
 using CatCafe.Server.Domain.Cats.Enums;
 using CatCafe.Server.Domain.Cats.Repositories;
 using CatCafe.Server.Domain.Cats.ValueObjects;
+using CatCafe.Server.Domain.Common;
 using CatCafe.Server.Infrastructure.Messaging.Consumers;
 using FluentAssertions;
 using MassTransit;
@@ -78,6 +79,7 @@ public sealed class CrossServiceMessagingEndToEndTests
     {
         var broadcasterMock = new Mock<ICatEventsBroadcaster>();
         var catRepositoryMock = new Mock<ICatRepository>();
+        var unitOfWorkMock = new Mock<IUnitOfWork>();
 
         var catId = Guid.NewGuid();
         var cat = new Cat(
@@ -96,12 +98,14 @@ public sealed class CrossServiceMessagingEndToEndTests
         catRepositoryMock.Setup(x => x.GetByIdAsync(catId, It.IsAny<CancellationToken>())).ReturnsAsync(cat);
 
         await using var provider = new ServiceCollection()
+            .AddLogging()
             .AddMassTransitTestHarness(cfg =>
             {
                 cfg.AddConsumer<CatTrajectoryChangedConsumer>();
             })
             .AddSingleton(broadcasterMock.Object)
             .AddSingleton(catRepositoryMock.Object)
+            .AddSingleton(unitOfWorkMock.Object)
             .BuildServiceProvider(true);
 
         var harness = provider.GetRequiredService<ITestHarness>();
@@ -135,6 +139,7 @@ public sealed class CrossServiceMessagingEndToEndTests
         var broadcasterMock = new Mock<ICatEventsBroadcaster>();
         var catRepositoryMock = new Mock<ICatRepository>();
         var brainSimulationEngineMock = new Mock<ISimulationEngine>();
+        var unitOfWorkMock = new Mock<IUnitOfWork>();
 
         var catId = Guid.NewGuid();
         var cat = new Cat(
@@ -153,6 +158,7 @@ public sealed class CrossServiceMessagingEndToEndTests
         catRepositoryMock.Setup(x => x.GetByIdAsync(catId, It.IsAny<CancellationToken>())).ReturnsAsync(cat);
 
         await using var provider = new ServiceCollection()
+            .AddLogging()
             .AddMassTransitTestHarness(cfg =>
             {
                 cfg.AddConsumer<CatDiedConsumer>();
@@ -161,6 +167,7 @@ public sealed class CrossServiceMessagingEndToEndTests
             .AddSingleton(broadcasterMock.Object)
             .AddSingleton(catRepositoryMock.Object)
             .AddSingleton(brainSimulationEngineMock.Object)
+            .AddSingleton(unitOfWorkMock.Object)
             .BuildServiceProvider(true);
 
         var harness = provider.GetRequiredService<ITestHarness>();

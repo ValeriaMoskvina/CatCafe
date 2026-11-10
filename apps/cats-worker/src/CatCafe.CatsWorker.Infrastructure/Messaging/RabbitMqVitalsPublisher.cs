@@ -5,18 +5,11 @@ using MassTransit;
 
 namespace CatCafe.CatsWorker.Infrastructure.Messaging;
 
-public class RabbitMqVitalsPublisher : ICatVitalsPublisher
+public class RabbitMqVitalsPublisher(IBus bus) : ICatVitalsPublisher
 {
-    private readonly IPublishEndpoint _publishEndpoint;
-
-    public RabbitMqVitalsPublisher(IBus bus)
-    {
-        _publishEndpoint = bus;
-    }
-
     public Task PublishStateUpdatedAsync(CatStateUpdatedIntegrationEvent @event, CancellationToken cancellationToken = default)
     {
-        return _publishEndpoint.Publish(@event, context =>
+        return bus.Publish(@event, context =>
         {
             context.SetRoutingKey(EventRoutingKeys.CatStateUpdated);
         }, cancellationToken);
@@ -24,7 +17,7 @@ public class RabbitMqVitalsPublisher : ICatVitalsPublisher
 
     public Task PublishCatDiedAsync(CatDiedIntegrationEvent @event, CancellationToken cancellationToken = default)
     {
-        return _publishEndpoint.Publish(@event, context =>
+        return bus.Publish(@event, context =>
         {
             context.SetRoutingKey(EventRoutingKeys.CatDied);
         }, cancellationToken);

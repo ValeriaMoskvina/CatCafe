@@ -67,11 +67,21 @@ export function getSignalRConnection(): signalR.HubConnection {
 
   hubConnection.on(
     'CatActionStarted',
-    (catIdOrDto: string | { catId?: string; action?: CatAction }, action?: CatAction) => {
+    (catIdOrDto: string | { catId?: string; actorCatId?: string; targetCatId?: string; action?: CatAction }, action?: CatAction) => {
       if (typeof catIdOrDto === 'string' && action) {
         useCatStore.getState().setAction(catIdOrDto, action);
-      } else if (typeof catIdOrDto === 'object' && catIdOrDto.catId && catIdOrDto.action) {
-        useCatStore.getState().setAction(catIdOrDto.catId, catIdOrDto.action);
+      } else if (typeof catIdOrDto === 'object') {
+        const dto = catIdOrDto as any;
+        const actorId = dto.actorCatId || dto.catId;
+        const targetId = dto.targetCatId;
+        const act = (dto.action || action) as CatAction;
+
+        if (actorId && act) {
+          useCatStore.getState().setAction(actorId, act);
+        }
+        if (targetId && targetId !== '00000000-0000-0000-0000-000000000000' && act) {
+          useCatStore.getState().setAction(targetId, act);
+        }
       }
     }
   );

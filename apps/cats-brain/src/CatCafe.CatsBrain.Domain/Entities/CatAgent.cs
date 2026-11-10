@@ -17,6 +17,7 @@ public class CatAgent
     public CatCoefficients Coefficients { get; private set; }
     public CatMovement Movement { get; private set; }
     public CatActionType CurrentAction { get; private set; }
+    public Guid CurrentActionId { get; private set; } = Guid.NewGuid();
     public RendezvousState RendezvousState { get; private set; }
     public Guid? EngagedWithCatId { get; private set; }
     public Position? RendezvousPoint { get; private set; }
@@ -111,12 +112,14 @@ public class CatAgent
 
         if (previousAction != CatActionType.Walk)
         {
+            CurrentActionId = Guid.NewGuid();
+
             if (previousAction != CatActionType.Stand)
             {
                 _domainEvents.Add(new CatActionEndedDomainEvent(Id, previousAction, now));
             }
 
-            _domainEvents.Add(new CatActionStartedDomainEvent(Id, CatActionType.Walk, null, durationSeconds, now));
+            _domainEvents.Add(new CatActionStartedDomainEvent(Id, CatActionType.Walk, null, durationSeconds, now, CurrentActionId));
         }
     }
 
@@ -133,13 +136,14 @@ public class CatAgent
 
         if (CurrentAction == CatActionType.Walk)
         {
+            CurrentActionId = Guid.NewGuid();
             CurrentAction = CatActionType.Stand;
             ActionStartedAt = now;
             var standDuration = CalculateStandDuration();
             ActionExpiresAt = now + standDuration;
 
             _domainEvents.Add(new CatActionEndedDomainEvent(Id, CatActionType.Walk, now));
-            _domainEvents.Add(new CatActionStartedDomainEvent(Id, CatActionType.Stand, null, standDuration.TotalSeconds, now));
+            _domainEvents.Add(new CatActionStartedDomainEvent(Id, CatActionType.Stand, null, standDuration.TotalSeconds, now, CurrentActionId));
         }
     }
 
@@ -171,14 +175,15 @@ public class CatAgent
                 _domainEvents.Add(new CatActionEndedDomainEvent(Id, previousAction, now));
             }
 
+            CurrentActionId = Guid.NewGuid();
             CurrentAction = CatActionType.Pet;
             ActionStartedAt = now;
             ActionExpiresAt = now + duration;
 
-            _domainEvents.Add(new CatActionStartedDomainEvent(Id, CatActionType.Pet, null, duration.TotalSeconds, now));
+            _domainEvents.Add(new CatActionStartedDomainEvent(Id, CatActionType.Pet, null, duration.TotalSeconds, now, CurrentActionId));
 
             var happinessDelta = 15.0 * Math.Max(0.5, Coefficients.Tactility);
-            _domainEvents.Add(new CatVitalsEffectDomainEvent(Id, "PlayerPet", 0.0, 0.0, happinessDelta, now));
+            _domainEvents.Add(new CatVitalsEffectDomainEvent(Id, "PlayerPet", 0.0, 0.0, happinessDelta, now, CurrentActionId));
         }
         else
         {
@@ -214,15 +219,16 @@ public class CatAgent
                 _domainEvents.Add(new CatActionEndedDomainEvent(Id, previousAction, now));
             }
 
+            CurrentActionId = Guid.NewGuid();
             CurrentAction = CatActionType.Eat;
             ActionStartedAt = now;
             ActionExpiresAt = now + duration;
 
-            _domainEvents.Add(new CatActionStartedDomainEvent(Id, CatActionType.Eat, null, duration.TotalSeconds, now));
+            _domainEvents.Add(new CatActionStartedDomainEvent(Id, CatActionType.Eat, null, duration.TotalSeconds, now, CurrentActionId));
 
             var hungerDelta = -30.0 * Math.Max(0.5, Coefficients.Satiety);
             var happinessDelta = 10.0 * Math.Max(0.5, Coefficients.Happiness);
-            _domainEvents.Add(new CatVitalsEffectDomainEvent(Id, "EatingFood", 0.0, hungerDelta, happinessDelta, now));
+            _domainEvents.Add(new CatVitalsEffectDomainEvent(Id, "EatingFood", 0.0, hungerDelta, happinessDelta, now, CurrentActionId));
         }
         else
         {
@@ -291,25 +297,26 @@ public class CatAgent
                 _domainEvents.Add(new CatActionEndedDomainEvent(Id, previousAction, now));
             }
 
+            CurrentActionId = Guid.NewGuid();
             RendezvousState = RendezvousState.InEngagement;
             CurrentAction = engagementType;
             ActionStartedAt = now;
             ActionExpiresAt = now + duration;
             EncounterCooldownUntil = ActionExpiresAt.Value + TimeSpan.FromSeconds(10.0);
 
-            _domainEvents.Add(new CatActionStartedDomainEvent(Id, engagementType, EngagedWithCatId, duration.TotalSeconds, now));
+            _domainEvents.Add(new CatActionStartedDomainEvent(Id, engagementType, EngagedWithCatId, duration.TotalSeconds, now, CurrentActionId));
 
             switch (engagementType)
             {
                 case CatActionType.Fight:
                     var rng = random ?? Random.Shared;
                     var healthDamage = (double)rng.Next(10, 26);
-                    _domainEvents.Add(new CatVitalsEffectDomainEvent(Id, "FightDamage", -healthDamage, 5.0, -10.0, now));
+                    _domainEvents.Add(new CatVitalsEffectDomainEvent(Id, "FightDamage", -healthDamage, 5.0, -10.0, now, CurrentActionId));
                     break;
                 case CatActionType.Lick:
                 {
                     var happinessBonus = 10.0 * Math.Max(0.5, Coefficients.Tactility);
-                    _domainEvents.Add(new CatVitalsEffectDomainEvent(Id, "LickingBoost", 0.0, 0.0, happinessBonus, now));
+                    _domainEvents.Add(new CatVitalsEffectDomainEvent(Id, "LickingBoost", 0.0, 0.0, happinessBonus, now, CurrentActionId));
                     break;
                 }
             }
@@ -334,13 +341,18 @@ public class CatAgent
         EngagedWithCatId = null;
         RendezvousPoint = null;
 
+        CurrentActionId = Guid.NewGuid();
         CurrentAction = CatActionType.Stand;
         ActionStartedAt = now;
         var standDuration = CalculateStandDuration();
         ActionExpiresAt = now + standDuration;
         EncounterCooldownUntil = ActionExpiresAt.Value + TimeSpan.FromSeconds(10.0);
 
-        _domainEvents.Add(new CatActionStartedDomainEvent(Id, CatActionType.Stand, null, standDuration.TotalSeconds, now));
+        MovementVersion++;
+        Movement = CatMovement.Standing(Movement.CalculateCurrentPosition(now), now, MovementVersion);
+        _domainEvents.Add(new CatMovementUpdatedDomainEvent(Id, Movement));
+
+        _domainEvents.Add(new CatActionStartedDomainEvent(Id, CatActionType.Stand, null, standDuration.TotalSeconds, now, CurrentActionId));
     }
 
     public void CancelEngagement(DateTimeOffset now)
@@ -359,13 +371,14 @@ public class CatAgent
         EngagedWithCatId = null;
         RendezvousPoint = null;
 
+        CurrentActionId = Guid.NewGuid();
         CurrentAction = CatActionType.Stand;
         ActionStartedAt = now;
         var standDuration = CalculateStandDuration();
         ActionExpiresAt = now + standDuration;
         EncounterCooldownUntil = ActionExpiresAt.Value + TimeSpan.FromSeconds(10.0);
 
-        _domainEvents.Add(new CatActionStartedDomainEvent(Id, CatActionType.Stand, null, standDuration.TotalSeconds, now));
+        _domainEvents.Add(new CatActionStartedDomainEvent(Id, CatActionType.Stand, null, standDuration.TotalSeconds, now, CurrentActionId));
 
         if (Movement.Speed > 0.0001)
         {
@@ -390,6 +403,7 @@ public class CatAgent
                 var arrivalPos = Movement.TargetPosition;
                 MovementVersion++;
                 Movement = CatMovement.Standing(arrivalPos, now, MovementVersion);
+                CurrentActionId = Guid.NewGuid();
                 CurrentAction = CatActionType.Stand;
                 ActionStartedAt = now;
                 var standDuration = CalculateStandDuration();
@@ -397,11 +411,16 @@ public class CatAgent
 
                 _domainEvents.Add(new CatMovementUpdatedDomainEvent(Id, Movement));
                 _domainEvents.Add(new CatActionEndedDomainEvent(Id, CatActionType.Walk, now));
-                _domainEvents.Add(new CatActionStartedDomainEvent(Id, CatActionType.Stand, null, standDuration.TotalSeconds, now));
+                _domainEvents.Add(new CatActionStartedDomainEvent(Id, CatActionType.Stand, null, standDuration.TotalSeconds, now, CurrentActionId));
             }
         }
         else if (CurrentAction == CatActionType.Stand)
         {
+            if (RendezvousState != RendezvousState.None && !EngagedWithCatId.HasValue)
+            {
+                RendezvousState = RendezvousState.None;
+            }
+
             if (RendezvousState == RendezvousState.None && (!ActionExpiresAt.HasValue || now >= ActionExpiresAt.Value))
             {
                 StartWalkingToRandomTarget(bounds, now);
@@ -412,13 +431,14 @@ public class CatAgent
             if (ActionExpiresAt.HasValue && now >= ActionExpiresAt.Value)
             {
                 var finishedAction = CurrentAction;
+                CurrentActionId = Guid.NewGuid();
                 CurrentAction = CatActionType.Stand;
                 ActionStartedAt = now;
                 var standDuration = CalculateStandDuration();
                 ActionExpiresAt = now + standDuration;
 
                 _domainEvents.Add(new CatActionEndedDomainEvent(Id, finishedAction, now));
-                _domainEvents.Add(new CatActionStartedDomainEvent(Id, CatActionType.Stand, null, standDuration.TotalSeconds, now));
+                _domainEvents.Add(new CatActionStartedDomainEvent(Id, CatActionType.Stand, null, standDuration.TotalSeconds, now, CurrentActionId));
             }
         }
         else if (CurrentAction == CatActionType.Fight || CurrentAction == CatActionType.Lick)
@@ -438,11 +458,19 @@ public class CatAgent
     private void StartWalkingToRandomTarget(RoomBounds bounds, DateTimeOffset now, Random? random = null)
     {
         var rng = random ?? Random.Shared;
-        var targetX = bounds.MinX + rng.NextDouble() * (bounds.MaxX - bounds.MinX);
-        var targetY = bounds.MinY + rng.NextDouble() * (bounds.MaxY - bounds.MinY);
-        var target = new Position(targetX, targetY);
-        var speed = CalculateSpeed(rng);
+        var currentPos = Movement.CalculateCurrentPosition(now);
+        Position target;
+        var attempts = 0;
 
+        do
+        {
+            var targetX = bounds.MinX + rng.NextDouble() * (bounds.MaxX - bounds.MinX);
+            var targetY = bounds.MinY + rng.NextDouble() * (bounds.MaxY - bounds.MinY);
+            target = new Position(targetX, targetY);
+            attempts++;
+        } while (attempts < 5 && target.DistanceTo(currentPos) < 2.0);
+
+        var speed = CalculateSpeed(rng);
         StartWalking(target, speed, now);
     }
 

@@ -51,7 +51,7 @@ export function drawCatCharacter(
   drawEyes(ctx, coat.eyeColor);
   drawNose(ctx);
 
-  if (cat.movement.action === 'Fight') {
+  if (cat.movement.action === 'Fight' && cat.isAlive && cat.state.health > 0) {
     drawFightDust(ctx, nowMs);
   }
 

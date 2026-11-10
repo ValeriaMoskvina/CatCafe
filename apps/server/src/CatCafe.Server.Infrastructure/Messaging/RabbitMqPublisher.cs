@@ -9,22 +9,13 @@ using Microsoft.Extensions.Logging;
 
 namespace CatCafe.Server.Infrastructure.Messaging;
 
-public class RabbitMqPublisher : IRabbitMqPublisher
+public class RabbitMqPublisher(IPublishEndpoint publishEndpoint, ILogger<RabbitMqPublisher> logger) : IRabbitMqPublisher
 {
-    private readonly IPublishEndpoint _publishEndpoint;
-    private readonly ILogger<RabbitMqPublisher> _logger;
-
     private static readonly JsonSerializerOptions SerializerOptions = new()
     {
         PropertyNameCaseInsensitive = true,
         Converters = { new JsonStringEnumConverter() }
     };
-
-    public RabbitMqPublisher(IPublishEndpoint publishEndpoint, ILogger<RabbitMqPublisher> logger)
-    {
-        _publishEndpoint = publishEndpoint;
-        _logger = logger;
-    }
 
     public async Task PublishAsync(string eventType, string content, CancellationToken cancellationToken = default)
     {
@@ -55,8 +46,8 @@ public class RabbitMqPublisher : IRabbitMqPublisher
                                 domainEvent.InitialPosition.Y),
                             OccurredOn: domainEvent.OccurredOn);
 
-                        await _publishEndpoint.Publish(integrationEvent, cancellationToken);
-                        _logger.LogInformation("Published CatCreatedIntegrationEvent for cat {CatId} to RabbitMQ.", domainEvent.CatId);
+                        await publishEndpoint.Publish(integrationEvent, cancellationToken);
+                        logger.LogInformation("Published CatCreatedIntegrationEvent for cat {CatId} to RabbitMQ.", domainEvent.CatId);
                     }
                     break;
                 }
@@ -66,8 +57,8 @@ public class RabbitMqPublisher : IRabbitMqPublisher
                     var integrationEvent = JsonSerializer.Deserialize<CatCreatedIntegrationEvent>(content, SerializerOptions);
                     if (integrationEvent != null)
                     {
-                        await _publishEndpoint.Publish(integrationEvent, cancellationToken);
-                        _logger.LogInformation("Published CatCreatedIntegrationEvent for cat {CatId} to RabbitMQ.", integrationEvent.CatId);
+                        await publishEndpoint.Publish(integrationEvent, cancellationToken);
+                        logger.LogInformation("Published CatCreatedIntegrationEvent for cat {CatId} to RabbitMQ.", integrationEvent.CatId);
                     }
                     break;
                 }
@@ -83,8 +74,8 @@ public class RabbitMqPublisher : IRabbitMqPublisher
                             UserId: domainEvent.UserId,
                             OccurredOn: domainEvent.OccurredOn);
 
-                        await _publishEndpoint.Publish(integrationEvent, cancellationToken);
-                        _logger.LogInformation("Published CatFedIntegrationEvent for cat {CatId} to RabbitMQ.", domainEvent.CatId);
+                        await publishEndpoint.Publish(integrationEvent, cancellationToken);
+                        logger.LogInformation("Published CatFedIntegrationEvent for cat {CatId} to RabbitMQ.", domainEvent.CatId);
                     }
                     break;
                 }
@@ -94,8 +85,8 @@ public class RabbitMqPublisher : IRabbitMqPublisher
                     var integrationEvent = JsonSerializer.Deserialize<CatFedIntegrationEvent>(content, SerializerOptions);
                     if (integrationEvent != null)
                     {
-                        await _publishEndpoint.Publish(integrationEvent, cancellationToken);
-                        _logger.LogInformation("Published CatFedIntegrationEvent for cat {CatId} to RabbitMQ.", integrationEvent.CatId);
+                        await publishEndpoint.Publish(integrationEvent, cancellationToken);
+                        logger.LogInformation("Published CatFedIntegrationEvent for cat {CatId} to RabbitMQ.", integrationEvent.CatId);
                     }
                     break;
                 }
@@ -111,8 +102,8 @@ public class RabbitMqPublisher : IRabbitMqPublisher
                             UserId: domainEvent.UserId,
                             OccurredOn: domainEvent.OccurredOn);
 
-                        await _publishEndpoint.Publish(integrationEvent, cancellationToken);
-                        _logger.LogInformation("Published CatPettedIntegrationEvent for cat {CatId} to RabbitMQ.", domainEvent.CatId);
+                        await publishEndpoint.Publish(integrationEvent, cancellationToken);
+                        logger.LogInformation("Published CatPettedIntegrationEvent for cat {CatId} to RabbitMQ.", domainEvent.CatId);
                     }
                     break;
                 }
@@ -122,20 +113,20 @@ public class RabbitMqPublisher : IRabbitMqPublisher
                     var integrationEvent = JsonSerializer.Deserialize<CatPettedIntegrationEvent>(content, SerializerOptions);
                     if (integrationEvent != null)
                     {
-                        await _publishEndpoint.Publish(integrationEvent, cancellationToken);
-                        _logger.LogInformation("Published CatPettedIntegrationEvent for cat {CatId} to RabbitMQ.", integrationEvent.CatId);
+                        await publishEndpoint.Publish(integrationEvent, cancellationToken);
+                        logger.LogInformation("Published CatPettedIntegrationEvent for cat {CatId} to RabbitMQ.", integrationEvent.CatId);
                     }
                     break;
                 }
 
                 default:
-                    _logger.LogDebug("Outbox event type {EventType} does not map to an integration event. Skipping.", eventType);
+                    logger.LogDebug("Outbox event type {EventType} does not map to an integration event. Skipping.", eventType);
                     break;
             }
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to publish outbox event {EventType}", eventType);
+            logger.LogError(ex, "Failed to publish outbox event {EventType}", eventType);
             throw;
         }
     }

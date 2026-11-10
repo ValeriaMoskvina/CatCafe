@@ -6,23 +6,14 @@ using Microsoft.Extensions.Logging;
 
 namespace CatCafe.CatsBrain.Infrastructure.Messaging.Consumers;
 
-public class CatFedBrainConsumer : IConsumer<CatFedIntegrationEvent>
+public class CatFedBrainConsumer(
+    ISimulationEngine simulationEngine,
+    ILogger<CatFedBrainConsumer> logger) : IConsumer<CatFedIntegrationEvent>
 {
-    private readonly ISimulationEngine _simulationEngine;
-    private readonly ILogger<CatFedBrainConsumer> _logger;
-
-    public CatFedBrainConsumer(
-        ISimulationEngine simulationEngine,
-        ILogger<CatFedBrainConsumer> logger)
-    {
-        _simulationEngine = simulationEngine;
-        _logger = logger;
-    }
-
     public async Task Consume(ConsumeContext<CatFedIntegrationEvent> context)
     {
         var message = context.Message;
-        _logger.LogInformation("Received CatFedIntegrationEvent for cat {CatId} by user {UserId}", message.CatId, message.UserId);
+        logger.LogInformation("Received CatFedIntegrationEvent for cat {CatId} by user {UserId}", message.CatId, message.UserId);
 
         var appEvent = new UserFeedIntegrationEvent(
             message.CatId,
@@ -30,6 +21,6 @@ public class CatFedBrainConsumer : IConsumer<CatFedIntegrationEvent>
             message.OccurredOn
         );
 
-        await _simulationEngine.HandleUserFeedAsync(appEvent, context.CancellationToken);
+        await simulationEngine.HandleUserFeedAsync(appEvent, context.CancellationToken);
     }
 }

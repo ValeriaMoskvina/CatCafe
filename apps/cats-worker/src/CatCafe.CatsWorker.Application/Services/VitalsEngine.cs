@@ -23,6 +23,8 @@ public class VitalsEngine : IVitalsEngine
     private readonly VitalsEngineOptions _options;
     private readonly ConcurrentDictionary<Guid, CatVitals> _cats = new();
     private readonly ConcurrentDictionary<Guid, byte> _processedActionIds = new();
+    private readonly ConcurrentQueue<Guid> _processedActionIdQueue = new();
+    private const int MaxProcessedActionIds = 2000;
 
     public int TrackedCatsCount => _cats.Count;
 
@@ -148,7 +150,7 @@ public class VitalsEngine : IVitalsEngine
     {
         ArgumentNullException.ThrowIfNull(@event);
 
-        if (@event.ActionId != Guid.Empty && !_processedActionIds.TryAdd(@event.ActionId, 0))
+        if (@event.ActionId != Guid.Empty && !TryRecordActionId(@event.ActionId))
         {
             return;
         }
@@ -166,7 +168,7 @@ public class VitalsEngine : IVitalsEngine
     {
         ArgumentNullException.ThrowIfNull(@event);
 
-        if (@event.ActionId != Guid.Empty && !_processedActionIds.TryAdd(@event.ActionId, 0))
+        if (@event.ActionId != Guid.Empty && !TryRecordActionId(@event.ActionId))
         {
             return;
         }
@@ -207,6 +209,8 @@ public class VitalsEngine : IVitalsEngine
         var happinessDecayRatePerSecond = _options.HappinessDecreasePerMinute / 60.0;
         var damageRatePerSecond = _options.HealthDamagePerMinute / 60.0;
 
+        PruneDeadCats(TimeSpan.FromMinutes(1), now);
+
         foreach (var vitals in _cats.Values)
         {
             if (!vitals.IsAlive)
@@ -224,6 +228,46 @@ public class VitalsEngine : IVitalsEngine
 
             await FlushVitalsEventsAsync(vitals, now, cancellationToken);
         }
+    }
+
+    public int PruneDeadCats(TimeSpan gracePeriod, DateTimeOffset now)
+    {
+        var pruned = 0;
+        foreach (var (id, vitals) in _cats)
+        {
+            if (!vitals.IsAlive && vitals.DiedAt.HasValue && now - vitals.DiedAt.Value >= gracePeriod)
+            {
+                if (_cats.TryRemove(id, out _))
+                {
+                    pruned++;
+                    _logger.LogInformation("Умерший кот {CatId} удален из памяти после истечения grace-периода ({GracePeriod})", id, gracePeriod);
+                }
+            }
+        }
+
+        return pruned;
+    }
+
+    private bool TryRecordActionId(Guid actionId)
+    {
+        if (actionId == Guid.Empty)
+        {
+            return true;
+        }
+
+        if (!_processedActionIds.TryAdd(actionId, 0))
+        {
+            return false;
+        }
+
+        _processedActionIdQueue.Enqueue(actionId);
+
+        while (_processedActionIdQueue.Count > MaxProcessedActionIds && _processedActionIdQueue.TryDequeue(out var oldId))
+        {
+            _processedActionIds.TryRemove(oldId, out _);
+        }
+
+        return true;
     }
 
     private async Task FlushVitalsEventsAsync(CatVitals vitals, DateTimeOffset now, CancellationToken cancellationToken)

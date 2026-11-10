@@ -175,6 +175,11 @@ public class CatCafeWebApplicationFactory : WebApplicationFactory<Program>
                 x.AddConsumer<CatActionChangedConsumer>();
                 x.AddConsumer<CatStateUpdatedConsumer>();
                 x.AddConsumer<CatDiedConsumer>();
+
+                x.UsingInMemory((context, cfg) =>
+                {
+                    cfg.ConfigureEndpoints(context);
+                });
             });
         });
     }

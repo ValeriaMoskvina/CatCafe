@@ -16,6 +16,7 @@ public interface IVitalsEngine
     bool TryAddCat(CatVitals vitals);
     bool TryGetCat(Guid catId, [NotNullWhen(true)] out CatVitals? vitals);
     bool TryRemoveCat(Guid catId, [NotNullWhen(true)] out CatVitals? vitals);
+    int PruneDeadCats(TimeSpan gracePeriod, DateTimeOffset now);
 
     Task HandleCatCreatedAsync(CatCreatedIntegrationEvent @event, CancellationToken cancellationToken = default);
     Task HandleVitalsEffectAsync(CatVitalsEffectIntegrationEvent @event, CancellationToken cancellationToken = default);
