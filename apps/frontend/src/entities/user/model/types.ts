@@ -8,6 +8,12 @@ export interface AuthResponse {
   token: string;
   userId: string;
   username: string;
+  email?: string;
+  refreshToken?: string;
+}
+
+export interface RefreshTokenDto {
+  refreshToken: string;
 }
 
 export interface LoginDto {

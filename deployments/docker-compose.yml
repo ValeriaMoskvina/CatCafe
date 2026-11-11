@@ -16,9 +16,9 @@ services:
     healthcheck:
       test: ["CMD-SHELL", "rabbitmq-diagnostics -q ping"]
       interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 40s
     networks:
       - catcafe-net
 
@@ -81,6 +81,7 @@ services:
       - RabbitMq__UserName=${RABBITMQ_DEFAULT_USER:-catcafe}
       - RabbitMq__Password=${RABBITMQ_DEFAULT_PASS:-catcafe_pass}
       - RabbitMq__ExchangeName=catcafe.events
+      - Jwt__AccessTokenLifetimeMinutes=60
     depends_on:
       rabbitmq:
         condition: service_healthy
