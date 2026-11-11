@@ -19,6 +19,10 @@ public class CatVitals
 
     private readonly List<IDomainEvent> _domainEvents = [];
 
+    private int _lastReportedHealth;
+    private int _lastReportedHunger;
+    private int _lastReportedHappiness;
+
     public Guid Id { get; private set; }
     public double Health { get; private set; }
     public double Hunger { get; private set; }
@@ -28,6 +32,10 @@ public class CatVitals
     public DeathReason? DeathReason { get; private set; }
     public DateTimeOffset? DiedAt { get; private set; }
     public DateTimeOffset LastUpdatedAt { get; private set; }
+
+    public int LastReportedHealth => _lastReportedHealth;
+    public int LastReportedHunger => _lastReportedHunger;
+    public int LastReportedHappiness => _lastReportedHappiness;
 
     public IReadOnlyCollection<IDomainEvent> DomainEvents => _domainEvents.AsReadOnly();
 
@@ -57,7 +65,10 @@ public class CatVitals
             IsAlive = true,
             DeathReason = null,
             DiedAt = null,
-            LastUpdatedAt = now
+            LastUpdatedAt = now,
+            _lastReportedHealth = (int)Math.Round(InitialHealth),
+            _lastReportedHunger = (int)Math.Round(InitialHunger),
+            _lastReportedHappiness = (int)Math.Round(InitialHappiness)
         };
     }
 
@@ -153,6 +164,10 @@ public class CatVitals
             return;
         }
 
+        _lastReportedHealth = (int)Math.Round(Health);
+        _lastReportedHunger = (int)Math.Round(Hunger);
+        _lastReportedHappiness = (int)Math.Round(Happiness);
+
         _domainEvents.Add(new CatVitalsUpdatedDomainEvent(Id, Health, Hunger, Happiness, now));
     }
 
@@ -169,10 +184,6 @@ public class CatVitals
             return;
         }
 
-        var initialHealth = Health;
-        var initialHunger = Hunger;
-        var initialHappiness = Happiness;
-
         ApplyHungerDecay(deltaTime, now, hungerRatePerSecond, starvationDamagePerSecond);
         if (!IsAlive)
         {
@@ -185,12 +196,20 @@ public class CatVitals
             return;
         }
 
-        var statsChanged = Math.Abs(Health - initialHealth) > 0.0001 ||
-                           Math.Abs(Hunger - initialHunger) > 0.0001 ||
-                           Math.Abs(Happiness - initialHappiness) > 0.0001;
+        var currentRoundedHealth = (int)Math.Round(Health);
+        var currentRoundedHunger = (int)Math.Round(Hunger);
+        var currentRoundedHappiness = (int)Math.Round(Happiness);
+
+        var statsChanged = currentRoundedHealth != _lastReportedHealth ||
+                           currentRoundedHunger != _lastReportedHunger ||
+                           currentRoundedHappiness != _lastReportedHappiness;
 
         if (statsChanged)
         {
+            _lastReportedHealth = currentRoundedHealth;
+            _lastReportedHunger = currentRoundedHunger;
+            _lastReportedHappiness = currentRoundedHappiness;
+
             _domainEvents.Add(new CatVitalsUpdatedDomainEvent(Id, Health, Hunger, Happiness, now));
         }
 
