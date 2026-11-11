@@ -5,6 +5,7 @@ using CatCafe.Server.Domain.Cats.Repositories;
 using CatCafe.Server.Domain.Cats.ValueObjects;
 using CatCafe.Server.Domain.Common;
 using MassTransit;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
 namespace CatCafe.Server.Infrastructure.Messaging.Consumers;
@@ -33,7 +34,19 @@ public class CatStateUpdatedConsumer(
 
         cat.UpdateState(newState);
         await catRepository.UpdateAsync(cat, context.CancellationToken);
-        await unitOfWork.SaveChangesAsync(context.CancellationToken);
+
+        try
+        {
+            await unitOfWork.SaveChangesAsync(context.CancellationToken);
+        }
+        catch (DbUpdateConcurrencyException ex)
+        {
+            logger.LogWarning(
+                ex,
+                "Concurrency conflict detected while applying background vitals update for Cat {CatId}. User interaction or concurrent update took precedence.",
+                message.CatId);
+            return;
+        }
 
         var stateDto = new CatStateDto(
             message.Health,
