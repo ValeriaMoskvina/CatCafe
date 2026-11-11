@@ -4,11 +4,18 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT_DIR"
 
+export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+
+DOCKER_CMD="docker"
+if ! docker info &>/dev/null; then
+    DOCKER_CMD="sudo docker"
+fi
+
 echo "==> [1/3] Building container images..."
-docker build -t catcafe-server:latest -f apps/server/Dockerfile .
-docker build -t catcafe-cats-brain:latest -f apps/cats-brain/Dockerfile .
-docker build -t catcafe-cats-worker:latest -f apps/cats-worker/Dockerfile .
-docker build -t catcafe-frontend:latest -f apps/frontend/Dockerfile .
+$DOCKER_CMD build -t catcafe-server:latest -f apps/server/Dockerfile .
+$DOCKER_CMD build -t catcafe-cats-brain:latest -f apps/cats-brain/Dockerfile .
+$DOCKER_CMD build -t catcafe-cats-worker:latest -f apps/cats-worker/Dockerfile .
+$DOCKER_CMD build -t catcafe-frontend:latest -f apps/frontend/Dockerfile .
 
 echo "==> [2/3] Applying Kubernetes manifests..."
 kubectl apply -k deployments/k8s
