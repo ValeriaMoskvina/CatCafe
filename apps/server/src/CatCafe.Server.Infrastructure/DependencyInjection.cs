@@ -60,12 +60,6 @@ public static class DependencyInjection
 
         services.AddMassTransit(x =>
         {
-            x.AddEntityFrameworkOutbox<CatCafeDbContext>(o =>
-            {
-                o.UsePostgres();
-                o.UseBusOutbox();
-            });
-
             x.AddConsumer<CatTrajectoryChangedConsumer>();
             x.AddConsumer<CatActionChangedConsumer>();
             x.AddConsumer<CatStateUpdatedConsumer>();

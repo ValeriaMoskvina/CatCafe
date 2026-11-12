@@ -2,7 +2,6 @@ using CatCafe.Server.Domain.Cats;
 using CatCafe.Server.Domain.Maps;
 using CatCafe.Server.Domain.Users;
 using CatCafe.Server.Infrastructure.Persistence.Outbox;
-using MassTransit;
 using Microsoft.EntityFrameworkCore;
 
 namespace CatCafe.Server.Infrastructure.Persistence;
@@ -20,10 +19,6 @@ public class CatCafeDbContext : DbContext
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
-
-        modelBuilder.AddInboxStateEntity();
-        modelBuilder.AddOutboxMessageEntity();
-        modelBuilder.AddOutboxStateEntity();
 
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(CatCafeDbContext).Assembly);
     }

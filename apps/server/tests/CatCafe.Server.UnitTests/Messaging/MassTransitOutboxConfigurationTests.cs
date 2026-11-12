@@ -12,7 +12,7 @@ namespace CatCafe.Server.UnitTests.Messaging;
 public class MassTransitOutboxConfigurationTests
 {
     [Fact]
-    public void CatCafeDbContext_ModelCreating_ConfiguresOutboxAndInboxEntities()
+    public void CatCafeDbContext_ModelCreating_ConfiguresDedicatedOutbox_WithoutUnusedMassTransitEntities()
     {
         var options = new DbContextOptionsBuilder<CatCafeDbContext>()
             .UseInMemoryDatabase(databaseName: Guid.NewGuid().ToString())
@@ -21,9 +21,10 @@ public class MassTransitOutboxConfigurationTests
         using var dbContext = new CatCafeDbContext(options);
         var model = dbContext.Model;
 
-        model.FindEntityType(typeof(MassTransit.EntityFrameworkCoreIntegration.OutboxMessage)).Should().NotBeNull();
-        model.FindEntityType(typeof(MassTransit.EntityFrameworkCoreIntegration.OutboxState)).Should().NotBeNull();
-        model.FindEntityType(typeof(MassTransit.EntityFrameworkCoreIntegration.InboxState)).Should().NotBeNull();
+        model.FindEntityType(typeof(CatCafe.Server.Infrastructure.Persistence.Outbox.OutboxMessage)).Should().NotBeNull();
+        model.FindEntityType("MassTransit.EntityFrameworkCoreIntegration.OutboxMessage").Should().BeNull();
+        model.FindEntityType("MassTransit.EntityFrameworkCoreIntegration.OutboxState").Should().BeNull();
+        model.FindEntityType("MassTransit.EntityFrameworkCoreIntegration.InboxState").Should().BeNull();
     }
 
     [Fact]
