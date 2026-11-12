@@ -7,6 +7,6 @@ namespace CatCafe.Server.Application.Cafe.Services;
 public interface ICafeService
 {
     Task<Result<CafeMapDto>> GetCafeMapAsync(CancellationToken ct = default);
-    Task<Result<IReadOnlyList<CatDto>>> GetActiveCatsAsync(CancellationToken ct = default);
+    Task<Result<IReadOnlyList<CatDto>>> GetActiveCatsAsync(int? limit = null, int? offset = null, CancellationToken ct = default);
 }
 
