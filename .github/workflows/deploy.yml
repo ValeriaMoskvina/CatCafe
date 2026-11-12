@@ -39,32 +39,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Transfer Project Files to Remote VM
-        uses: appleboy/scp-action@v0.1.7
-        with:
-          host: ${{ secrets.VM_IP }}
-          username: ${{ secrets.VM_USER }}
-          key: ${{ secrets.VM_SSH_KEY }}
-          timeout: 120s
-          source: "."
-          target: "/home/${{ secrets.VM_USER }}/CatCafeAPI"
-          rm: false
+      - name: Deploy to Yandex Cloud K3s Node
+        env:
+          VM_IP: ${{ secrets.VM_IP }}
+          VM_USER: ${{ secrets.VM_USER }}
+          SSH_PRIVATE_KEY: ${{ secrets.VM_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          echo "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -H "$VM_IP" >> ~/.ssh/known_hosts
 
-      - name: Execute Remote Deployment via SSH
-        uses: appleboy/ssh-action@v1.0.3
-        with:
-          host: ${{ secrets.VM_IP }}
-          username: ${{ secrets.VM_USER }}
-          key: ${{ secrets.VM_SSH_KEY }}
-          timeout: 120s
-          command_timeout: 30m
-          script: |
-            set -euo pipefail
-            sudo ufw disable || true
-            cd "$HOME/CatCafeAPI"
+          ssh -i ~/.ssh/id_ed25519 -o ConnectTimeout=60 "$VM_USER@$VM_IP" "sudo sysctl -w net.ipv6.conf.all.disable_ipv6=1 || true; sudo ufw disable || true; mkdir -p ~/CatCafeAPI"
 
-            if ! command -v k3s &> /dev/null; then
-              bash deployments/k3s/install-k3s.sh
-            fi
+          tar -czf - --exclude='.git' . | ssh -i ~/.ssh/id_ed25519 "$VM_USER@$VM_IP" "tar -xzf - -C ~/CatCafeAPI"
 
-            bash deployments/k3s/deploy.sh
+          ssh -i ~/.ssh/id_ed25519 "$VM_USER@$VM_IP" "cd ~/CatCafeAPI && if ! command -v k3s &>/dev/null; then bash deployments/k3s/install-k3s.sh; fi && bash deployments/k3s/deploy.sh"
