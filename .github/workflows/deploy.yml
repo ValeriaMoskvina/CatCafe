@@ -37,6 +37,19 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      - uses: actions/checkout@v4
+
+      - name: Transfer Project Files to Remote VM
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.VM_IP }}
+          username: ${{ secrets.VM_USER }}
+          key: ${{ secrets.VM_SSH_KEY }}
+          timeout: 120s
+          source: "."
+          target: "/home/${{ secrets.VM_USER }}/CatCafeAPI"
+          rm: false
+
       - name: Execute Remote Deployment via SSH
         uses: appleboy/ssh-action@v1.0.3
         with:
@@ -47,14 +60,8 @@ jobs:
           command_timeout: 30m
           script: |
             set -euo pipefail
-            if [ ! -d "$HOME/CatCafeAPI" ]; then
-              git clone "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/ValeriaMoskvina/CatCafeAPI.git" "$HOME/CatCafeAPI"
-            fi
+            sudo ufw disable || true
             cd "$HOME/CatCafeAPI"
-            git remote set-url origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/ValeriaMoskvina/CatCafeAPI.git"
-            git fetch origin
-            git checkout "${{ github.ref_name }}"
-            git pull origin "${{ github.ref_name }}"
 
             if ! command -v k3s &> /dev/null; then
               bash deployments/k3s/install-k3s.sh
