@@ -17,6 +17,12 @@ $DOCKER_CMD build -t catcafe-cats-brain:latest -f apps/cats-brain/Dockerfile .
 $DOCKER_CMD build -t catcafe-cats-worker:latest -f apps/cats-worker/Dockerfile .
 $DOCKER_CMD build -t catcafe-frontend:latest -f apps/frontend/Dockerfile .
 
+echo "==> Importing images into K3s containerd..."
+$DOCKER_CMD save catcafe-server:latest | sudo k3s ctr -n k8s.io images import -
+$DOCKER_CMD save catcafe-cats-brain:latest | sudo k3s ctr -n k8s.io images import -
+$DOCKER_CMD save catcafe-cats-worker:latest | sudo k3s ctr -n k8s.io images import -
+$DOCKER_CMD save catcafe-frontend:latest | sudo k3s ctr -n k8s.io images import -
+
 echo "==> [2/3] Applying Kubernetes manifests..."
 kubectl apply -k deployments/k8s
 
