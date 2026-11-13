@@ -1,3 +1,4 @@
+using CatCafe.CatsBrain.Application.Configuration;
 using CatCafe.CatsBrain.Application.Contracts;
 using CatCafe.CatsBrain.Application.Ports;
 using CatCafe.CatsBrain.Domain.Entities;
@@ -5,6 +6,7 @@ using CatCafe.CatsBrain.Domain.Enums;
 using CatCafe.CatsBrain.Domain.Events;
 using CatCafe.CatsBrain.Domain.ValueObjects;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace CatCafe.CatsBrain.Application.Services;
 
@@ -13,14 +15,26 @@ public class SimulationEngine : ISimulationEngine
     private readonly ICatEventsPublisher _eventsPublisher;
     private readonly ILogger<SimulationEngine> _logger;
     private readonly Room _room;
+    private readonly IOptionsMonitor<FeatureFlagsOptions>? _featureFlagsMonitor;
+    private readonly IOptions<FeatureFlagsOptions>? _featureFlags;
     private readonly SemaphoreSlim _lock = new(1, 1);
 
-    public SimulationEngine(ICatEventsPublisher eventsPublisher, ILogger<SimulationEngine> logger, Room? room = null)
+    public SimulationEngine(
+        ICatEventsPublisher eventsPublisher,
+        ILogger<SimulationEngine> logger,
+        Room? room = null,
+        IOptionsMonitor<FeatureFlagsOptions>? featureFlagsMonitor = null,
+        IOptions<FeatureFlagsOptions>? featureFlags = null)
     {
         _eventsPublisher = eventsPublisher;
         _logger = logger;
         _room = room ?? Room.Create(Guid.NewGuid(), new RoomBounds(0, 100, 0, 100));
+        _featureFlagsMonitor = featureFlagsMonitor;
+        _featureFlags = featureFlags;
     }
+
+    private FeatureFlagsOptions CurrentFeatureFlags =>
+        _featureFlagsMonitor?.CurrentValue ?? _featureFlags?.Value ?? new FeatureFlagsOptions();
 
     public async Task HandleCatCreatedAsync(CatCreatedIntegrationEvent @event, CancellationToken cancellationToken = default)
     {
@@ -112,8 +126,13 @@ public class SimulationEngine : ISimulationEngine
         await _lock.WaitAsync(cancellationToken);
         try
         {
+            var flags = CurrentFeatureFlags;
+            var damageSettings = flags.RandomFightDamage
+                ? CombatDamageSettings.CreateRandom(5.0, 30.0)
+                : CombatDamageSettings.CreateFixed(20.0);
+
             _room.Tick(now);
-            _room.CheckEncounters(now);
+            _room.CheckEncounters(now, damageSettings);
             await FlushEventsAsync(cancellationToken);
         }
         finally

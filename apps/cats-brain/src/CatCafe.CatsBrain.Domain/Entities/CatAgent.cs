@@ -264,7 +264,13 @@ public class CatAgent
         StartWalking(meetingPoint, speed, now);
     }
 
-    public void StartEngagement(CatActionType engagementType, DateTimeOffset now, TimeSpan duration, Guid? partnerId = null, Random? random = null)
+    public void StartEngagement(
+        CatActionType engagementType,
+        DateTimeOffset now,
+        TimeSpan duration,
+        Guid? partnerId = null,
+        Random? random = null,
+        CombatDamageSettings damageSettings = default)
     {
         if (duration <= TimeSpan.Zero)
         {
@@ -309,8 +315,7 @@ public class CatAgent
             switch (engagementType)
             {
                 case CatActionType.Fight:
-                    var rng = random ?? Random.Shared;
-                    var healthDamage = (double)rng.Next(10, 26);
+                    var healthDamage = damageSettings.CalculateDamage(random);
                     _domainEvents.Add(new CatVitalsEffectDomainEvent(Id, "FightDamage", -healthDamage, 5.0, -10.0, now, CurrentActionId));
                     break;
                 case CatActionType.Lick:

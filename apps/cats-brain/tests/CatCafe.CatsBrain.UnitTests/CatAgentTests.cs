@@ -575,4 +575,32 @@ public class CatAgentTests
         Assert.Equal(cat.CurrentActionId, actionStarted.ActionId);
         Assert.Equal(cat.CurrentActionId, vitalsEffect.ActionId);
     }
+
+    [Fact]
+    public void StartEngagement_WithFixedCombatDamageSettings_InflictsSpecifiedFixedDamage()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var partnerId = Guid.NewGuid();
+        var cat = CatAgent.Create(Guid.NewGuid(), CatCharacter.Aggressive, CatCoefficients.Default, new Position(0, 0), now);
+        var settings = CombatDamageSettings.CreateFixed(25.0);
+
+        cat.StartEngagement(CatActionType.Fight, now, TimeSpan.FromSeconds(3), partnerId, damageSettings: settings);
+
+        var vitals = cat.DomainEvents.OfType<CatVitalsEffectDomainEvent>().Single(e => e.Reason == "FightDamage");
+        Assert.Equal(-25.0, vitals.DeltaHealth);
+    }
+
+    [Fact]
+    public void StartEngagement_WithRandomCombatDamageSettings_InflictsDamageInRange()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var partnerId = Guid.NewGuid();
+        var cat = CatAgent.Create(Guid.NewGuid(), CatCharacter.Aggressive, CatCoefficients.Default, new Position(0, 0), now);
+        var settings = CombatDamageSettings.CreateRandom(5.0, 30.0);
+
+        cat.StartEngagement(CatActionType.Fight, now, TimeSpan.FromSeconds(3), partnerId, damageSettings: settings);
+
+        var vitals = cat.DomainEvents.OfType<CatVitalsEffectDomainEvent>().Single(e => e.Reason == "FightDamage");
+        Assert.InRange(vitals.DeltaHealth, -30.0, -5.0);
+    }
 }
