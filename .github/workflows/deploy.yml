@@ -53,14 +53,12 @@ jobs:
             sudo ip link set dev eth0 mtu 1400 || true
             sudo iptables -t mangle -A POSTROUTING -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu || true
 
-            if [ ! -d "$HOME/CatCafeAPI" ]; then
-              git clone "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/ValeriaMoskvina/CatCafeAPI.git" "$HOME/CatCafeAPI"
-            fi
+            mkdir -p "$HOME/CatCafeAPI"
             cd "$HOME/CatCafeAPI"
-            git remote set-url origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/ValeriaMoskvina/CatCafeAPI.git"
-            git fetch origin
-            git checkout "${{ github.ref_name }}"
-            git pull origin "${{ github.ref_name }}"
+
+            curl -sSL "https://api.github.com/repos/ValeriaMoskvina/CatCafeAPI/tarball/${{ github.ref_name }}" \
+              -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
+              -H "Accept: application/vnd.github+json" | tar -xz --strip-components=1
 
             if ! command -v k3s &> /dev/null; then
               bash deployments/k3s/install-k3s.sh
