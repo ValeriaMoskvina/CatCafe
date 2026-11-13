@@ -51,17 +51,9 @@ jobs:
             sudo sysctl -w net.ipv6.conf.default.disable_ipv6=1 || true
             sudo ufw disable || true
 
-            if [ ! -d "$HOME/CatCafeAPI" ]; then
-              git clone "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/ValeriaMoskvina/CatCafeAPI.git" "$HOME/CatCafeAPI"
-            fi
-            cd "$HOME/CatCafeAPI"
-            git remote set-url origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/ValeriaMoskvina/CatCafeAPI.git"
-            git fetch origin
-            git checkout "${{ github.ref_name }}"
-            git pull origin "${{ github.ref_name }}"
-
-            if ! command -v k3s &> /dev/null; then
-              bash deployments/k3s/install-k3s.sh
-            fi
-
-            bash deployments/k3s/deploy.sh
+            echo "==> Testing DNS and connectivity..."
+            cat /etc/resolv.conf || true
+            ip route || true
+            ping -c 2 8.8.8.8 || true
+            curl -Iv --connect-timeout 5 https://github.com || true
+            curl -Iv --connect-timeout 5 https://mirror.yandex.ru || true
