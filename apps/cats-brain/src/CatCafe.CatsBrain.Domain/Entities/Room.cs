@@ -139,7 +139,7 @@ public class Room
         }
     }
 
-    public void Tick(DateTimeOffset now)
+    public void Tick(DateTimeOffset now, double speedMultiplier = 1.0)
     {
         foreach (var cat in _cats.Values)
         {
@@ -160,7 +160,7 @@ public class Room
                 }
             }
 
-            cat.Tick(now, Bounds);
+            cat.Tick(now, Bounds, speedMultiplier);
         }
     }
 

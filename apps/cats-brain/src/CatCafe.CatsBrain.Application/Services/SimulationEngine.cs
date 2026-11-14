@@ -10,14 +10,15 @@ using Microsoft.Extensions.Options;
 
 namespace CatCafe.CatsBrain.Application.Services;
 
-public class SimulationEngine : ISimulationEngine
+public class SimulationEngine : ISimulationEngine, IDisposable
 {
     private readonly ICatEventsPublisher _eventsPublisher;
     private readonly ILogger<SimulationEngine> _logger;
     private readonly Room _room;
-    private readonly IOptionsMonitor<FeatureFlagsOptions>? _featureFlagsMonitor;
-    private readonly IOptions<FeatureFlagsOptions>? _featureFlags;
+    private readonly IDisposable? _optionsChangeToken;
     private readonly SemaphoreSlim _lock = new(1, 1);
+    private CombatDamageSettings _cachedCombatSettings;
+    private double _cachedSpeedMultiplier;
 
     public SimulationEngine(
         ICatEventsPublisher eventsPublisher,
@@ -29,12 +30,40 @@ public class SimulationEngine : ISimulationEngine
         _eventsPublisher = eventsPublisher;
         _logger = logger;
         _room = room ?? Room.Create(Guid.NewGuid(), new RoomBounds(0, 100, 0, 100));
-        _featureFlagsMonitor = featureFlagsMonitor;
-        _featureFlags = featureFlags;
+
+        var initialFlags = featureFlagsMonitor?.CurrentValue ?? featureFlags?.Value ?? new FeatureFlagsOptions();
+        UpdateCachedSettings(initialFlags);
+
+        if (featureFlagsMonitor != null)
+        {
+            _optionsChangeToken = featureFlagsMonitor.OnChange(updatedFlags =>
+            {
+                UpdateCachedSettings(updatedFlags);
+                _logger.LogInformation(
+                    "Feature flags updated: RandomFightDamage={RandomFightDamage}, FastCatSpeed={FastCatSpeed}, Multiplier={Multiplier}",
+                    updatedFlags.RandomFightDamage,
+                    updatedFlags.FastCatSpeed,
+                    updatedFlags.FastCatSpeedMultiplier);
+            });
+        }
     }
 
-    private FeatureFlagsOptions CurrentFeatureFlags =>
-        _featureFlagsMonitor?.CurrentValue ?? _featureFlags?.Value ?? new FeatureFlagsOptions();
+    private void UpdateCachedSettings(FeatureFlagsOptions flags)
+    {
+        _cachedCombatSettings = flags.RandomFightDamage
+            ? CombatDamageSettings.CreateRandom(5.0, 30.0)
+            : CombatDamageSettings.CreateFixed(20.0);
+
+        _cachedSpeedMultiplier = flags.FastCatSpeed
+            ? (flags.FastCatSpeedMultiplier > 0.0 ? flags.FastCatSpeedMultiplier : 2.0)
+            : 1.0;
+    }
+
+    public void Dispose()
+    {
+        _optionsChangeToken?.Dispose();
+        _lock.Dispose();
+    }
 
     public async Task HandleCatCreatedAsync(CatCreatedIntegrationEvent @event, CancellationToken cancellationToken = default)
     {
@@ -126,13 +155,8 @@ public class SimulationEngine : ISimulationEngine
         await _lock.WaitAsync(cancellationToken);
         try
         {
-            var flags = CurrentFeatureFlags;
-            var damageSettings = flags.RandomFightDamage
-                ? CombatDamageSettings.CreateRandom(5.0, 30.0)
-                : CombatDamageSettings.CreateFixed(20.0);
-
-            _room.Tick(now);
-            _room.CheckEncounters(now, damageSettings);
+            _room.Tick(now, _cachedSpeedMultiplier);
+            _room.CheckEncounters(now, _cachedCombatSettings);
             await FlushEventsAsync(cancellationToken);
         }
         finally

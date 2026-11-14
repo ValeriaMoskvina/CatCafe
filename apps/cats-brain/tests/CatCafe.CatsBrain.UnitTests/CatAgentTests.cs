@@ -603,4 +603,30 @@ public class CatAgentTests
         var vitals = cat.DomainEvents.OfType<CatVitalsEffectDomainEvent>().Single(e => e.Reason == "FightDamage");
         Assert.InRange(vitals.DeltaHealth, -30.0, -5.0);
     }
+
+    [Fact]
+    public void Tick_WhenStandingAndActionExpiresWithDefaultMultiplier_StartsWalkingWithBaseSpeed()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var cat = CatAgent.Create(Guid.NewGuid(), CatCharacter.Friendly, CatCoefficients.Default, new Position(5, 5), now);
+        var tickTime = now.AddSeconds(15.0);
+
+        cat.Tick(tickTime, new RoomBounds(0, 100, 0, 100), speedMultiplier: 1.0);
+
+        Assert.Equal(CatActionType.Walk, cat.CurrentAction);
+        Assert.InRange(cat.Movement.Speed, 1.2, 1.8);
+    }
+
+    [Fact]
+    public void Tick_WhenStandingAndActionExpiresWithMultiplier_StartsWalkingWithAcceleratedSpeed()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var cat = CatAgent.Create(Guid.NewGuid(), CatCharacter.Friendly, CatCoefficients.Default, new Position(5, 5), now);
+        var tickTime = now.AddSeconds(15.0);
+
+        cat.Tick(tickTime, new RoomBounds(0, 100, 0, 100), speedMultiplier: 3.0);
+
+        Assert.Equal(CatActionType.Walk, cat.CurrentAction);
+        Assert.InRange(cat.Movement.Speed, 1.2 * 3.0, 1.8 * 3.0);
+    }
 }
