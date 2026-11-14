@@ -83,6 +83,7 @@ services:
       - RabbitMq__UserName=${RABBITMQ_DEFAULT_USER:-catcafe}
       - RabbitMq__Password=${RABBITMQ_DEFAULT_PASS:-catcafe_pass}
       - RabbitMq__ExchangeName=catcafe.events
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4317
     depends_on:
       rabbitmq:
         condition: service_healthy
@@ -115,6 +116,7 @@ services:
       - RabbitMq__UserName=${RABBITMQ_DEFAULT_USER:-catcafe}
       - RabbitMq__Password=${RABBITMQ_DEFAULT_PASS:-catcafe_pass}
       - RabbitMq__ExchangeName=catcafe.events
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4317
     depends_on:
       rabbitmq:
         condition: service_healthy
@@ -145,6 +147,7 @@ services:
       - RabbitMq__UserName=${RABBITMQ_DEFAULT_USER:-catcafe}
       - RabbitMq__Password=${RABBITMQ_DEFAULT_PASS:-catcafe_pass}
       - RabbitMq__ExchangeName=catcafe.events
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4317
     depends_on:
       rabbitmq:
         condition: service_healthy

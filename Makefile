@@ -3,7 +3,7 @@ ifneq ($(wildcard .env),)
     export
 endif
 
-.PHONY: build start stop remove restart build-start clean-start infra-up infra-down logs test server-build server-run server-stop server-rm frontend-build frontend-run frontend-stop frontend-rm cats-worker-build cats-worker-run cats-worker-stop cats-worker-rm cats-brain-build cats-brain-run cats-brain-stop cats-brain-rm docker-compose-build docker-compose-up docker-compose-down docker-compose-rm
+.PHONY: build start stop remove restart build-start clean-start infra-up infra-down observability-up observability-down logs test server-build server-run server-stop server-rm frontend-build frontend-run frontend-stop frontend-rm cats-worker-build cats-worker-run cats-worker-stop cats-worker-rm cats-brain-build cats-brain-run cats-brain-stop cats-brain-rm docker-compose-build docker-compose-up docker-compose-down docker-compose-rm
 
 build: docker-compose-build
 
@@ -24,6 +24,12 @@ infra-up:
 
 infra-down:
 	docker compose --env-file .env -f deployments/docker-compose.yml stop minio rabbitmq postgres
+
+observability-up:
+	docker compose --env-file .env -f deployments/docker-compose.yml up -d jaeger otel-collector prometheus elasticsearch kibana
+
+observability-down:
+	docker compose --env-file .env -f deployments/docker-compose.yml stop jaeger otel-collector prometheus elasticsearch kibana
 
 logs:
 	docker compose --env-file .env -f deployments/docker-compose.yml logs -f
