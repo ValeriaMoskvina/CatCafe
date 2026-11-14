@@ -41,7 +41,8 @@ jobs:
 
       - name: Create Clean Source Archive
         run: |
-          tar -czf catcafe.tar.gz --exclude='.git' --exclude='bin' --exclude='obj' --exclude='node_modules' --exclude='.idea' .
+          tar -czf /tmp/catcafe.tar.gz --exclude='.git' --exclude='bin' --exclude='obj' --exclude='node_modules' --exclude='.idea' .
+          mv /tmp/catcafe.tar.gz ./catcafe.tar.gz
 
       - name: Transfer Archive to Remote VM
         uses: appleboy/scp-action@v0.1.7
