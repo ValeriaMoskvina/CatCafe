@@ -13,7 +13,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace CatCafe.Server.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(CatCafeDbContext))]
-    [Migration("20261109191311_AddOutboxRetryAndDeadLetter")]
+    [Migration("20261109115500_AddOutboxRetryAndDeadLetter")]
     partial class AddOutboxRetryAndDeadLetter
     {
 
