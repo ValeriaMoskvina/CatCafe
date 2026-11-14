@@ -43,6 +43,18 @@ public class OutboxMessageConfiguration : IEntityTypeConfiguration<OutboxMessage
             .HasColumnName("is_dead_letter")
             .HasDefaultValue(false);
 
+        builder.Property(o => o.TraceParent)
+            .HasColumnName("trace_parent")
+            .HasMaxLength(128);
+
+        builder.Property(o => o.TraceState)
+            .HasColumnName("trace_state")
+            .HasMaxLength(256);
+
+        builder.Property(o => o.CorrelationId)
+            .HasColumnName("correlation_id")
+            .HasMaxLength(64);
+
         builder.HasIndex(o => o.OccurredOnUtc)
             .HasFilter("\"processed_on_utc\" IS NULL AND \"is_dead_letter\" = FALSE");
     }

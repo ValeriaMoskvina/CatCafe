@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using CatCafe.Server.Infrastructure.Messaging;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -9,6 +10,7 @@ namespace CatCafe.Server.Infrastructure.Persistence.Outbox;
 
 public class OutboxProcessorBackgroundService : BackgroundService
 {
+    private static readonly ActivitySource OutboxSource = new("CatCafe.Server");
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<OutboxProcessorBackgroundService> _logger;
     public const int MaxRetryAttempts = 5;
@@ -86,14 +88,44 @@ public class OutboxProcessorBackgroundService : BackgroundService
         {
             foreach (var message in messages)
             {
+                ActivityLink[] links = !string.IsNullOrEmpty(message.TraceParent) && ActivityContext.TryParse(message.TraceParent, message.TraceState, out var parentContext)
+                    ? [new ActivityLink(parentContext)]
+                    : [];
+
+                using var activity = OutboxSource.StartActivity(
+                    $"Outbox.Publish {message.Type}",
+                    ActivityKind.Producer,
+                    default(ActivityContext),
+                    links: links);
+
+                if (activity != null)
+                {
+                    activity.SetTag("messaging.system", "rabbitmq");
+                    activity.SetTag("messaging.destination", message.Type);
+                    activity.SetTag("outbox.message_id", message.Id.ToString());
+                    if (!string.IsNullOrEmpty(message.CorrelationId))
+                    {
+                        activity.SetTag("correlation_id", message.CorrelationId);
+                    }
+                }
+
                 try
                 {
-                    await publisher.PublishAsync(message.Type, message.Content, cancellationToken);
+                    await publisher.PublishAsync(
+                        message.Type,
+                        message.Content,
+                        message.TraceParent,
+                        message.TraceState,
+                        message.CorrelationId,
+                        cancellationToken);
+
                     message.ProcessedOnUtc = DateTimeOffset.UtcNow;
                     message.Error = null;
                 }
                 catch (Exception ex)
                 {
+                    activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+
                     message.RetryCount++;
                     message.Error = ex.Message;
                     if (message.RetryCount >= MaxRetryAttempts)
