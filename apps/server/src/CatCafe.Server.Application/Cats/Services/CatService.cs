@@ -1,4 +1,5 @@
 using CatCafe.Server.Application.Cats.DTOs;
+using CatCafe.Server.Application.Configuration;
 using CatCafe.Server.Domain.Cats.Enums;
 using CatCafe.Server.Domain.Cats.Errors;
 using CatCafe.Server.Domain.Cats.Repositories;
@@ -9,6 +10,7 @@ using CatCafe.Server.Domain.Common.Results;
 using CatCafe.Server.Domain.Users;
 using CatCafe.Server.Domain.Users.Errors;
 using CatCafe.Server.Domain.Users.Repositories;
+using Microsoft.Extensions.Options;
 
 namespace CatCafe.Server.Application.Cats.Services;
 
@@ -18,17 +20,23 @@ public class CatService : ICatService
     private readonly IUserRepository _userRepository;
     private readonly ICatCreationDomainService _catCreationDomainService;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IOptions<CatOptions>? _catOptions;
+    private readonly IOptions<FeatureFlagsOptions>? _featureFlags;
 
     public CatService(
         ICatRepository catRepository,
         IUserRepository userRepository,
         ICatCreationDomainService catCreationDomainService,
-        IUnitOfWork unitOfWork)
+        IUnitOfWork unitOfWork,
+        IOptions<CatOptions>? catOptions = null,
+        IOptions<FeatureFlagsOptions>? featureFlags = null)
     {
         _catRepository = catRepository;
         _userRepository = userRepository;
         _catCreationDomainService = catCreationDomainService;
         _unitOfWork = unitOfWork;
+        _catOptions = catOptions;
+        _featureFlags = featureFlags;
     }
 
     public async Task<Result<CatDto>> CreateCatAsync(Guid userId, CreateCatRequest request, CancellationToken ct = default)
@@ -49,7 +57,8 @@ public class CatService : ICatService
             return Result.Failure<CatDto>(UserErrors.NotFound);
         }
 
-        if (!user.CanAddCat())
+        var maxCatsAllowed = GetMaxCatsAllowed();
+        if (!user.CanAddCat(maxCatsAllowed))
         {
             return Result.Failure<CatDto>(UserErrors.CatLimitExceeded);
         }
@@ -70,7 +79,8 @@ public class CatService : ICatService
             request.Breed,
             character,
             coefficients,
-            CatCreationDomainService.DefaultEntrancePosition);
+            CatCreationDomainService.DefaultEntrancePosition,
+            maxCatsAllowed);
 
         if (createResult.IsFailure)
         {
@@ -191,5 +201,17 @@ public class CatService : ICatService
         await _unitOfWork.SaveChangesAsync(ct);
 
         return Result.Success();
+    }
+
+    private int GetMaxCatsAllowed()
+    {
+        if (_featureFlags?.Value?.IncreasedCatLimit == true)
+        {
+            var increased = _featureFlags.Value.IncreasedMaxCatsPerUser;
+            return increased > 0 ? increased : 10;
+        }
+
+        var configuredMax = _catOptions?.Value?.MaxAllowedPerUser;
+        return configuredMax is > 0 ? configuredMax.Value : User.MaxCatsAllowed;
     }
 }

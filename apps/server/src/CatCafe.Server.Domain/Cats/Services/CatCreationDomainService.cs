@@ -18,10 +18,11 @@ public class CatCreationDomainService : ICatCreationDomainService
         CatBreed breed,
         CatCharacter character,
         CatCoefficients? coefficients = null,
-        Position? initialPosition = null)
+        Position? initialPosition = null,
+        int maxCatsAllowed = User.MaxCatsAllowed)
     {
         if (owner == null) throw new ArgumentNullException(nameof(owner));
-        if (!owner.CanAddCat())
+        if (!owner.CanAddCat(maxCatsAllowed))
         {
             return Result.Failure<Cat>(UserErrors.CatLimitExceeded);
         }
@@ -44,7 +45,7 @@ public class CatCreationDomainService : ICatCreationDomainService
             initialPosition: spawnPosition
         );
 
-        var addResult = owner.AddCat(catId);
+        var addResult = owner.AddCat(catId, maxCatsAllowed);
         if (addResult.IsFailure)
         {
             return Result.Failure<Cat>(addResult.Error);

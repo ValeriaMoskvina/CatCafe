@@ -2,6 +2,7 @@ using System.Text;
 using CatCafe.Server.Api.Filters;
 using CatCafe.Server.Api.Middleware;
 using CatCafe.Server.Application;
+using CatCafe.Server.Application.Configuration;
 using CatCafe.Server.Domain.Maps;
 using CatCafe.Server.Infrastructure;
 using CatCafe.Server.Infrastructure.Hubs;
@@ -156,6 +157,8 @@ builder.Services.AddSwaggerGen(options =>
     });
 });
 
+builder.Services.Configure<CatOptions>(builder.Configuration.GetSection(CatOptions.SectionName));
+builder.Services.Configure<FeatureFlagsOptions>(builder.Configuration.GetSection(FeatureFlagsOptions.SectionName));
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 
