@@ -1,14 +1,31 @@
 using CatCafe.CatsBrain.Application;
 using CatCafe.CatsBrain.Host;
 using CatCafe.CatsBrain.Host.Configuration;
+using CatCafe.CatsBrain.Host.Logging;
 using CatCafe.CatsBrain.Infrastructure;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
+using Serilog;
+using Serilog.Events;
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.Host.UseSerilog((context, services, configuration) =>
+{
+    var env = context.HostingEnvironment.EnvironmentName;
+    var version = typeof(Program).Assembly.GetName().Version?.ToString() ?? "1.0.0";
+
+    configuration
+        .MinimumLevel.Information()
+        .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
+        .MinimumLevel.Override("Microsoft.Hosting.Lifetime", LogEventLevel.Information)
+        .MinimumLevel.Override("System", LogEventLevel.Warning)
+        .Enrich.FromLogContext()
+        .WriteTo.Console(new CatCafeJsonFormatter("catcafe-cats-brain", version, env));
+});
 
 var otlpEndpoint = builder.Configuration["Otel:Endpoint"]
     ?? Environment.GetEnvironmentVariable("OTEL_EXPORTER_OTLP_ENDPOINT")

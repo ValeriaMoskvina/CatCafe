@@ -1,5 +1,6 @@
 using System.Text;
 using CatCafe.Server.Api.Filters;
+using CatCafe.Server.Api.Logging;
 using CatCafe.Server.Api.Middleware;
 using CatCafe.Server.Application;
 using CatCafe.Server.Domain.Maps;
@@ -12,9 +13,24 @@ using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
+using Serilog;
+using Serilog.Events;
 
 var builder = WebApplication.CreateBuilder(args);
-builder.Logging.ClearProviders();
+
+builder.Host.UseSerilog((context, services, configuration) =>
+{
+    var env = context.HostingEnvironment.EnvironmentName;
+    var version = typeof(Program).Assembly.GetName().Version?.ToString() ?? "1.0.0";
+
+    configuration
+        .MinimumLevel.Information()
+        .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
+        .MinimumLevel.Override("Microsoft.Hosting.Lifetime", LogEventLevel.Information)
+        .MinimumLevel.Override("System", LogEventLevel.Warning)
+        .Enrich.FromLogContext()
+        .WriteTo.Console(new CatCafeJsonFormatter("catcafe-server", version, env));
+});
 
 var otlpEndpoint = builder.Configuration["Otel:Endpoint"]
     ?? Environment.GetEnvironmentVariable("OTEL_EXPORTER_OTLP_ENDPOINT")
