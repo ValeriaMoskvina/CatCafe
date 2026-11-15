@@ -39,20 +39,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Build and Package Container Images
+        run: |
+          docker build -t catcafe-server:latest -f apps/server/Dockerfile .
+          docker build -t catcafe-cats-brain:latest -f apps/cats-brain/Dockerfile .
+          docker build -t catcafe-cats-worker:latest -f apps/cats-worker/Dockerfile .
+          docker build -t catcafe-frontend:latest -f apps/frontend/Dockerfile .
+          docker save catcafe-server:latest catcafe-cats-brain:latest catcafe-cats-worker:latest catcafe-frontend:latest | gzip -1 > /tmp/images.tar.gz
+          tar -czf /tmp/k8s-manifests.tar.gz deployments/k8s
+
       - name: Deploy to Remote VM via Native OpenSSH
         env:
           VM_IP: ${{ secrets.VM_IP }}
           VM_USER: ${{ secrets.VM_USER }}
           SSH_KEY: ${{ secrets.VM_SSH_KEY }}
         run: |
-          K3S_VERSION="v1.30.5+k3s1"
-          curl -sSL -f "https://github.com/k3s-io/k3s/releases/download/${K3S_VERSION}/k3s" -o ./bin-k3s
-          curl -sSL -f "https://get.k3s.io" -o ./k3s-install.sh
-          chmod +x ./bin-k3s ./k3s-install.sh
-
-          tar -czf /tmp/catcafe.tar.gz --exclude='.git' --exclude='bin' --exclude='obj' --exclude='node_modules' --exclude='.idea' .
-          rm -f ./bin-k3s ./k3s-install.sh
-
           mkdir -p ~/.ssh
           printf "%s\n" "$SSH_KEY" > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
@@ -60,23 +61,36 @@ jobs:
           SSH_OPTS="-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=30 -o ServerAliveInterval=15 -i /home/runner/.ssh/id_ed25519"
 
           ssh $SSH_OPTS "$VM_USER@$VM_IP" "mkdir -p ~/CatCafeAPI"
-          scp $SSH_OPTS /tmp/catcafe.tar.gz "$VM_USER@$VM_IP:~/CatCafeAPI/catcafe.tar.gz"
+          scp $SSH_OPTS /tmp/k8s-manifests.tar.gz /tmp/images.tar.gz "$VM_USER@$VM_IP:~/CatCafeAPI/"
 
           ssh $SSH_OPTS "$VM_USER@$VM_IP" "bash -s" << 'EOF'
           set -euo pipefail
-          sudo sysctl -w net.ipv6.conf.all.disable_ipv6=1 || true
-          sudo sysctl -w net.ipv6.conf.default.disable_ipv6=1 || true
-          sudo ufw disable || true
-          sudo ip link set dev eth0 mtu 1400 || true
-          sudo iptables -t mangle -A POSTROUTING -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu || true
 
           cd "$HOME/CatCafeAPI"
-          tar -xzf catcafe.tar.gz
-          rm -f catcafe.tar.gz
+          tar -xzf k8s-manifests.tar.gz
 
-          if ! command -v k3s &> /dev/null; then
-            bash deployments/k3s/install-k3s.sh
-          fi
+          echo "==> [1/3] Importing container images into K3s containerd..."
+          gzip -dc images.tar.gz | sudo k3s ctr -n k8s.io images import -
+          rm -f images.tar.gz k8s-manifests.tar.gz
 
-          bash deployments/k3s/deploy.sh
+          echo "==> [2/3] Applying Kubernetes manifests..."
+          kubectl apply -k deployments/k8s
+
+          kubectl -n catcafe rollout restart deployment/catcafe-server || true
+          kubectl -n catcafe rollout restart deployment/catcafe-cats-brain || true
+          kubectl -n catcafe rollout restart deployment/catcafe-cats-worker || true
+          kubectl -n catcafe rollout restart deployment/catcafe-frontend || true
+
+          echo "==> [3/3] Waiting for deployments to become ready..."
+          kubectl -n catcafe rollout status deployment/postgres --timeout=120s
+          kubectl -n catcafe rollout status deployment/rabbitmq --timeout=120s
+          kubectl -n catcafe rollout status deployment/minio --timeout=120s
+          kubectl -n catcafe rollout status deployment/catcafe-server --timeout=180s
+          kubectl -n catcafe rollout status deployment/catcafe-cats-brain --timeout=120s
+          kubectl -n catcafe rollout status deployment/catcafe-cats-worker --timeout=120s
+          kubectl -n catcafe rollout status deployment/catcafe-frontend --timeout=120s
+
+          echo "==> CatCafe cluster deployed successfully!"
+          kubectl -n catcafe get all
+          kubectl -n catcafe get ingress
           EOF
