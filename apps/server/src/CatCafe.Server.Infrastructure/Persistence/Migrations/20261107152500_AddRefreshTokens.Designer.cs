@@ -13,7 +13,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace CatCafe.Server.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(CatCafeDbContext))]
-    [Migration("20261109142824_AddRefreshTokens")]
+    [Migration("20261107152500_AddRefreshTokens")]
     partial class AddRefreshTokens
     {
 

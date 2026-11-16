@@ -76,6 +76,14 @@ public class FakeCatRepository : ICatRepository
         return Task.FromResult<IReadOnlyList<Cat>>(_cats.ToList());
     }
 
+    public Task<IReadOnlyList<Cat>> GetActiveCatsAsync(int? limit = null, int? offset = null, CancellationToken cancellationToken = default)
+    {
+        var query = _cats.Where(c => c.IsAlive);
+        if (offset.HasValue) query = query.Skip(offset.Value);
+        if (limit.HasValue) query = query.Take(limit.Value);
+        return Task.FromResult<IReadOnlyList<Cat>>(query.ToList());
+    }
+
     public Task<int> CountByOwnerIdAsync(Guid ownerId, CancellationToken cancellationToken = default)
     {
         return Task.FromResult(_cats.Count(c => c.OwnerId == ownerId));
@@ -235,5 +243,29 @@ public class ApplicationServicesTests
         var activeCatsResult = await cafeService.GetActiveCatsAsync();
         Assert.True(activeCatsResult.IsSuccess);
         Assert.Empty(activeCatsResult.Value);
+    }
+
+    [Fact]
+    public async Task CafeService_ReturnsOnlyActiveCats_AndRespectsPagination()
+    {
+        var cafeService = new CafeService(_mapRepo, _catRepo);
+        var ownerId = Guid.NewGuid();
+
+        var aliveCat1 = new Cat(Guid.NewGuid(), ownerId, "Cat1", Gender.Male, CoatColor.Black, CatBreed.BritishShorthair, CatCharacter.Friendly, CatCoefficients.Default(), DateTimeOffset.UtcNow, new CatStateSnapshot(100, 20, 80, default), new Position(0, 0));
+        var aliveCat2 = new Cat(Guid.NewGuid(), ownerId, "Cat2", Gender.Female, CoatColor.White, CatBreed.BritishShorthair, CatCharacter.Friendly, CatCoefficients.Default(), DateTimeOffset.UtcNow, new CatStateSnapshot(90, 30, 70, default), new Position(0, 0));
+        var deadCat = new Cat(Guid.NewGuid(), ownerId, "DeadCat", Gender.Male, CoatColor.Orange, CatBreed.BritishShorthair, CatCharacter.Friendly, CatCoefficients.Default(), DateTimeOffset.UtcNow, new CatStateSnapshot(0, 100, 0, DateTimeOffset.UtcNow.AddHours(-1)), new Position(0, 0));
+
+        await _catRepo.AddAsync(aliveCat1);
+        await _catRepo.AddAsync(aliveCat2);
+        await _catRepo.AddAsync(deadCat);
+
+        var allActiveResult = await cafeService.GetActiveCatsAsync();
+        Assert.True(allActiveResult.IsSuccess);
+        Assert.Equal(2, allActiveResult.Value.Count);
+        Assert.DoesNotContain(allActiveResult.Value, c => c.Name == "DeadCat");
+
+        var paginatedResult = await cafeService.GetActiveCatsAsync(limit: 1, offset: 0);
+        Assert.True(paginatedResult.IsSuccess);
+        Assert.Single(paginatedResult.Value);
     }
 }

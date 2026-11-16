@@ -45,11 +45,10 @@ public class CafeService : ICafeService
         ));
     }
 
-    public async Task<Result<IReadOnlyList<CatDto>>> GetActiveCatsAsync(CancellationToken ct = default)
+    public async Task<Result<IReadOnlyList<CatDto>>> GetActiveCatsAsync(int? limit = null, int? offset = null, CancellationToken ct = default)
     {
-        var cats = await _catRepository.GetAllAsync(ct);
+        var cats = await _catRepository.GetActiveCatsAsync(limit, offset, ct);
         var activeCats = cats
-            .Where(c => c.IsAlive)
             .Select(c => c.ToDto())
             .ToList();
 

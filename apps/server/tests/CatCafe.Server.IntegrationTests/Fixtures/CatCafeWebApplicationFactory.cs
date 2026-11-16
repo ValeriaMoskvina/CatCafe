@@ -1,5 +1,6 @@
 using System.Net.Http.Headers;
 using CatCafe.Server.Application.Common.Security;
+using CatCafe.Server.Domain.Cats;
 using CatCafe.Server.Domain.Users;
 using CatCafe.Server.Domain.Users.Repositories;
 using CatCafe.Server.Infrastructure.Messaging;
@@ -34,6 +35,26 @@ public class SqliteTestModelCustomizer : ModelCustomizer
                 .HasDefaultValue(0u)
                 .ValueGeneratedOnAdd();
         });
+
+        modelBuilder.Entity<Cat>(b =>
+        {
+            b.Property<uint>("xmin")
+                .HasDefaultValue(0u)
+                .ValueGeneratedOnAdd();
+        });
+
+        foreach (var entityType in modelBuilder.Model.GetEntityTypes())
+        {
+            foreach (var property in entityType.GetProperties())
+            {
+                if (property.ClrType == typeof(DateTimeOffset))
+                {
+                    property.SetValueConverter(new Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<DateTimeOffset, long>(
+                        v => v.UtcTicks,
+                        v => new DateTimeOffset(v, TimeSpan.Zero)));
+                }
+            }
+        }
     }
 }
 

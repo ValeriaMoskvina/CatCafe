@@ -31,6 +31,27 @@ public class CatRepository : ICatRepository
         return await _dbContext.Cats.ToListAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<Cat>> GetActiveCatsAsync(int? limit = null, int? offset = null, CancellationToken cancellationToken = default)
+    {
+        IQueryable<Cat> query = _dbContext.Cats
+            .AsNoTracking()
+            .Where(c => c.State.Health > 0)
+            .OrderBy(c => c.Id);
+
+        if (offset.HasValue && offset.Value > 0)
+        {
+            query = query.Skip(offset.Value);
+        }
+
+        if (limit.HasValue && limit.Value > 0)
+        {
+            query = query.Take(limit.Value);
+        }
+
+        var cats = await query.ToListAsync(cancellationToken);
+        return cats.Where(c => c.IsAlive).ToList();
+    }
+
     public async Task<int> CountByOwnerIdAsync(Guid ownerId, CancellationToken cancellationToken = default)
     {
         return await _dbContext.Cats.CountAsync(c => c.OwnerId == ownerId, cancellationToken);

@@ -81,4 +81,17 @@ public class DatabaseModelNormalizationTests
         fromProvider!.Type.Should().Be(CharacterType.Aggressive);
         fromProvider.Name.Should().Be("Агрессивный");
     }
+
+    [Fact]
+    public void CatEntity_ShouldHaveConcurrencyToken_Configured()
+    {
+        using var dbContext = CreateDbContext();
+        var catEntity = dbContext.Model.FindEntityType(typeof(Cat));
+
+        catEntity.Should().NotBeNull();
+        var xminProp = catEntity!.FindProperty("xmin");
+        xminProp.Should().NotBeNull();
+        xminProp!.IsConcurrencyToken.Should().BeTrue();
+        xminProp.ValueGenerated.Should().Be(Microsoft.EntityFrameworkCore.Metadata.ValueGenerated.OnAddOrUpdate);
+    }
 }
