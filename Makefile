@@ -26,10 +26,10 @@ infra-down:
 	docker compose --env-file .env -f deployments/docker-compose.yml stop minio rabbitmq postgres
 
 observability-up:
-	docker compose --env-file .env -f deployments/docker-compose.yml up -d jaeger otel-collector prometheus elasticsearch kibana
+	docker compose --env-file .env -f deployments/docker-compose.yml up -d jaeger otel-collector prometheus elasticsearch kibana postgres-exporter
 
 observability-down:
-	docker compose --env-file .env -f deployments/docker-compose.yml stop jaeger otel-collector prometheus elasticsearch kibana
+	docker compose --env-file .env -f deployments/docker-compose.yml stop jaeger otel-collector prometheus elasticsearch kibana postgres-exporter
 
 logs:
 	docker compose --env-file .env -f deployments/docker-compose.yml logs -f
