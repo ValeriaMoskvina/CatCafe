@@ -8,7 +8,36 @@ public class OutboxMessage
     public DateTimeOffset OccurredOnUtc { get; set; }
     public DateTimeOffset? ProcessedOnUtc { get; set; }
     public string? Error { get; set; }
-    public int RetryCount { get; set; } = 0;
-    public bool IsDeadLetter { get; set; } = false;
-}
 
+    // State management
+    public OutboxStatus Status { get; set; } = OutboxStatus.Pending;
+    public int Attempts { get; set; } = 0;
+    public DateTimeOffset LastUpdatedUtc { get; set; } = DateTimeOffset.UtcNow;
+
+    // Lease mechanism
+    public string? LeasedBy { get; set; }
+    public DateTimeOffset? LeaseExpiresAtUtc { get; set; }
+
+    // Backward-compatibility helpers
+    public int RetryCount
+    {
+        get => Attempts;
+        set => Attempts = value;
+    }
+
+    public bool IsDeadLetter
+    {
+        get => Status == OutboxStatus.DeadLetter;
+        set
+        {
+            if (value)
+            {
+                Status = OutboxStatus.DeadLetter;
+            }
+            else if (Status == OutboxStatus.DeadLetter)
+            {
+                Status = OutboxStatus.Pending;
+            }
+        }
+    }
+}
