@@ -13,6 +13,7 @@ using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
+using Prometheus;
 using Serilog;
 using Serilog.Events;
 
@@ -225,6 +226,7 @@ builder.Services.AddInfrastructure(builder.Configuration);
 var app = builder.Build();
 
 app.UseMiddleware<CorrelationIdMiddleware>();
+app.UseMiddleware<HttpMetricsMiddleware>();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 
@@ -266,6 +268,7 @@ app.UseAuthorization();
 
 app.MapHealthChecks("/health/live");
 app.MapHealthChecks("/health/ready");
+app.MapMetrics("/metrics");
 
 app.MapControllers();
 app.MapHub<CafeHub>("/hubs/cafe");
