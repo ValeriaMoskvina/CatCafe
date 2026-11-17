@@ -43,7 +43,6 @@ jobs:
         run: |
           docker pull postgres:16-alpine
           docker pull rabbitmq:3.13-management-alpine
-          docker pull pgsty/minio:latest
           docker build -t catcafe-server:latest -f apps/server/Dockerfile .
           docker build -t catcafe-cats-brain:latest -f apps/cats-brain/Dockerfile .
           docker build -t catcafe-cats-worker:latest -f apps/cats-worker/Dockerfile .
@@ -51,7 +50,6 @@ jobs:
           docker save \
             postgres:16-alpine \
             rabbitmq:3.13-management-alpine \
-            pgsty/minio:latest \
             catcafe-server:latest \
             catcafe-cats-brain:latest \
             catcafe-cats-worker:latest \
@@ -95,7 +93,6 @@ jobs:
           echo "==> [3/3] Waiting for deployments to become ready..."
           kubectl -n catcafe rollout status deployment/postgres --timeout=180s
           kubectl -n catcafe rollout status deployment/rabbitmq --timeout=180s
-          kubectl -n catcafe rollout status deployment/minio --timeout=180s
           kubectl -n catcafe rollout status deployment/catcafe-server --timeout=180s
           kubectl -n catcafe rollout status deployment/catcafe-cats-brain --timeout=180s
           kubectl -n catcafe rollout status deployment/catcafe-cats-worker --timeout=180s
