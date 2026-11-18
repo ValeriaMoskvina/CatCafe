@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using CatCafe.Server.Application.Cats.DTOs;
 using CatCafe.Server.Application.Common.Interfaces;
 using CatCafe.Server.Application.Common.Models;
@@ -24,7 +25,12 @@ public class SignalRCatEventsBroadcaster : ICatEventsBroadcaster
 
     public Task BroadcastCatMovedAsync(ContractMovementDto movement, CancellationToken cancellationToken = default)
     {
-        return _hubContext.Clients.All.CatMoved(movement);
+        var activeTraceParent = Activity.Current?.Id;
+        var enrichedMovement = string.IsNullOrEmpty(movement.TraceParent) && !string.IsNullOrEmpty(activeTraceParent)
+            ? movement with { TraceParent = activeTraceParent }
+            : movement;
+
+        return _hubContext.Clients.All.CatMoved(enrichedMovement);
     }
 
     public Task BroadcastCatActionStartedAsync(CatActionDto action, CancellationToken cancellationToken = default)
