@@ -21,12 +21,18 @@ public class OutboxSaveChangesInterceptor : SaveChangesInterceptor
 
         if (domainEvents.Count > 0)
         {
+            var now = DateTimeOffset.UtcNow;
             var outboxMessages = domainEvents.Select(e => new OutboxMessage
             {
                 Id = Guid.NewGuid(),
                 Type = e.GetType().Name,
                 Content = JsonSerializer.Serialize((object)e),
-                OccurredOnUtc = DateTimeOffset.UtcNow
+                OccurredOnUtc = now,
+                Status = OutboxStatus.Pending,
+                Attempts = 0,
+                LastUpdatedUtc = now,
+                LeasedBy = null,
+                LeaseExpiresAtUtc = null
             }).ToList();
 
             context.Set<OutboxMessage>().AddRange(outboxMessages);
@@ -40,4 +46,3 @@ public class OutboxSaveChangesInterceptor : SaveChangesInterceptor
         return base.SavingChangesAsync(eventData, result, cancellationToken);
     }
 }
-
