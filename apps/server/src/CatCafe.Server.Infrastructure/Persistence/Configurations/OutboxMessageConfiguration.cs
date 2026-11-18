@@ -35,15 +35,33 @@ public class OutboxMessageConfiguration : IEntityTypeConfiguration<OutboxMessage
         builder.Property(o => o.Error)
             .HasColumnName("error");
 
-        builder.Property(o => o.RetryCount)
-            .HasColumnName("retry_count")
+        builder.Property(o => o.Status)
+            .HasColumnName("status")
+            .HasConversion<string>()
+            .HasMaxLength(32)
+            .IsRequired()
+            .HasDefaultValue(OutboxStatus.Pending);
+
+        builder.Property(o => o.Attempts)
+            .HasColumnName("attempts")
             .HasDefaultValue(0);
 
-        builder.Property(o => o.IsDeadLetter)
-            .HasColumnName("is_dead_letter")
-            .HasDefaultValue(false);
+        builder.Property(o => o.LastUpdatedUtc)
+            .HasColumnName("last_updated_utc")
+            .IsRequired();
 
-        builder.HasIndex(o => o.OccurredOnUtc)
-            .HasFilter("\"processed_on_utc\" IS NULL AND \"is_dead_letter\" = FALSE");
+        builder.Property(o => o.LeasedBy)
+            .HasColumnName("leased_by")
+            .HasMaxLength(128);
+
+        builder.Property(o => o.LeaseExpiresAtUtc)
+            .HasColumnName("lease_expires_at_utc");
+
+        builder.Ignore(o => o.RetryCount);
+        builder.Ignore(o => o.IsDeadLetter);
+
+        builder.HasIndex(o => new { o.Status, o.LeaseExpiresAtUtc, o.OccurredOnUtc })
+            .HasDatabaseName("IX_outbox_messages_status_lease")
+            .HasFilter("\"status\" IN ('Pending', 'Processing', 'Failed')");
     }
 }
