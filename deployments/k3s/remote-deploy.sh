@@ -27,11 +27,22 @@ gzip -dc "$IMAGES_ARCHIVE" | sudo k3s ctr -n k8s.io images import -
 rm -f "$IMAGES_ARCHIVE"
 
 echo "==> [2/3] Applying Kubernetes manifests..."
+existing_deploy=1
+if ! "${K3S_KUBECTL[@]}" -n catcafe get deployment catcafe-server >/dev/null 2>&1; then
+    existing_deploy=0
+fi
+
 "${K3S_KUBECTL[@]}" apply -k "$DEPLOY_DIR/deployments/k8s"
 
-for deployment in catcafe-server catcafe-cats-brain catcafe-cats-worker catcafe-frontend; do
-    "${K3S_KUBECTL[@]}" -n catcafe rollout restart "deployment/$deployment"
-done
+if [ "$existing_deploy" -eq 1 ]; then
+    for workload in postgres rabbitmq catcafe-server catcafe-cats-brain catcafe-cats-worker catcafe-frontend; do
+        "${K3S_KUBECTL[@]}" -n catcafe rollout status "deployment/$workload" --timeout=300s
+    done
+
+    for deployment in catcafe-server catcafe-cats-brain catcafe-cats-worker catcafe-frontend; do
+        "${K3S_KUBECTL[@]}" -n catcafe rollout restart "deployment/$deployment"
+    done
+fi
 
 echo "==> [3/3] Waiting for workloads to become ready..."
 for workload in postgres rabbitmq catcafe-server catcafe-cats-brain catcafe-cats-worker catcafe-frontend; do
