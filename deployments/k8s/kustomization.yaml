@@ -1,0 +1,16 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: catcafe
+
+resources:
+  - 00-namespace.yaml
+  - 01-secrets.yaml
+  - 02-configmaps.yaml
+  - 03-postgres.yaml
+  - 04-rabbitmq.yaml
+  - 06-server.yaml
+  - 07-cats-brain.yaml
+  - 08-cats-worker.yaml
+  - 09-frontend.yaml
+  - 10-ingress.yaml
