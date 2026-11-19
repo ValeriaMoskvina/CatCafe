@@ -1,6 +1,5 @@
 using CatCafe.Server.Infrastructure.Messaging;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -13,17 +12,30 @@ public class OutboxProcessorBackgroundService : BackgroundService
     private readonly ILogger<OutboxProcessorBackgroundService> _logger;
     public const int MaxRetryAttempts = 5;
 
+    public string WorkerId { get; }
+    public TimeSpan LeaseDuration { get; set; } = TimeSpan.FromSeconds(30);
+    public int BatchSize { get; set; } = 20;
+
     public OutboxProcessorBackgroundService(
         IServiceScopeFactory scopeFactory,
         ILogger<OutboxProcessorBackgroundService> logger)
+        : this(scopeFactory, logger, $"{Environment.MachineName}:{Environment.ProcessId}:{Guid.NewGuid():N}")
+    {
+    }
+
+    public OutboxProcessorBackgroundService(
+        IServiceScopeFactory scopeFactory,
+        ILogger<OutboxProcessorBackgroundService> logger,
+        string workerId)
     {
         _scopeFactory = scopeFactory;
         _logger = logger;
+        WorkerId = workerId;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        _logger.LogInformation("OutboxProcessorBackgroundService started.");
+        _logger.LogInformation("OutboxProcessorBackgroundService started for worker {WorkerId}.", WorkerId);
 
         while (!stoppingToken.IsCancellationRequested)
         {
@@ -45,12 +57,12 @@ public class OutboxProcessorBackgroundService : BackgroundService
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "An error occurred while processing outbox messages.");
+                _logger.LogError(ex, "An error occurred while processing outbox messages on worker {WorkerId}.", WorkerId);
                 await Task.Delay(2000, stoppingToken);
             }
         }
 
-        _logger.LogInformation("OutboxProcessorBackgroundService stopped.");
+        _logger.LogInformation("OutboxProcessorBackgroundService stopped for worker {WorkerId}.", WorkerId);
     }
 
     public async Task<int> ProcessBatchAsync(
@@ -59,27 +71,57 @@ public class OutboxProcessorBackgroundService : BackgroundService
         CancellationToken cancellationToken = default)
     {
         List<OutboxMessage> messages;
-        IDbContextTransaction? transaction = null;
+        var now = DateTimeOffset.UtcNow;
+        var leaseExpiresAt = now.Add(LeaseDuration);
 
         if (dbContext.Database.IsNpgsql())
         {
-            transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+            var pendingStatus = OutboxStatus.Pending.ToString();
+            var processingStatus = OutboxStatus.Processing.ToString();
+            var failedStatus = OutboxStatus.Failed.ToString();
+
             messages = await dbContext.OutboxMessages
                 .FromSqlRaw(@"
-                    SELECT * FROM ""outbox_messages""
-                    WHERE ""processed_on_utc"" IS NULL AND ""is_dead_letter"" = FALSE
-                    ORDER BY ""occurred_on_utc""
-                    LIMIT 20
-                    FOR UPDATE SKIP LOCKED")
+                    UPDATE ""outbox_messages""
+                    SET ""status"" = {0},
+                        ""leased_by"" = {1},
+                        ""lease_expires_at_utc"" = {2},
+                        ""attempts"" = ""attempts"" + 1,
+                        ""last_updated_utc"" = {3}
+                    WHERE ""id"" IN (
+                        SELECT ""id"" FROM ""outbox_messages""
+                        WHERE ""status"" = {4}
+                           OR (""status"" IN ({0}, {5}) AND ""lease_expires_at_utc"" < {3})
+                        ORDER BY ""occurred_on_utc"" ASC
+                        LIMIT {6}
+                        FOR UPDATE SKIP LOCKED
+                    )
+                    RETURNING *",
+                    processingStatus, WorkerId, leaseExpiresAt, now, pendingStatus, failedStatus, BatchSize)
                 .ToListAsync(cancellationToken);
         }
         else
         {
             messages = await dbContext.OutboxMessages
-                .Where(m => m.ProcessedOnUtc == null && !m.IsDeadLetter)
+                .Where(m => m.Status == OutboxStatus.Pending ||
+                           ((m.Status == OutboxStatus.Processing || m.Status == OutboxStatus.Failed) && m.LeaseExpiresAtUtc < now))
                 .OrderBy(m => m.OccurredOnUtc)
-                .Take(20)
+                .Take(BatchSize)
                 .ToListAsync(cancellationToken);
+
+            if (messages.Count > 0)
+            {
+                foreach (var message in messages)
+                {
+                    message.Status = OutboxStatus.Processing;
+                    message.LeasedBy = WorkerId;
+                    message.LeaseExpiresAtUtc = leaseExpiresAt;
+                    message.Attempts++;
+                    message.LastUpdatedUtc = now;
+                }
+
+                await dbContext.SaveChangesAsync(cancellationToken);
+            }
         }
 
         if (messages.Count > 0)
@@ -89,37 +131,38 @@ public class OutboxProcessorBackgroundService : BackgroundService
                 try
                 {
                     await publisher.PublishAsync(message.Type, message.Content, cancellationToken);
-                    message.ProcessedOnUtc = DateTimeOffset.UtcNow;
+                    var completionTime = DateTimeOffset.UtcNow;
+                    message.Status = OutboxStatus.Completed;
+                    message.ProcessedOnUtc = completionTime;
+                    message.LastUpdatedUtc = completionTime;
                     message.Error = null;
+                    message.LeasedBy = null;
+                    message.LeaseExpiresAtUtc = null;
                 }
                 catch (Exception ex)
                 {
-                    message.RetryCount++;
+                    var failureTime = DateTimeOffset.UtcNow;
+                    message.LastUpdatedUtc = failureTime;
                     message.Error = ex.Message;
-                    if (message.RetryCount >= MaxRetryAttempts)
+                    message.LeasedBy = null;
+
+                    if (message.Attempts >= MaxRetryAttempts)
                     {
-                        message.IsDeadLetter = true;
-                        _logger.LogError(ex, "Failed to publish outbox message {MessageId} of type {MessageType}. Max retries reached ({MaxRetries}), marked as dead-letter.", message.Id, message.Type, MaxRetryAttempts);
+                        message.Status = OutboxStatus.DeadLetter;
+                        message.LeaseExpiresAtUtc = null;
+                        _logger.LogError(ex, "Failed to publish outbox message {MessageId} of type {MessageType}. Max attempts reached ({MaxAttempts}), marked as dead-letter.", message.Id, message.Type, MaxRetryAttempts);
                     }
                     else
                     {
-                        _logger.LogWarning(ex, "Failed to publish outbox message {MessageId} of type {MessageType}. Retry {RetryCount}/{MaxRetries}.", message.Id, message.Type, message.RetryCount, MaxRetryAttempts);
+                        message.Status = OutboxStatus.Failed;
+                        var backoffSeconds = Math.Pow(2, message.Attempts);
+                        message.LeaseExpiresAtUtc = failureTime.AddSeconds(backoffSeconds);
+                        _logger.LogWarning(ex, "Failed to publish outbox message {MessageId} of type {MessageType}. Attempt {Attempts}/{MaxAttempts}. Retry scheduled after {BackoffSeconds}s.", message.Id, message.Type, message.Attempts, MaxRetryAttempts, backoffSeconds);
                     }
                 }
             }
 
             await dbContext.SaveChangesAsync(cancellationToken);
-            if (transaction != null)
-            {
-                await transaction.CommitAsync(cancellationToken);
-            }
-        }
-        else
-        {
-            if (transaction != null)
-            {
-                await transaction.CommitAsync(cancellationToken);
-            }
         }
 
         return messages.Count;
