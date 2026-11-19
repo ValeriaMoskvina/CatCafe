@@ -15,6 +15,21 @@ spec:
       labels:
         app.kubernetes.io/name: catcafe-cats-brain
     spec:
+      initContainers:
+        - name: wait-for-postgres
+          image: postgres:16-alpine
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - -c
+            - until pg_isready -h postgres -p 5432 -q; do sleep 1; done
+        - name: wait-for-rabbitmq
+          image: rabbitmq:3.13-management-alpine
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - -c
+            - until nc -z rabbitmq 5672; do sleep 1; done
       containers:
         - name: cats-brain
           image: catcafe-cats-brain:latest
