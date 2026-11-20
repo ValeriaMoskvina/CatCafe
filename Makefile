@@ -3,7 +3,7 @@ ifneq ($(wildcard .env),)
     export
 endif
 
-.PHONY: build start stop remove restart build-start clean-start infra-up infra-down logs test server-build server-run server-stop server-rm frontend-build frontend-run frontend-stop frontend-rm cats-worker-build cats-worker-run cats-worker-stop cats-worker-rm cats-brain-build cats-brain-run cats-brain-stop cats-brain-rm docker-compose-build docker-compose-up docker-compose-down docker-compose-rm
+.PHONY: build start stop remove restart build-start clean-start infra-up infra-down logs test server-build server-run server-stop server-rm frontend-build frontend-run frontend-stop frontend-rm cats-worker-build cats-worker-run cats-worker-stop cats-worker-rm cats-brain-build cats-brain-run cats-brain-stop cats-brain-rm docker-compose-build docker-compose-up docker-compose-down docker-compose-rm k8s-build k8s-up k8s-down k8s-status
 
 build: docker-compose-build
 
@@ -90,3 +90,18 @@ docker-compose-down:
 
 docker-compose-rm:
 	docker compose --env-file .env -f deployments/docker-compose.yml rm
+
+k8s-build:
+	docker build -t catcafe-server:latest -f apps/server/Dockerfile .
+	docker build -t catcafe-cats-brain:latest -f apps/cats-brain/Dockerfile .
+	docker build -t catcafe-cats-worker:latest -f apps/cats-worker/Dockerfile .
+	docker build -t catcafe-frontend:latest -f apps/frontend/Dockerfile .
+
+k8s-up:
+	kubectl apply -k deployments/k8s
+
+k8s-down:
+	kubectl delete -k deployments/k8s
+
+k8s-status:
+	kubectl -n catcafe get pods,svc,ingress,pvc

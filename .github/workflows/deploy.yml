@@ -4,14 +4,23 @@ on:
   push:
     branches:
       - main
+      - feature/k3s-yandex-cloud-deployment
   pull_request:
     branches:
       - main
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: catcafe-deploy
+  queue: max
+
 jobs:
   validate-infrastructure:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     steps:
       - uses: actions/checkout@v4
@@ -19,9 +28,95 @@ jobs:
       - name: Validate Docker Compose Configuration
         run: docker compose -f deployments/docker-compose.yml config
 
+      - name: Validate Kubernetes Manifests
+        run: kubectl kustomize deployments/k8s
+
       - name: Build All Microservice Containers
         run: |
           docker build -t catcafe-server -f apps/server/Dockerfile .
           docker build -t catcafe-cats-brain -f apps/cats-brain/Dockerfile .
           docker build -t catcafe-cats-worker -f apps/cats-worker/Dockerfile .
           docker build -t catcafe-frontend -f apps/frontend/Dockerfile .
+
+  deploy-to-k3s:
+    name: Deploy to Yandex Cloud K3s
+    needs: validate-infrastructure
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and Package Deployment Bundle
+        run: |
+          docker pull postgres:16-alpine
+          docker pull rabbitmq:3.13-management-alpine
+          docker build -t catcafe-server:latest -f apps/server/Dockerfile .
+          docker build -t catcafe-cats-brain:latest -f apps/cats-brain/Dockerfile .
+          docker build -t catcafe-cats-worker:latest -f apps/cats-worker/Dockerfile .
+          docker build -t catcafe-frontend:latest -f apps/frontend/Dockerfile .
+          mkdir -p "$RUNNER_TEMP/bundle/deployments/k3s"
+          cp -r deployments/k8s "$RUNNER_TEMP/bundle/deployments/"
+          cp deployments/k3s/install-k3s.sh deployments/k3s/wait-for-node.sh deployments/k3s/remote-deploy.sh "$RUNNER_TEMP/bundle/deployments/k3s/"
+          docker save \
+            postgres:16-alpine \
+            rabbitmq:3.13-management-alpine \
+            catcafe-server:latest \
+            catcafe-cats-brain:latest \
+            catcafe-cats-worker:latest \
+            catcafe-frontend:latest | gzip -1 > "$RUNNER_TEMP/bundle/images.tar.gz"
+          tar -czf "$RUNNER_TEMP/catcafe-bundle.tar.gz" -C "$RUNNER_TEMP/bundle" .
+
+      - name: Deploy to VM
+        env:
+          VM_IP: ${{ secrets.VM_IP }}
+          VM_USER: ${{ secrets.VM_USER }}
+          SSH_KEY: ${{ secrets.VM_SSH_KEY }}
+          VM_KNOWN_HOSTS: ${{ secrets.VM_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_KEY" | tr -d '\r' > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$VM_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+
+          SOCKET="$RUNNER_TEMP/catcafe-ssh.sock"
+          TARGET="$VM_USER@$VM_IP"
+          SSH_OPTS=(
+            -o BatchMode=yes
+            -o StrictHostKeyChecking=yes
+            -o UserKnownHostsFile="$HOME/.ssh/known_hosts"
+            -o ConnectTimeout=15
+            -o ServerAliveInterval=15
+            -o ServerAliveCountMax=3
+            -o ControlMaster=auto
+            -o ControlPath="$SOCKET"
+            -o ControlPersist=10m
+            -i "$HOME/.ssh/id_ed25519"
+          )
+
+          for attempt in $(seq 1 12); do
+            if ssh "${SSH_OPTS[@]}" -N -f "$TARGET"; then
+              echo "SSH connection established on attempt $attempt"
+              break
+            fi
+            if [ "$attempt" -eq 12 ]; then
+              echo "SSH connection to $TARGET failed after 12 attempts" >&2
+              exit 1
+            fi
+            sleep 10
+          done
+
+          trap 'ssh -O exit -o ControlPath="$SOCKET" "$TARGET" >/dev/null 2>&1 || true' EXIT
+
+          ssh "${SSH_OPTS[@]}" "$TARGET" 'mkdir -p "$HOME/CatCafeAPI" && rm -rf "$HOME/CatCafeAPI/deployments" && rm -f "$HOME/CatCafeAPI/images.tar.gz"'
+          scp \
+            -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
+            -o ControlPath="$SOCKET" \
+            -i "$HOME/.ssh/id_ed25519" \
+            "$RUNNER_TEMP/catcafe-bundle.tar.gz" "$TARGET:~/CatCafeAPI/bundle.tar.gz"
+          ssh "${SSH_OPTS[@]}" "$TARGET" 'cd "$HOME/CatCafeAPI" && tar -xzf bundle.tar.gz && rm -f bundle.tar.gz && bash deployments/k3s/remote-deploy.sh'

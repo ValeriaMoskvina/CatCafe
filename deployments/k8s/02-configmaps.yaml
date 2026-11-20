@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: catcafe-config
+  namespace: catcafe
+data:
+  RabbitMq__HostName: "rabbitmq"
+  RabbitMq__Port: "5672"
+  RabbitMq__ExchangeName: "catcafe.events"
+  ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=catcafe;Username=postgres;Password=postgres"
+  ASPNETCORE_ENVIRONMENT: "Production"
+  DOTNET_ENVIRONMENT: "Production"
