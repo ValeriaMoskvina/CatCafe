@@ -13,17 +13,30 @@ export const CatActionControls: React.FC = () => {
 
   const [isFeeding, setIsFeeding] = useState(false);
   const [isPetting, setIsPetting] = useState(false);
-  const [petCooldownRemaining, setPetCooldownRemaining] = useState(0);
+  const [cooldowns, setCooldowns] = useState<Record<string, number>>({});
 
   useEffect(() => {
-    if (petCooldownRemaining <= 0) return;
+    const hasActiveCooldown = Object.values(cooldowns).some((cd) => cd > 0);
+    if (!hasActiveCooldown) return;
 
     const interval = setInterval(() => {
-      setPetCooldownRemaining((prev) => Math.max(0, prev - 1));
+      setCooldowns((prev) => {
+        let changed = false;
+        const next: Record<string, number> = {};
+        for (const [id, cd] of Object.entries(prev)) {
+          if (cd > 0) {
+            next[id] = cd - 1;
+            changed = true;
+          } else {
+            next[id] = 0;
+          }
+        }
+        return changed ? next : prev;
+      });
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [petCooldownRemaining]);
+  }, [cooldowns]);
 
   if (!selectedCat) {
     return (
@@ -36,9 +49,10 @@ export const CatActionControls: React.FC = () => {
     );
   }
 
+  const cooldownRemaining = selectedCat ? (cooldowns[selectedCat.id] || 0) : 0;
   const isAlive = selectedCat.isAlive && selectedCat.state.health > 0;
-  const canFeed = isAlive && selectedCat.state.hunger >= APP_CONFIG.FEED_HUNGER_THRESHOLD && !isFeeding;
-  const canPet = isAlive && petCooldownRemaining === 0 && !isPetting;
+  const canFeed = isAlive && selectedCat.state.hunger >= APP_CONFIG.FEED_HUNGER_THRESHOLD && !isFeeding && cooldownRemaining === 0;
+  const canPet = isAlive && cooldownRemaining === 0 && !isPetting;
 
   const handleFeed = async () => {
     if (!canFeed) return;
@@ -46,6 +60,7 @@ export const CatActionControls: React.FC = () => {
     try {
       await catApi.feedCat(selectedCat.id);
       addEffect(selectedCat.id, 'food');
+      setCooldowns((prev) => ({ ...prev, [selectedCat.id]: APP_CONFIG.INTERACTION_COOLDOWN_SECONDS }));
       showToast({
         type: 'success',
         title: 'Ням-ням!',
@@ -63,7 +78,7 @@ export const CatActionControls: React.FC = () => {
     try {
       await catApi.petCat(selectedCat.id);
       addEffect(selectedCat.id, 'hearts');
-      setPetCooldownRemaining(APP_CONFIG.PET_COOLDOWN_SECONDS);
+      setCooldowns((prev) => ({ ...prev, [selectedCat.id]: APP_CONFIG.INTERACTION_COOLDOWN_SECONDS }));
       showToast({
         type: 'success',
         title: 'Мур-р-р!',
@@ -111,12 +126,12 @@ export const CatActionControls: React.FC = () => {
             isLoading={isPetting}
             leftIcon={<Heart size={14} />}
           >
-            {petCooldownRemaining > 0 ? `Кулдаун ${petCooldownRemaining}с` : 'Погладить'}
+            {cooldownRemaining > 0 ? `Кулдаун ${cooldownRemaining}с` : 'Погладить'}
           </Button>
-          {petCooldownRemaining > 0 && (
+          {cooldownRemaining > 0 && (
             <div className={styles.progressWrapper}>
               <ProgressBar
-                value={(petCooldownRemaining / APP_CONFIG.PET_COOLDOWN_SECONDS) * 100}
+                value={(cooldownRemaining / APP_CONFIG.INTERACTION_COOLDOWN_SECONDS) * 100}
                 variant="default"
                 size="sm"
               />
@@ -129,8 +144,8 @@ export const CatActionControls: React.FC = () => {
         <span className={styles.hint}>Действия недоступны для погибшего питомца</span>
       ) : selectedCat.state.hunger < APP_CONFIG.FEED_HUNGER_THRESHOLD ? (
         <span className={styles.hint}>Кот пока сыт (голод &lt; 10%)</span>
-      ) : petCooldownRemaining > 0 ? (
-        <span className={styles.hint}>Кот отдыхает после ласки ({petCooldownRemaining}с)</span>
+      ) : cooldownRemaining > 0 ? (
+        <span className={styles.hint}>Кот отдыхает после взаимодействия ({cooldownRemaining}с)</span>
       ) : null}
     </div>
   );

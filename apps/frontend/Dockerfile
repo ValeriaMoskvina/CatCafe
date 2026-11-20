@@ -5,6 +5,8 @@ COPY apps/frontend/package.json apps/frontend/package-lock.json ./
 RUN npm ci
 
 COPY apps/frontend/ ./
+ARG VITE_MAX_CATS_PER_USER=10
+ENV VITE_MAX_CATS_PER_USER=$VITE_MAX_CATS_PER_USER
 RUN npm run build
 
 FROM nginx:alpine AS runtime

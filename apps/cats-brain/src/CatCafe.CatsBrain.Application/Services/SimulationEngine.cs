@@ -72,6 +72,12 @@ public class SimulationEngine : ISimulationEngine, IDisposable
         await _lock.WaitAsync(cancellationToken);
         try
         {
+            if (_room.TryGetCat(@event.CatId, out _))
+            {
+                _logger.LogInformation("Cat {CatId} already present in simulation room, skipping duplicate registration", @event.CatId);
+                return;
+            }
+
             var cat = CatAgent.Create(
                 @event.CatId,
                 @event.Character,
