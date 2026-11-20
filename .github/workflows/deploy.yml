@@ -49,6 +49,12 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Build and Package Deployment Bundle
+        env:
+          POSTGRES_USER: ${{ secrets.POSTGRES_USER }}
+          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+          POSTGRES_DB: ${{ secrets.POSTGRES_DB }}
+          RABBITMQ_DEFAULT_USER: ${{ secrets.RABBITMQ_DEFAULT_USER }}
+          RABBITMQ_DEFAULT_PASS: ${{ secrets.RABBITMQ_DEFAULT_PASS }}
         run: |
           docker pull postgres:16-alpine
           docker pull rabbitmq:3.13-management-alpine
@@ -58,6 +64,15 @@ jobs:
           docker build -t catcafe-frontend:latest -f apps/frontend/Dockerfile .
           mkdir -p "$RUNNER_TEMP/bundle/deployments/k3s"
           cp -r deployments/k8s "$RUNNER_TEMP/bundle/deployments/"
+          kubectl create secret generic catcafe-secrets \
+            --namespace=catcafe \
+            --from-literal=POSTGRES_USER="$POSTGRES_USER" \
+            --from-literal=POSTGRES_PASSWORD="$POSTGRES_PASSWORD" \
+            --from-literal=POSTGRES_DB="$POSTGRES_DB" \
+            --from-literal=RABBITMQ_DEFAULT_USER="$RABBITMQ_DEFAULT_USER" \
+            --from-literal=RABBITMQ_DEFAULT_PASS="$RABBITMQ_DEFAULT_PASS" \
+            --from-literal=ConnectionStrings__DefaultConnection="Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}" \
+            --dry-run=client -o yaml > "$RUNNER_TEMP/bundle/deployments/k8s/01-secrets.yaml"
           cp deployments/k3s/install-k3s.sh deployments/k3s/wait-for-node.sh deployments/k3s/remote-deploy.sh "$RUNNER_TEMP/bundle/deployments/k3s/"
           docker save \
             postgres:16-alpine \
