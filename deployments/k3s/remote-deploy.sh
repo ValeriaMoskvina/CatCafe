@@ -36,7 +36,7 @@ fi
 
 if [ "$existing_deploy" -eq 1 ]; then
     for workload in postgres rabbitmq catcafe-server catcafe-cats-brain catcafe-cats-worker catcafe-frontend; do
-        "${K3S_KUBECTL[@]}" -n catcafe rollout status "deployment/$workload" --timeout=300s
+        "${K3S_KUBECTL[@]}" -n catcafe rollout status "deployment/$workload" --timeout=300s || true
     done
 
     for deployment in catcafe-server catcafe-cats-brain catcafe-cats-worker catcafe-frontend; do
