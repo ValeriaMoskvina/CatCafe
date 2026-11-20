@@ -60,3 +60,7 @@ done
 echo "==> Deployment completed successfully!"
 "${K3S_KUBECTL[@]}" -n catcafe get all
 "${K3S_KUBECTL[@]}" -n catcafe get ingress
+echo "==> Server logs:"
+"${K3S_KUBECTL[@]}" -n catcafe logs deployment/catcafe-server --tail=100 || true
+echo "==> Postgres logs:"
+"${K3S_KUBECTL[@]}" -n catcafe logs deployment/postgres --tail=50 || true
