@@ -22,7 +22,6 @@ public class OutboxProcessorBackgroundServiceTests
     [Fact]
     public async Task ProcessBatchAsync_WhenPublishSucceeds_MarksMessageAsProcessed()
     {
-
         var dbName = Guid.NewGuid().ToString();
         using var db = CreateDbContext(dbName);
         var msgId = Guid.NewGuid();
@@ -40,7 +39,13 @@ public class OutboxProcessorBackgroundServiceTests
 
         var publisherMock = new Mock<IRabbitMqPublisher>();
         publisherMock
-            .Setup(p => p.PublishAsync(message.Type, message.Content, It.IsAny<CancellationToken>()))
+            .Setup(p => p.PublishAsync(
+                message.Type,
+                message.Content,
+                message.TraceParent,
+                message.TraceState,
+                message.CorrelationId,
+                It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
 
         var serviceScopeFactoryMock = new Mock<IServiceScopeFactory>();
@@ -55,13 +60,70 @@ public class OutboxProcessorBackgroundServiceTests
         updated.ProcessedOnUtc.Should().NotBeNull();
         updated.Error.Should().BeNull();
         updated.IsDeadLetter.Should().BeFalse();
-        publisherMock.Verify(p => p.PublishAsync(message.Type, message.Content, It.IsAny<CancellationToken>()), Times.Once);
+        publisherMock.Verify(p => p.PublishAsync(
+            message.Type,
+            message.Content,
+            message.TraceParent,
+            message.TraceState,
+            message.CorrelationId,
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task ProcessBatchAsync_WhenMessageHasTraceContext_PropagatesToPublisher()
+    {
+        var dbName = Guid.NewGuid().ToString();
+        using var db = CreateDbContext(dbName);
+        var msgId = Guid.NewGuid();
+        var traceParent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+        var traceState = "rojo=1";
+        var correlationId = "test-corr-id";
+
+        var message = new OutboxMessage
+        {
+            Id = msgId,
+            Type = "CatCreatedDomainEvent",
+            Content = "{}",
+            OccurredOnUtc = DateTimeOffset.UtcNow,
+            RetryCount = 0,
+            IsDeadLetter = false,
+            TraceParent = traceParent,
+            TraceState = traceState,
+            CorrelationId = correlationId
+        };
+        db.OutboxMessages.Add(message);
+        await db.SaveChangesAsync();
+
+        var publisherMock = new Mock<IRabbitMqPublisher>();
+        publisherMock
+            .Setup(p => p.PublishAsync(
+                message.Type,
+                message.Content,
+                traceParent,
+                traceState,
+                correlationId,
+                It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+
+        var processor = new OutboxProcessorBackgroundService(
+            new Mock<IServiceScopeFactory>().Object,
+            NullLogger<OutboxProcessorBackgroundService>.Instance);
+
+        var processed = await processor.ProcessBatchAsync(db, publisherMock.Object);
+
+        processed.Should().Be(1);
+        publisherMock.Verify(p => p.PublishAsync(
+            message.Type,
+            message.Content,
+            traceParent,
+            traceState,
+            correlationId,
+            It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
     public async Task ProcessBatchAsync_WhenPublishFails_IncrementsRetryCountAndSetsError()
     {
-
         var dbName = Guid.NewGuid().ToString();
         using var db = CreateDbContext(dbName);
         var msgId = Guid.NewGuid();
@@ -79,7 +141,13 @@ public class OutboxProcessorBackgroundServiceTests
 
         var publisherMock = new Mock<IRabbitMqPublisher>();
         publisherMock
-            .Setup(p => p.PublishAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Setup(p => p.PublishAsync(
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<string?>(),
+                It.IsAny<string?>(),
+                It.IsAny<string?>(),
+                It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("RabbitMQ connection refused"));
 
         var processor = new OutboxProcessorBackgroundService(
@@ -99,7 +167,6 @@ public class OutboxProcessorBackgroundServiceTests
     [Fact]
     public async Task ProcessBatchAsync_WhenRetryCountReachesMax_MarksMessageAsDeadLetter()
     {
-
         var dbName = Guid.NewGuid().ToString();
         using var db = CreateDbContext(dbName);
         var msgId = Guid.NewGuid();
@@ -117,7 +184,13 @@ public class OutboxProcessorBackgroundServiceTests
 
         var publisherMock = new Mock<IRabbitMqPublisher>();
         publisherMock
-            .Setup(p => p.PublishAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Setup(p => p.PublishAsync(
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<string?>(),
+                It.IsAny<string?>(),
+                It.IsAny<string?>(),
+                It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("Persistent broker crash"));
 
         var processor = new OutboxProcessorBackgroundService(
@@ -136,7 +209,6 @@ public class OutboxProcessorBackgroundServiceTests
     [Fact]
     public async Task ProcessBatchAsync_DeadLetteredMessages_AreSkippedByProcessor()
     {
-
         var dbName = Guid.NewGuid().ToString();
         using var db = CreateDbContext(dbName);
         var poisonPillId = Guid.NewGuid();
@@ -165,7 +237,13 @@ public class OutboxProcessorBackgroundServiceTests
 
         var publisherMock = new Mock<IRabbitMqPublisher>();
         publisherMock
-            .Setup(p => p.PublishAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Setup(p => p.PublishAsync(
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<string?>(),
+                It.IsAny<string?>(),
+                It.IsAny<string?>(),
+                It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
 
         var processor = new OutboxProcessorBackgroundService(
@@ -175,7 +253,7 @@ public class OutboxProcessorBackgroundServiceTests
         var processed = await processor.ProcessBatchAsync(db, publisherMock.Object);
 
         processed.Should().Be(1);
-        publisherMock.Verify(p => p.PublishAsync("NormalEvent", "{}", It.IsAny<CancellationToken>()), Times.Once);
-        publisherMock.Verify(p => p.PublishAsync("PoisonPillEvent", It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        publisherMock.Verify(p => p.PublishAsync("NormalEvent", "{}", It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Once);
+        publisherMock.Verify(p => p.PublishAsync("PoisonPillEvent", It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 }

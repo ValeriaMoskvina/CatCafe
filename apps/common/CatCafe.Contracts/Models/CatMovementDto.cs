@@ -7,4 +7,5 @@ public sealed record CatMovementDto(
     PositionDto TargetPosition,
     float Speed,
     DateTimeOffset StartedAt,
-    Guid CatId = default);
+    Guid CatId = default,
+    string? TraceParent = null);

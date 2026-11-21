@@ -32,7 +32,6 @@ public class RabbitMqPublisherTests
     [Fact]
     public async Task PublishAsync_WhenCatCreatedDomainEvent_PublishesCatCreatedIntegrationEvent()
     {
-
         var catId = Guid.NewGuid();
         var ownerId = Guid.NewGuid();
         var domainEvent = new CatCreatedDomainEvent(
@@ -63,13 +62,13 @@ public class RabbitMqPublisherTests
                 e.Coefficients.Tactility == 1.5f &&
                 e.InitialPosition.X == 12.5f &&
                 e.InitialPosition.Y == 25.0f),
+            It.IsAny<IPipe<PublishContext<CatCreatedIntegrationEvent>>>(),
             It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
     public async Task PublishAsync_WhenCatFedDomainEvent_PublishesCatFedIntegrationEvent()
     {
-
         var catId = Guid.NewGuid();
         var userId = Guid.NewGuid();
         var domainEvent = new CatFedDomainEvent(catId, userId, DateTimeOffset.UtcNow);
@@ -81,13 +80,13 @@ public class RabbitMqPublisherTests
             It.Is<CatFedIntegrationEvent>(e =>
                 e.CatId == catId &&
                 e.UserId == userId),
+            It.IsAny<IPipe<PublishContext<CatFedIntegrationEvent>>>(),
             It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
     public async Task PublishAsync_WhenCatPettedDomainEvent_PublishesCatPettedIntegrationEvent()
     {
-
         var catId = Guid.NewGuid();
         var userId = Guid.NewGuid();
         var domainEvent = new CatPettedDomainEvent(catId, userId, DateTimeOffset.UtcNow);
@@ -99,15 +98,48 @@ public class RabbitMqPublisherTests
             It.Is<CatPettedIntegrationEvent>(e =>
                 e.CatId == catId &&
                 e.UserId == userId),
+            It.IsAny<IPipe<PublishContext<CatPettedIntegrationEvent>>>(),
             It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task PublishAsync_WithTraceContext_SetsHeadersOnPublishContext()
+    {
+        var domainEvent = new CatFedDomainEvent(Guid.NewGuid(), Guid.NewGuid(), DateTimeOffset.UtcNow);
+        var content = JsonSerializer.Serialize(domainEvent, SerializerOptions);
+        var traceParent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+        var traceState = "congo=t61rcWkgMzE";
+        var correlationId = Guid.NewGuid().ToString();
+
+        IPipe<PublishContext<CatFedIntegrationEvent>>? capturedPipe = null;
+        _publishEndpointMock
+            .Setup(x => x.Publish(
+                It.IsAny<CatFedIntegrationEvent>(),
+                It.IsAny<IPipe<PublishContext<CatFedIntegrationEvent>>>(),
+                It.IsAny<CancellationToken>()))
+            .Callback<CatFedIntegrationEvent, IPipe<PublishContext<CatFedIntegrationEvent>>, CancellationToken>((_, pipe, _) => capturedPipe = pipe)
+            .Returns(Task.CompletedTask);
+
+        await _publisher.PublishAsync(nameof(CatFedDomainEvent), content, traceParent, traceState, correlationId);
+
+        capturedPipe.Should().NotBeNull();
+        var publishContextMock = new Mock<PublishContext<CatFedIntegrationEvent>>();
+        var headersMock = new Mock<SendHeaders>();
+        publishContextMock.SetupGet(c => c.Headers).Returns(headersMock.Object);
+
+        await capturedPipe!.Send(publishContextMock.Object);
+
+        headersMock.Verify(h => h.Set("traceparent", traceParent), Times.Once);
+        headersMock.Verify(h => h.Set("tracestate", traceState), Times.Once);
+        headersMock.Verify(h => h.Set("x-correlation-id", correlationId), Times.Once);
     }
 
     [Fact]
     public async Task PublishAsync_WhenUnknownEvent_DoesNotPublish()
     {
-
         await _publisher.PublishAsync("SomeOtherUnknownEvent", "{}");
 
         _publishEndpointMock.Verify(x => x.Publish(It.IsAny<object>(), It.IsAny<CancellationToken>()), Times.Never);
+        _publishEndpointMock.Verify(x => x.Publish(It.IsAny<object>(), It.IsAny<IPipe<PublishContext<object>>>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 }

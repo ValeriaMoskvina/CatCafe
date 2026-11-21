@@ -26,7 +26,8 @@ public sealed record CatMovementDto(
     Position StartPosition,
     Position TargetPosition,
     float Speed,
-    DateTimeOffset StartedAt
+    DateTimeOffset StartedAt,
+    string? TraceParent = null
 );
 
 public sealed record CatStateDto(

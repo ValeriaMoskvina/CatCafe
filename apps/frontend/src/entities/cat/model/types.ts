@@ -13,6 +13,8 @@ export interface CatMovement {
   targetPosition: Vector2D;
   speed: number;
   startedAt: string | number;
+  catId?: string;
+  traceParent?: string;
 }
 
 export interface CatCoefficients {

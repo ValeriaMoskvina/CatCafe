@@ -53,7 +53,8 @@ public class CatTrajectoryChangedConsumer(
             message.TargetPosition,
             message.Speed,
             message.StartedAt,
-            message.CatId);
+            message.CatId,
+            System.Diagnostics.Activity.Current?.Id);
 
         await broadcaster.BroadcastCatMovedAsync(movementDto, context.CancellationToken);
     }

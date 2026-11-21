@@ -2,11 +2,73 @@ using CatCafe.CatsBrain.Application;
 using CatCafe.CatsBrain.Application.Configuration;
 using CatCafe.CatsBrain.Host;
 using CatCafe.CatsBrain.Host.Configuration;
+using CatCafe.CatsBrain.Host.Logging;
 using CatCafe.CatsBrain.Infrastructure;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using OpenTelemetry.Resources;
+using OpenTelemetry.Trace;
+using Prometheus;
+using Serilog;
+using Serilog.Events;
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.Host.UseSerilog((context, services, configuration) =>
+{
+    var env = context.HostingEnvironment.EnvironmentName;
+    var version = typeof(Program).Assembly.GetName().Version?.ToString() ?? "1.0.0";
+
+    configuration
+        .MinimumLevel.Information()
+        .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
+        .MinimumLevel.Override("Microsoft.Hosting.Lifetime", LogEventLevel.Information)
+        .MinimumLevel.Override("System", LogEventLevel.Warning)
+        .Enrich.FromLogContext()
+        .WriteTo.Console(new CatCafeJsonFormatter("catcafe-cats-brain", version, env));
+});
+
+var otlpEndpoint = builder.Configuration["Otel:Endpoint"]
+    ?? Environment.GetEnvironmentVariable("OTEL_EXPORTER_OTLP_ENDPOINT")
+    ?? "http://localhost:4317";
+
+builder.Services.AddOpenTelemetry()
+    .ConfigureResource(resource => resource
+        .AddService(
+            serviceName: "catcafe-cats-brain",
+            serviceVersion: typeof(Program).Assembly.GetName().Version?.ToString() ?? "1.0.0")
+        .AddAttributes(new Dictionary<string, object>
+        {
+            ["deployment.environment"] = builder.Environment.EnvironmentName
+        }))
+    .WithTracing(tracing =>
+    {
+        tracing
+            .AddAspNetCoreInstrumentation(options =>
+            {
+                options.Filter = httpContext => !httpContext.Request.Path.StartsWithSegments("/health");
+                options.RecordException = true;
+            })
+            .AddHttpClientInstrumentation()
+            .AddSource("MassTransit")
+            .AddSource("CatCafe.CatsBrain");
+
+        if (builder.Environment.IsDevelopment())
+        {
+            tracing.SetSampler(new AlwaysOnSampler());
+        }
+        else
+        {
+            tracing.SetSampler(new ParentBasedSampler(new TraceIdRatioBasedSampler(0.2)));
+        }
+
+        tracing.AddOtlpExporter(options =>
+        {
+            options.Endpoint = new Uri(otlpEndpoint);
+            options.Protocol = OpenTelemetry.Exporter.OtlpExportProtocol.Grpc;
+        });
+    });
 
 builder.Services.Configure<SimulationOptions>(builder.Configuration.GetSection(SimulationOptions.SectionName));
 builder.Services.Configure<FeatureFlagsOptions>(builder.Configuration.GetSection(FeatureFlagsOptions.SectionName));
@@ -19,5 +81,8 @@ var app = builder.Build();
 
 app.MapHealthChecks("/health/live");
 app.MapHealthChecks("/health/ready");
+app.MapMetrics("/metrics");
 
 await app.RunAsync();
+
+public partial class Program { }

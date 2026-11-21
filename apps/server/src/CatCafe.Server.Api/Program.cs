@@ -3,6 +3,7 @@ using CatCafe.Contracts;
 using CatCafe.Contracts.Events;
 using CatCafe.Contracts.Models;
 using CatCafe.Server.Api.Filters;
+using CatCafe.Server.Api.Logging;
 using CatCafe.Server.Api.Middleware;
 using CatCafe.Server.Application;
 using CatCafe.Server.Application.Configuration;
@@ -15,9 +16,72 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
+using OpenTelemetry.Resources;
+using OpenTelemetry.Trace;
+using Prometheus;
+using Serilog;
+using Serilog.Events;
 
 var builder = WebApplication.CreateBuilder(args);
-builder.Logging.ClearProviders();
+
+builder.Host.UseSerilog((context, services, configuration) =>
+{
+    var env = context.HostingEnvironment.EnvironmentName;
+    var version = typeof(Program).Assembly.GetName().Version?.ToString() ?? "1.0.0";
+
+    configuration
+        .MinimumLevel.Information()
+        .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
+        .MinimumLevel.Override("Microsoft.Hosting.Lifetime", LogEventLevel.Information)
+        .MinimumLevel.Override("System", LogEventLevel.Warning)
+        .Enrich.FromLogContext()
+        .WriteTo.Console(new CatCafeJsonFormatter("catcafe-server", version, env));
+});
+
+var otlpEndpoint = builder.Configuration["Otel:Endpoint"]
+    ?? Environment.GetEnvironmentVariable("OTEL_EXPORTER_OTLP_ENDPOINT")
+    ?? "http://localhost:4317";
+
+builder.Services.AddOpenTelemetry()
+    .ConfigureResource(resource => resource
+        .AddService(
+            serviceName: "catcafe-server",
+            serviceVersion: typeof(Program).Assembly.GetName().Version?.ToString() ?? "1.0.0")
+        .AddAttributes(new Dictionary<string, object>
+        {
+            ["deployment.environment"] = builder.Environment.EnvironmentName
+        }))
+    .WithTracing(tracing =>
+    {
+        tracing
+            .AddAspNetCoreInstrumentation(options =>
+            {
+                options.Filter = httpContext => !httpContext.Request.Path.StartsWithSegments("/health");
+                options.RecordException = true;
+            })
+            .AddHttpClientInstrumentation(options =>
+            {
+                options.RecordException = true;
+            })
+            .AddSource("MassTransit")
+            .AddSource("Npgsql")
+            .AddSource("CatCafe.Server");
+
+        if (builder.Environment.IsDevelopment())
+        {
+            tracing.SetSampler(new AlwaysOnSampler());
+        }
+        else
+        {
+            tracing.SetSampler(new ParentBasedSampler(new TraceIdRatioBasedSampler(0.2)));
+        }
+
+        tracing.AddOtlpExporter(options =>
+        {
+            options.Endpoint = new Uri(otlpEndpoint);
+            options.Protocol = OpenTelemetry.Exporter.OtlpExportProtocol.Grpc;
+        });
+    });
 
 builder.Services.AddControllers(options =>
 {
@@ -168,6 +232,8 @@ builder.Services.AddInfrastructure(builder.Configuration);
 
 var app = builder.Build();
 
+app.UseMiddleware<CorrelationIdMiddleware>();
+app.UseMiddleware<HttpMetricsMiddleware>();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 
@@ -209,6 +275,7 @@ app.UseAuthorization();
 
 app.MapHealthChecks("/health/live");
 app.MapHealthChecks("/health/ready");
+app.MapMetrics("/metrics");
 
 app.MapControllers();
 app.MapHub<CafeHub>("/hubs/cafe");

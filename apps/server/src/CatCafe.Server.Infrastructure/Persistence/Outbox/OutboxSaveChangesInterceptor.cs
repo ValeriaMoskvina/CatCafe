@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using CatCafe.Server.Domain.Common;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -21,12 +22,20 @@ public class OutboxSaveChangesInterceptor : SaveChangesInterceptor
 
         if (domainEvents.Count > 0)
         {
+            var currentActivity = Activity.Current;
+            var traceParent = currentActivity?.Id;
+            var traceState = currentActivity?.TraceStateString;
+            var correlationId = currentActivity?.GetBaggageItem("correlation_id");
+
             var outboxMessages = domainEvents.Select(e => new OutboxMessage
             {
                 Id = Guid.NewGuid(),
                 Type = e.GetType().Name,
                 Content = JsonSerializer.Serialize((object)e),
-                OccurredOnUtc = DateTimeOffset.UtcNow
+                OccurredOnUtc = DateTimeOffset.UtcNow,
+                TraceParent = traceParent,
+                TraceState = traceState,
+                CorrelationId = correlationId
             }).ToList();
 
             context.Set<OutboxMessage>().AddRange(outboxMessages);
@@ -40,4 +49,3 @@ public class OutboxSaveChangesInterceptor : SaveChangesInterceptor
         return base.SavingChangesAsync(eventData, result, cancellationToken);
     }
 }
-
