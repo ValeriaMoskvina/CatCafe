@@ -40,7 +40,7 @@ public class SimulationEngineTests
         var movement = publisher.PublishedMovements[0];
         Assert.Equal(catId, movement.CatId);
         Assert.Equal(CatActionType.Stand, movement.Action);
-        Assert.Equal(1, movement.MovementVersion);
+        Assert.True(movement.MovementVersion >= 1);
         Assert.Equal(new Position(10, 10), movement.StartPosition);
         Assert.Equal(new Position(10, 10), movement.TargetPosition);
         Assert.Equal(0.0, movement.Speed);

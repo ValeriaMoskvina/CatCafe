@@ -35,7 +35,8 @@ public class CatAgent
         CatCharacter character,
         CatCoefficients coefficients,
         Position? initialPosition = null,
-        DateTimeOffset? now = null)
+        DateTimeOffset? now = null,
+        long? initialMovementVersion = null)
     {
         if (id == Guid.Empty)
         {
@@ -49,20 +50,21 @@ public class CatAgent
 
         var currentTime = now ?? DateTimeOffset.UtcNow;
         var spawnPosition = initialPosition ?? Position.DefaultStart;
+        var version = initialMovementVersion ?? 1;
 
         var agent = new CatAgent
         {
             Id = id,
             Character = character,
             Coefficients = coefficients,
-            MovementVersion = 1,
+            MovementVersion = version,
             CurrentAction = CatActionType.Stand,
             RendezvousState = RendezvousState.None,
             EngagedWithCatId = null,
             RendezvousPoint = null,
             ActionStartedAt = currentTime,
             ActionExpiresAt = null,
-            Movement = CatMovement.Standing(spawnPosition, currentTime, 1)
+            Movement = CatMovement.Standing(spawnPosition, currentTime, version)
         };
 
         return agent;
