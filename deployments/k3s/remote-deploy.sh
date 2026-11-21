@@ -9,7 +9,9 @@ on_error() {
     echo "==> Deployment failed, collecting diagnostics..."
     "${K3S_KUBECTL[@]}" -n catcafe get pods -o wide || true
     "${K3S_KUBECTL[@]}" -n catcafe describe pods || true
+    "${K3S_KUBECTL[@]}" -n catcafe logs deployment/catcafe-server --tail=100 || true
     "${K3S_KUBECTL[@]}" -n catcafe logs deployment/postgres --tail=100 || true
+    "${K3S_KUBECTL[@]}" -n catcafe logs deployment/rabbitmq --tail=100 || true
 }
 trap on_error ERR
 
@@ -35,20 +37,34 @@ fi
 "${K3S_KUBECTL[@]}" apply -k "$DEPLOY_DIR/deployments/k8s"
 
 if [ "$existing_deploy" -eq 1 ]; then
-    for workload in postgres rabbitmq catcafe-server catcafe-cats-brain catcafe-cats-worker catcafe-frontend; do
-        "${K3S_KUBECTL[@]}" -n catcafe rollout status "deployment/$workload" --timeout=300s
-    done
-
-    for deployment in catcafe-server catcafe-cats-brain catcafe-cats-worker catcafe-frontend; do
-        "${K3S_KUBECTL[@]}" -n catcafe rollout restart "deployment/$deployment"
+    for deployment in postgres rabbitmq catcafe-server catcafe-cats-brain catcafe-cats-worker catcafe-frontend; do
+        "${K3S_KUBECTL[@]}" -n catcafe rollout restart "deployment/$deployment" || true
     done
 fi
 
 echo "==> [3/3] Waiting for workloads to become ready..."
-for workload in postgres rabbitmq catcafe-server catcafe-cats-brain catcafe-cats-worker catcafe-frontend; do
-    "${K3S_KUBECTL[@]}" -n catcafe rollout status "deployment/$workload" --timeout=300s
+for workload in postgres rabbitmq; do
+    "${K3S_KUBECTL[@]}" -n catcafe rollout status "deployment/$workload" --timeout=180s
+done
+
+if [ "$existing_deploy" -eq 1 ]; then
+    pg_user=$("${K3S_KUBECTL[@]}" -n catcafe get secret catcafe-secrets -o jsonpath='{.data.POSTGRES_USER}' | base64 -d)
+    pg_pass=$("${K3S_KUBECTL[@]}" -n catcafe get secret catcafe-secrets -o jsonpath='{.data.POSTGRES_PASSWORD}' | base64 -d)
+    "${K3S_KUBECTL[@]}" -n catcafe exec deployment/postgres -- psql -U "$pg_user" -d postgres -c "ALTER USER \"$pg_user\" WITH PASSWORD '$pg_pass';" 2>/dev/null || true
+
+    for deployment in catcafe-server catcafe-cats-brain catcafe-cats-worker; do
+        "${K3S_KUBECTL[@]}" -n catcafe rollout restart "deployment/$deployment" || true
+    done
+fi
+
+for workload in catcafe-server catcafe-cats-brain catcafe-cats-worker catcafe-frontend; do
+    "${K3S_KUBECTL[@]}" -n catcafe rollout status "deployment/$workload" --timeout=180s
 done
 
 echo "==> Deployment completed successfully!"
 "${K3S_KUBECTL[@]}" -n catcafe get all
 "${K3S_KUBECTL[@]}" -n catcafe get ingress
+echo "==> Server logs:"
+"${K3S_KUBECTL[@]}" -n catcafe logs deployment/catcafe-server --tail=100 || true
+echo "==> Postgres logs:"
+"${K3S_KUBECTL[@]}" -n catcafe logs deployment/postgres --tail=50 || true

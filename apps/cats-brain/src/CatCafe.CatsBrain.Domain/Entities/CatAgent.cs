@@ -264,7 +264,13 @@ public class CatAgent
         StartWalking(meetingPoint, speed, now);
     }
 
-    public void StartEngagement(CatActionType engagementType, DateTimeOffset now, TimeSpan duration, Guid? partnerId = null, Random? random = null)
+    public void StartEngagement(
+        CatActionType engagementType,
+        DateTimeOffset now,
+        TimeSpan duration,
+        Guid? partnerId = null,
+        Random? random = null,
+        CombatDamageSettings damageSettings = default)
     {
         if (duration <= TimeSpan.Zero)
         {
@@ -309,8 +315,7 @@ public class CatAgent
             switch (engagementType)
             {
                 case CatActionType.Fight:
-                    var rng = random ?? Random.Shared;
-                    var healthDamage = (double)rng.Next(10, 26);
+                    var healthDamage = damageSettings.CalculateDamage(random);
                     _domainEvents.Add(new CatVitalsEffectDomainEvent(Id, "FightDamage", -healthDamage, 5.0, -10.0, now, CurrentActionId));
                     break;
                 case CatActionType.Lick:
@@ -391,10 +396,10 @@ public class CatAgent
 
     public void Tick(DateTimeOffset now)
     {
-        Tick(now, RoomBounds.Default);
+        Tick(now, RoomBounds.Default, 1.0);
     }
 
-    public void Tick(DateTimeOffset now, RoomBounds bounds)
+    public void Tick(DateTimeOffset now, RoomBounds bounds, double speedMultiplier = 1.0)
     {
         if (CurrentAction == CatActionType.Walk)
         {
@@ -423,7 +428,7 @@ public class CatAgent
 
             if (RendezvousState == RendezvousState.None && (!ActionExpiresAt.HasValue || now >= ActionExpiresAt.Value))
             {
-                StartWalkingToRandomTarget(bounds, now);
+                StartWalkingToRandomTarget(bounds, now, speedMultiplier: speedMultiplier);
             }
         }
         else if (CurrentAction == CatActionType.Pet || CurrentAction == CatActionType.Eat)
@@ -455,7 +460,7 @@ public class CatAgent
         _domainEvents.Clear();
     }
 
-    private void StartWalkingToRandomTarget(RoomBounds bounds, DateTimeOffset now, Random? random = null)
+    private void StartWalkingToRandomTarget(RoomBounds bounds, DateTimeOffset now, Random? random = null, double speedMultiplier = 1.0)
     {
         var rng = random ?? Random.Shared;
         var currentPos = Movement.CalculateCurrentPosition(now);
@@ -470,15 +475,17 @@ public class CatAgent
             attempts++;
         } while (attempts < 5 && target.DistanceTo(currentPos) < 2.0);
 
-        var speed = CalculateSpeed(rng);
+        var speed = CalculateSpeed(rng, speedMultiplier);
         StartWalking(target, speed, now);
     }
 
-    private double CalculateSpeed(Random? random = null)
+    private double CalculateSpeed(Random? random = null, double speedMultiplier = 1.0)
     {
         var rng = random ?? Random.Shared;
         var (min, max) = GetSpeedRange(Character);
-        return min + rng.NextDouble() * (max - min);
+        var baseSpeed = min + rng.NextDouble() * (max - min);
+        var multiplier = speedMultiplier > 0.0 ? speedMultiplier : 1.0;
+        return baseSpeed * multiplier;
     }
 
     private TimeSpan CalculateStandDuration(Random? random = null)

@@ -6,8 +6,6 @@ metadata:
 data:
   rabbitmq.conf: |
     management.load_definitions = /etc/rabbitmq/definitions.json
-    default_user = catcafe
-    default_pass = catcafe_pass
   definitions.json: |
     {
       "rabbit_version": "3.13.0",
@@ -19,8 +17,8 @@ data:
       ],
       "users": [
         {
-          "name": "catcafe",
-          "password_hash": "EjRWeNoEcUBAwk5pTjumwl/3pBlrJdwyCA1lm2Qa56AFKL+Z",
+          "name": "__RABBITMQ_USER__",
+          "password_hash": "__RABBITMQ_HASH__",
           "hashing_algorithm": "rabbit_password_hashing_sha256",
           "tags": [
             "administrator"
@@ -29,7 +27,7 @@ data:
       ],
       "permissions": [
         {
-          "user": "catcafe",
+          "user": "__RABBITMQ_USER__",
           "vhost": "/",
           "configure": ".*",
           "write": ".*",
@@ -254,6 +252,8 @@ metadata:
     app.kubernetes.io/name: rabbitmq
 spec:
   replicas: 1
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app.kubernetes.io/name: rabbitmq

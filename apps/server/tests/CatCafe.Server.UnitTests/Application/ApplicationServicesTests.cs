@@ -2,6 +2,7 @@ using CatCafe.Server.Application.Cafe.Services;
 using CatCafe.Server.Application.Cats.DTOs;
 using CatCafe.Server.Application.Cats.Services;
 using CatCafe.Server.Application.Common.Security;
+using CatCafe.Server.Application.Configuration;
 using CatCafe.Server.Application.Users.DTOs;
 using CatCafe.Server.Application.Users.Services;
 using CatCafe.Server.Domain.Cats;
@@ -14,6 +15,7 @@ using CatCafe.Server.Domain.Common.Results;
 using CatCafe.Server.Domain.Maps;
 using CatCafe.Server.Domain.Maps.Repositories;
 using CatCafe.Server.Domain.Users;
+using CatCafe.Server.Domain.Users.Errors;
 using CatCafe.Server.Domain.Users.Repositories;
 
 namespace CatCafe.Server.UnitTests.Application;
@@ -178,6 +180,54 @@ public class ApplicationServicesTests
 
         var c4Retry = await catService.CreateCatAsync(userId, new CreateCatRequest("Pushok", Gender.Male, CatBreed.MaineCoon, CoatColor.Grey, CharacterType.Friendly));
         Assert.True(c4Retry.IsSuccess);
+    }
+
+    [Fact]
+    public async Task CatService_CreateCat_WhenIncreasedCatLimitFeatureFlagEnabled_AllowsCreatingMoreCats()
+    {
+        var userService = new UserService(_userRepo, _uow, _hasher, _tokenService);
+        var regResult = await userService.RegisterAsync(new RegisterUserRequest("Charlie", "charlie@catcafe.local", "securepassword123"));
+        var userId = regResult.Value.UserId;
+
+        var featureFlags = Microsoft.Extensions.Options.Options.Create(new FeatureFlagsOptions
+        {
+            IncreasedCatLimit = true,
+            IncreasedMaxCatsPerUser = 5
+        });
+        var catService = new CatService(_catRepo, _userRepo, _catCreationService, _uow, featureFlags: featureFlags);
+
+        for (var i = 1; i <= 5; i++)
+        {
+            var res = await catService.CreateCatAsync(userId, new CreateCatRequest($"Cat{i}", Gender.Male, CatBreed.BritishShorthair, CoatColor.Black, CharacterType.Friendly));
+            Assert.True(res.IsSuccess);
+        }
+
+        var extra = await catService.CreateCatAsync(userId, new CreateCatRequest("ExtraCat", Gender.Male, CatBreed.BritishShorthair, CoatColor.Black, CharacterType.Friendly));
+        Assert.True(extra.IsFailure);
+        Assert.Equal(UserErrors.CatLimitExceeded, extra.Error);
+    }
+
+    [Fact]
+    public async Task CatService_CreateCat_WhenConfiguredViaCatOptions_RespectsCustomLimit()
+    {
+        var userService = new UserService(_userRepo, _uow, _hasher, _tokenService);
+        var regResult = await userService.RegisterAsync(new RegisterUserRequest("Dave", "dave@catcafe.local", "securepassword123"));
+        var userId = regResult.Value.UserId;
+
+        var catOptions = Microsoft.Extensions.Options.Options.Create(new CatOptions
+        {
+            MaxAllowedPerUser = 2
+        });
+        var catService = new CatService(_catRepo, _userRepo, _catCreationService, _uow, catOptions: catOptions);
+
+        var c1 = await catService.CreateCatAsync(userId, new CreateCatRequest("Cat1", Gender.Male, CatBreed.BritishShorthair, CoatColor.Black, CharacterType.Friendly));
+        var c2 = await catService.CreateCatAsync(userId, new CreateCatRequest("Cat2", Gender.Male, CatBreed.BritishShorthair, CoatColor.Black, CharacterType.Friendly));
+        var c3 = await catService.CreateCatAsync(userId, new CreateCatRequest("Cat3", Gender.Male, CatBreed.BritishShorthair, CoatColor.Black, CharacterType.Friendly));
+
+        Assert.True(c1.IsSuccess);
+        Assert.True(c2.IsSuccess);
+        Assert.True(c3.IsFailure);
+        Assert.Equal(UserErrors.CatLimitExceeded, c3.Error);
     }
 
     [Fact]

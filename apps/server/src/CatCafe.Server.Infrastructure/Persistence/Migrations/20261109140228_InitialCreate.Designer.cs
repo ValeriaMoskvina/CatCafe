@@ -13,7 +13,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace CatCafe.Server.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(CatCafeDbContext))]
-    [Migration("20261107133000_InitialCreate")]
+    [Migration("20261109140228_InitialCreate")]
     partial class InitialCreate
     {
 

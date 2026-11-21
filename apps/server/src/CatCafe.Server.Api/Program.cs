@@ -1,11 +1,16 @@
 using System.Text;
+using CatCafe.Contracts;
+using CatCafe.Contracts.Events;
+using CatCafe.Contracts.Models;
 using CatCafe.Server.Api.Filters;
 using CatCafe.Server.Api.Middleware;
 using CatCafe.Server.Application;
+using CatCafe.Server.Application.Configuration;
 using CatCafe.Server.Domain.Maps;
 using CatCafe.Server.Infrastructure;
 using CatCafe.Server.Infrastructure.Hubs;
 using CatCafe.Server.Infrastructure.Persistence;
+using MassTransit;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -156,6 +161,8 @@ builder.Services.AddSwaggerGen(options =>
     });
 });
 
+builder.Services.Configure<CatOptions>(builder.Configuration.GetSection(CatOptions.SectionName));
+builder.Services.Configure<FeatureFlagsOptions>(builder.Configuration.GetSection(FeatureFlagsOptions.SectionName));
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 
@@ -205,6 +212,58 @@ app.MapHealthChecks("/health/ready");
 
 app.MapControllers();
 app.MapHub<CafeHub>("/hubs/cafe");
+
+app.Lifetime.ApplicationStarted.Register(() =>
+{
+    _ = Task.Run(async () =>
+    {
+        try
+        {
+            using var scope = app.Services.CreateScope();
+            var dbContext = scope.ServiceProvider.GetRequiredService<CatCafeDbContext>();
+            var publishEndpoint = scope.ServiceProvider.GetRequiredService<IPublishEndpoint>();
+            var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
+
+            var aliveCats = await dbContext.Cats
+                .AsNoTracking()
+                .Where(c => c.State.Health > 0 && (c.State.DeathTime == default || c.State.DeathTime > DateTimeOffset.UtcNow))
+                .ToListAsync();
+
+            if (aliveCats.Count > 0)
+            {
+                logger.LogInformation("Startup: republishing CatCreatedIntegrationEvent for {Count} alive cats to RabbitMQ...", aliveCats.Count);
+                foreach (var cat in aliveCats)
+                {
+                    var integrationEvent = new CatCreatedIntegrationEvent(
+                        EventId: Guid.NewGuid(),
+                        CatId: cat.Id,
+                        OwnerId: cat.OwnerId,
+                        Name: cat.Name,
+                        Breed: cat.Breed.ToString(),
+                        CoatColor: cat.Color.ToString(),
+                        Gender: cat.Gender.ToString(),
+                        Character: cat.Character.Type.ToString(),
+                        Coefficients: new CatCoefficientsDto(
+                            cat.Coefficients.Tactility,
+                            cat.Coefficients.Happiness,
+                            cat.Coefficients.Satiety),
+                        InitialPosition: new PositionDto(
+                            cat.CurrentPosition.X,
+                            cat.CurrentPosition.Y),
+                        OccurredOn: cat.Birthday);
+
+                    await publishEndpoint.Publish(integrationEvent, ctx => ctx.SetRoutingKey(EventRoutingKeys.CatCreated));
+                }
+                logger.LogInformation("Startup: successfully republished CatCreatedIntegrationEvent for alive cats.");
+            }
+        }
+        catch (Exception ex)
+        {
+            var logger = app.Services.GetRequiredService<ILogger<Program>>();
+            logger.LogError(ex, "Startup: error while republishing alive cats to RabbitMQ.");
+        }
+    });
+});
 
 app.Run();
 

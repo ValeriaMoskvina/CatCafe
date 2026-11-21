@@ -26,4 +26,8 @@
     <ProjectReference Include="..\..\src\CatCafe.CatsBrain.Application\CatCafe.CatsBrain.Application.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Reference Include="Microsoft.Extensions.Options" />
+  </ItemGroup>
+
 </Project>

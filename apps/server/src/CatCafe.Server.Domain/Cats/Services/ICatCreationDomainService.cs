@@ -15,5 +15,6 @@ public interface ICatCreationDomainService
         CatBreed breed,
         CatCharacter character,
         CatCoefficients? coefficients = null,
-        Position? initialPosition = null);
+        Position? initialPosition = null,
+        int maxCatsAllowed = User.MaxCatsAllowed);
 }

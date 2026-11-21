@@ -95,7 +95,7 @@ public class Room
         }
     }
 
-    public void CheckEncounters(DateTimeOffset now)
+    public void CheckEncounters(DateTimeOffset now, CombatDamageSettings damageSettings = default)
     {
         var eligibleCats = _cats.Values
             .Where(c => c.RendezvousState == RendezvousState.None &&
@@ -128,8 +128,8 @@ public class Room
                 {
                     var (action, duration) = CatAgent.ResolveEncounter(catA.Character, catB.Character);
 
-                    catA.StartEngagement(action, now, duration, catB.Id);
-                    catB.StartEngagement(action, now, duration, catA.Id);
+                    catA.StartEngagement(action, now, duration, catB.Id, random: null, damageSettings);
+                    catB.StartEngagement(action, now, duration, catA.Id, random: null, damageSettings);
 
                     engagedIds.Add(catA.Id);
                     engagedIds.Add(catB.Id);
@@ -139,7 +139,7 @@ public class Room
         }
     }
 
-    public void Tick(DateTimeOffset now)
+    public void Tick(DateTimeOffset now, double speedMultiplier = 1.0)
     {
         foreach (var cat in _cats.Values)
         {
@@ -160,7 +160,7 @@ public class Room
                 }
             }
 
-            cat.Tick(now, Bounds);
+            cat.Tick(now, Bounds, speedMultiplier);
         }
     }
 

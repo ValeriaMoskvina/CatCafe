@@ -35,11 +35,12 @@ public class User : AggregateRoot<Guid>
         PasswordHash = passwordHash ?? throw new ArgumentNullException(nameof(passwordHash));
     }
 
-    public bool CanAddCat() => _catIds.Count < MaxCatsAllowed;
+    public bool CanAddCat(int maxAllowed = MaxCatsAllowed) =>
+        _catIds.Count < (maxAllowed > 0 ? maxAllowed : MaxCatsAllowed);
 
-    public Result AddCat(Guid catId)
+    public Result AddCat(Guid catId, int maxAllowed = MaxCatsAllowed)
     {
-        if (!CanAddCat())
+        if (!CanAddCat(maxAllowed))
         {
             return Result.Failure(UserErrors.CatLimitExceeded);
         }
