@@ -73,6 +73,9 @@ jobs:
             --from-literal=RABBITMQ_DEFAULT_PASS="$RABBITMQ_DEFAULT_PASS" \
             --from-literal=ConnectionStrings__DefaultConnection="Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}" \
             --dry-run=client -o yaml > "$RUNNER_TEMP/bundle/deployments/k8s/01-secrets.yaml"
+          RMQ_HASH=$(python3 -c 'import base64, hashlib, os, sys; salt = os.urandom(4); print(base64.b64encode(salt + hashlib.sha256(salt + sys.argv[1].encode("utf-8")).digest()).decode("utf-8"))' "$RABBITMQ_DEFAULT_PASS")
+          sed -i "s/__RABBITMQ_USER__/$RABBITMQ_DEFAULT_USER/g" "$RUNNER_TEMP/bundle/deployments/k8s/04-rabbitmq.yaml"
+          sed -i "s|__RABBITMQ_HASH__|$RMQ_HASH|g" "$RUNNER_TEMP/bundle/deployments/k8s/04-rabbitmq.yaml"
           cp deployments/k3s/install-k3s.sh deployments/k3s/wait-for-node.sh deployments/k3s/remote-deploy.sh "$RUNNER_TEMP/bundle/deployments/k3s/"
           docker save \
             postgres:16-alpine \
