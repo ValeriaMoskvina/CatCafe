@@ -29,6 +29,20 @@ spec:
       labels:
         app.kubernetes.io/name: postgres
     spec:
+      initContainers:
+        - name: fix-wal
+          image: postgres:16-alpine
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - -c
+            - |
+              if [ -d /var/lib/postgresql/data/pgdata ]; then
+                su-exec postgres pg_resetwal -f /var/lib/postgresql/data/pgdata || su postgres -c "pg_resetwal -f /var/lib/postgresql/data/pgdata" || true
+              fi
+          volumeMounts:
+            - name: postgres-data
+              mountPath: /var/lib/postgresql/data
       containers:
         - name: postgres
           image: postgres:16-alpine
