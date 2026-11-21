@@ -66,11 +66,24 @@ export function getSignalRConnection(): signalR.HubConnection {
 
   hubConnection.on(
     'CatMoved',
-    (catIdOrMovement: string | (CatMovement & { catId?: string }), maybeMovement?: CatMovement) => {
+    (catIdOrMovement: string | (CatMovement & { catId?: string; traceParent?: string }), maybeMovement?: CatMovement) => {
+      let movement: (CatMovement & { catId?: string; traceParent?: string }) | undefined;
+      let catId: string | undefined;
+
       if (typeof catIdOrMovement === 'string' && maybeMovement) {
-        useCatStore.getState().updateMovement(catIdOrMovement, maybeMovement);
+        catId = catIdOrMovement;
+        movement = maybeMovement;
       } else if (typeof catIdOrMovement === 'object' && catIdOrMovement.catId) {
-        useCatStore.getState().updateMovement(catIdOrMovement.catId, catIdOrMovement);
+        catId = catIdOrMovement.catId;
+        movement = catIdOrMovement;
+      }
+
+      if (catId && movement) {
+        const traceParent = movement.traceParent || (movement as any).TraceParent;
+        if (traceParent) {
+          console.info(`[SignalR] CatMoved received for cat ${catId} with traceParent: ${traceParent}`);
+        }
+        useCatStore.getState().updateMovement(catId, movement);
       }
     }
   );

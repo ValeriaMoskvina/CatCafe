@@ -3,7 +3,7 @@ ifneq ($(wildcard .env),)
     export
 endif
 
-.PHONY: build start stop remove restart build-start clean-start infra-up infra-down logs test server-build server-run server-stop server-rm frontend-build frontend-run frontend-stop frontend-rm cats-worker-build cats-worker-run cats-worker-stop cats-worker-rm cats-brain-build cats-brain-run cats-brain-stop cats-brain-rm docker-compose-build docker-compose-up docker-compose-down docker-compose-rm k8s-build k8s-up k8s-down k8s-status
+.PHONY: build start stop remove restart build-start clean-start infra-up infra-down observability-up observability-down logs test server-build server-run server-stop server-rm frontend-build frontend-run frontend-stop frontend-rm cats-worker-build cats-worker-run cats-worker-stop cats-worker-rm cats-brain-build cats-brain-run cats-brain-stop cats-brain-rm docker-compose-build docker-compose-up docker-compose-down docker-compose-rm k8s-build k8s-up k8s-down k8s-status
 
 build: docker-compose-build
 
@@ -20,10 +20,16 @@ build-start: docker-compose-build docker-compose-up
 clean-start: infra-up docker-compose-build docker-compose-up
 
 infra-up:
-	docker compose --env-file .env -f deployments/docker-compose.yml up -d minio rabbitmq postgres
+	docker compose --env-file .env -f deployments/docker-compose.yml up -d rabbitmq postgres
 
 infra-down:
-	docker compose --env-file .env -f deployments/docker-compose.yml stop minio rabbitmq postgres
+	docker compose --env-file .env -f deployments/docker-compose.yml stop rabbitmq postgres
+
+observability-up:
+	docker compose --env-file .env -f deployments/docker-compose.yml up -d jaeger otel-collector prometheus elasticsearch kibana postgres-exporter grafana
+
+observability-down:
+	docker compose --env-file .env -f deployments/docker-compose.yml stop jaeger otel-collector prometheus elasticsearch kibana postgres-exporter grafana
 
 logs:
 	docker compose --env-file .env -f deployments/docker-compose.yml logs -f

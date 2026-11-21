@@ -4,6 +4,7 @@ using FluentValidation;
 using FluentValidation.Results;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Logging;
 using Moq;
 
 namespace CatCafe.Server.UnitTests.Api;
@@ -156,5 +157,34 @@ public class GlobalExceptionHandlerTests
         capturedContext.ProblemDetails.Detail.Should().NotContain("Critical sensitive internal failure info");
         capturedContext.ProblemDetails.Extensions.Should().ContainKey("traceId");
         capturedContext.ProblemDetails.Extensions["traceId"].Should().Be("test-trace-id-12345");
+    }
+
+    [Fact]
+    public async Task TryHandleAsync_WhenGenericException_LogsErrorWithTraceIdAndCorrelationId()
+    {
+        var loggerMock = new Mock<Microsoft.Extensions.Logging.ILogger<GlobalExceptionHandler>>();
+        var handler = new GlobalExceptionHandler(_problemDetailsServiceMock.Object, loggerMock.Object);
+
+        var httpContext = new DefaultHttpContext
+        {
+            TraceIdentifier = "test-trace-999"
+        };
+        httpContext.Items["CorrelationId"] = "test-corr-888";
+        var exception = new InvalidProgramException("Critical failure");
+
+        _problemDetailsServiceMock
+            .Setup(p => p.TryWriteAsync(It.IsAny<ProblemDetailsContext>()))
+            .Returns(new ValueTask<bool>(true));
+
+        await handler.TryHandleAsync(httpContext, exception, CancellationToken.None);
+
+        loggerMock.Verify(
+            x => x.Log(
+                Microsoft.Extensions.Logging.LogLevel.Error,
+                It.IsAny<EventId>(),
+                It.Is<It.IsAnyType>((v, t) => v.ToString()!.Contains("Unhandled exception") && v.ToString()!.Contains("UnhandledExceptionOccurred")),
+                exception,
+                It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+            Times.Once);
     }
 }

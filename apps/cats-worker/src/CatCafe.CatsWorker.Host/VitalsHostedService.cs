@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using CatCafe.CatsWorker.Application.Ports;
+using CatCafe.Contracts.Observability;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
@@ -32,6 +34,9 @@ public class VitalsHostedService : BackgroundService
             var deltaTime = now - lastTickTime;
             lastTickTime = now;
 
+            var stopwatch = Stopwatch.StartNew();
+            string status = "success";
+
             try
             {
                 await _vitalsEngine.TickAsync(deltaTime, now, stoppingToken);
@@ -42,7 +47,15 @@ public class VitalsHostedService : BackgroundService
             }
             catch (Exception ex)
             {
+                status = "error";
                 _logger.LogError(ex, "Error while ticking cat vitals");
+            }
+            finally
+            {
+                stopwatch.Stop();
+                CatCafeMetrics.BackgroundTaskDurationSeconds
+                    .WithLabels("vitals_tick", status)
+                    .Observe(stopwatch.Elapsed.TotalSeconds);
             }
         }
 

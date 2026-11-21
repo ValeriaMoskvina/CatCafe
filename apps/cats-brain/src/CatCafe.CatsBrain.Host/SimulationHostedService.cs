@@ -1,5 +1,7 @@
+using System.Diagnostics;
 using CatCafe.CatsBrain.Application.Ports;
 using CatCafe.CatsBrain.Host.Configuration;
+using CatCafe.Contracts.Observability;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -32,6 +34,9 @@ public class SimulationHostedService : BackgroundService
 
         while (!stoppingToken.IsCancellationRequested && await timer.WaitForNextTickAsync(stoppingToken))
         {
+            var stopwatch = Stopwatch.StartNew();
+            string status = "success";
+
             try
             {
                 await _simulationEngine.TickAsync(DateTimeOffset.UtcNow, stoppingToken);
@@ -42,7 +47,15 @@ public class SimulationHostedService : BackgroundService
             }
             catch (Exception ex)
             {
+                status = "error";
                 _logger.LogError(ex, "Simulation tick error");
+            }
+            finally
+            {
+                stopwatch.Stop();
+                CatCafeMetrics.BackgroundTaskDurationSeconds
+                    .WithLabels("simulation_tick", status)
+                    .Observe(stopwatch.Elapsed.TotalSeconds);
             }
         }
 

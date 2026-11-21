@@ -57,6 +57,18 @@ public class OutboxMessageConfiguration : IEntityTypeConfiguration<OutboxMessage
         builder.Property(o => o.LeaseExpiresAtUtc)
             .HasColumnName("lease_expires_at_utc");
 
+        builder.Property(o => o.TraceParent)
+            .HasColumnName("trace_parent")
+            .HasMaxLength(128);
+
+        builder.Property(o => o.TraceState)
+            .HasColumnName("trace_state")
+            .HasMaxLength(256);
+
+        builder.Property(o => o.CorrelationId)
+            .HasColumnName("correlation_id")
+            .HasMaxLength(64);
+
         builder.Ignore(o => o.RetryCount);
         builder.Ignore(o => o.IsDeadLetter);
 
