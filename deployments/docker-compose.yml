@@ -327,6 +327,7 @@ services:
     restart: unless-stopped
     environment:
       - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
+      - NODE_OPTIONS=--max-old-space-size=800
     ports:
       - "${KIBANA_PORT:-5601}:5601"
     depends_on:
@@ -335,8 +336,8 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '0.5'
-          memory: 512M
+          cpus: '1.0'
+          memory: 1024M
     networks:
       - catcafe-net
 

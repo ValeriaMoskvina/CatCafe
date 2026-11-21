@@ -1,9 +1,13 @@
+using CatCafe.Server.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
 namespace CatCafe.Server.Infrastructure.Persistence.Migrations
 {
+    [DbContext(typeof(CatCafeDbContext))]
+    [Migration("20261123160000_AddOutboxTraceContext")]
     public partial class AddOutboxTraceContext : Migration
     {
         protected override void Up(MigrationBuilder migrationBuilder)
