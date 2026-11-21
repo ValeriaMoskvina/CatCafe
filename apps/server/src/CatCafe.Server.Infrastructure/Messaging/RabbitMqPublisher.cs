@@ -17,7 +17,13 @@ public class RabbitMqPublisher(IPublishEndpoint publishEndpoint, ILogger<RabbitM
         Converters = { new JsonStringEnumConverter() }
     };
 
-    public async Task PublishAsync(string eventType, string content, CancellationToken cancellationToken = default)
+    public async Task PublishAsync(
+        string eventType,
+        string content,
+        string? traceParent = null,
+        string? traceState = null,
+        string? correlationId = null,
+        CancellationToken cancellationToken = default)
     {
         try
         {
@@ -46,7 +52,7 @@ public class RabbitMqPublisher(IPublishEndpoint publishEndpoint, ILogger<RabbitM
                                 domainEvent.InitialPosition.Y),
                             OccurredOn: domainEvent.OccurredOn);
 
-                        await publishEndpoint.Publish(integrationEvent, cancellationToken);
+                        await PublishWithHeadersAsync(integrationEvent, traceParent, traceState, correlationId, cancellationToken);
                         logger.LogInformation("Published CatCreatedIntegrationEvent for cat {CatId} to RabbitMQ.", domainEvent.CatId);
                     }
                     break;
@@ -57,7 +63,7 @@ public class RabbitMqPublisher(IPublishEndpoint publishEndpoint, ILogger<RabbitM
                     var integrationEvent = JsonSerializer.Deserialize<CatCreatedIntegrationEvent>(content, SerializerOptions);
                     if (integrationEvent != null)
                     {
-                        await publishEndpoint.Publish(integrationEvent, cancellationToken);
+                        await PublishWithHeadersAsync(integrationEvent, traceParent, traceState, correlationId, cancellationToken);
                         logger.LogInformation("Published CatCreatedIntegrationEvent for cat {CatId} to RabbitMQ.", integrationEvent.CatId);
                     }
                     break;
@@ -74,7 +80,7 @@ public class RabbitMqPublisher(IPublishEndpoint publishEndpoint, ILogger<RabbitM
                             UserId: domainEvent.UserId,
                             OccurredOn: domainEvent.OccurredOn);
 
-                        await publishEndpoint.Publish(integrationEvent, cancellationToken);
+                        await PublishWithHeadersAsync(integrationEvent, traceParent, traceState, correlationId, cancellationToken);
                         logger.LogInformation("Published CatFedIntegrationEvent for cat {CatId} to RabbitMQ.", domainEvent.CatId);
                     }
                     break;
@@ -85,7 +91,7 @@ public class RabbitMqPublisher(IPublishEndpoint publishEndpoint, ILogger<RabbitM
                     var integrationEvent = JsonSerializer.Deserialize<CatFedIntegrationEvent>(content, SerializerOptions);
                     if (integrationEvent != null)
                     {
-                        await publishEndpoint.Publish(integrationEvent, cancellationToken);
+                        await PublishWithHeadersAsync(integrationEvent, traceParent, traceState, correlationId, cancellationToken);
                         logger.LogInformation("Published CatFedIntegrationEvent for cat {CatId} to RabbitMQ.", integrationEvent.CatId);
                     }
                     break;
@@ -102,7 +108,7 @@ public class RabbitMqPublisher(IPublishEndpoint publishEndpoint, ILogger<RabbitM
                             UserId: domainEvent.UserId,
                             OccurredOn: domainEvent.OccurredOn);
 
-                        await publishEndpoint.Publish(integrationEvent, cancellationToken);
+                        await PublishWithHeadersAsync(integrationEvent, traceParent, traceState, correlationId, cancellationToken);
                         logger.LogInformation("Published CatPettedIntegrationEvent for cat {CatId} to RabbitMQ.", domainEvent.CatId);
                     }
                     break;
@@ -113,7 +119,7 @@ public class RabbitMqPublisher(IPublishEndpoint publishEndpoint, ILogger<RabbitM
                     var integrationEvent = JsonSerializer.Deserialize<CatPettedIntegrationEvent>(content, SerializerOptions);
                     if (integrationEvent != null)
                     {
-                        await publishEndpoint.Publish(integrationEvent, cancellationToken);
+                        await PublishWithHeadersAsync(integrationEvent, traceParent, traceState, correlationId, cancellationToken);
                         logger.LogInformation("Published CatPettedIntegrationEvent for cat {CatId} to RabbitMQ.", integrationEvent.CatId);
                     }
                     break;
@@ -129,5 +135,29 @@ public class RabbitMqPublisher(IPublishEndpoint publishEndpoint, ILogger<RabbitM
             logger.LogError(ex, "Failed to publish outbox event {EventType}", eventType);
             throw;
         }
+    }
+
+    private Task PublishWithHeadersAsync<T>(
+        T integrationEvent,
+        string? traceParent,
+        string? traceState,
+        string? correlationId,
+        CancellationToken cancellationToken) where T : class
+    {
+        return publishEndpoint.Publish(integrationEvent, (PublishContext<T> ctx) =>
+        {
+            if (!string.IsNullOrWhiteSpace(traceParent))
+            {
+                ctx.Headers.Set("traceparent", traceParent);
+            }
+            if (!string.IsNullOrWhiteSpace(traceState))
+            {
+                ctx.Headers.Set("tracestate", traceState);
+            }
+            if (!string.IsNullOrWhiteSpace(correlationId))
+            {
+                ctx.Headers.Set("x-correlation-id", correlationId);
+            }
+        }, cancellationToken);
     }
 }

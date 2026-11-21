@@ -1,0 +1,56 @@
+groups:
+  - name: catcafe-alerts
+    rules:
+      - alert: HighHttp5xxRate
+        expr: (sum(rate(http_requests_total{status_code=~"5.."}[5m])) / sum(rate(http_requests_total[5m]))) > 0.05
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "High HTTP 5xx error rate detected"
+          description: "More than 5% of HTTP requests ended with 5xx error in the last 5 minutes. Check DB health and GlobalExceptionHandler logs."
+
+      - alert: HighHttpLatencyP95
+        expr: histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[5m])) by (le, route)) > 1.0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High HTTP P95 latency"
+          description: "95% of requests to route {{ $labels.route }} exceed 1 second. Target SLO: p95 < 300ms."
+
+      - alert: RabbitMqQueueBacklog
+        expr: rabbitmq_queue_messages_ready > 200
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "RabbitMQ queue backlog high"
+          description: "Queue {{ $labels.queue }} has more than 200 ready messages waiting. Possible worker stall."
+
+      - alert: DeadLetterQueueNotEmpty
+        expr: rabbitmq_queue_messages_ready{queue=~".*dlq"} > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Dead Letter Queue is not empty"
+          description: "Queue {{ $labels.queue }} contains messages that exceeded 5 retry attempts. Manual inspection required."
+
+      - alert: OutboxProcessorLagging
+        expr: tasks_pending{status="ready"} > 100
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Outbox processor lagging"
+          description: "Outbox table contains more than 100 unprocessed messages. Outbox processor cannot keep up with publish load."
+
+      - alert: SimulationTickOverrun
+        expr: histogram_quantile(0.95, sum(rate(background_task_duration_seconds_bucket{task_name="simulation_tick"}[5m])) by (le)) > 0.45
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Simulation tick overrun"
+          description: "Simulation tick duration exceeds 450ms while timer interval is 500ms. Risk of timer queue accumulation."

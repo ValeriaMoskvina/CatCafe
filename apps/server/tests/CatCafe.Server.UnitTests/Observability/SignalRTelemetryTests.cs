@@ -1,0 +1,166 @@
+using System.Diagnostics;
+using System.Text.Json;
+using CatCafe.Contracts.Models;
+using CatCafe.Server.Application.Common.Interfaces;
+using CatCafe.Server.Infrastructure.Broadcasting;
+using CatCafe.Server.Infrastructure.Hubs;
+using FluentAssertions;
+using Microsoft.AspNetCore.SignalR;
+using Microsoft.Extensions.Logging;
+using Moq;
+using Xunit;
+
+namespace CatCafe.Server.UnitTests.Observability;
+
+public class SignalRTelemetryTests
+{
+    private static readonly ActivitySource TestActivitySource = new("CatCafe.Tests.SignalR");
+
+    [Fact]
+    public async Task BroadcastCatMovedAsync_ShouldAttachActiveActivityTraceParent_WhenMissing()
+    {
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = _ => true,
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData
+        };
+        ActivitySource.AddActivityListener(listener);
+
+        var hubClientsMock = new Mock<IHubClients<ICafeHubClient>>();
+        var clientMock = new Mock<ICafeHubClient>();
+        hubClientsMock.Setup(c => c.All).Returns(clientMock.Object);
+
+        var hubContextMock = new Mock<IHubContext<CafeHub, ICafeHubClient>>();
+        hubContextMock.Setup(h => h.Clients).Returns(hubClientsMock.Object);
+
+        var broadcaster = new SignalRCatEventsBroadcaster(hubContextMock.Object);
+
+        using var activity = TestActivitySource.StartActivity("TestBroadcast");
+        activity.Should().NotBeNull();
+
+        var movement = new CatMovementDto(
+            1,
+            "Walk",
+            new PositionDto(0, 0),
+            new PositionDto(10, 10),
+            1.5f,
+            DateTimeOffset.UtcNow,
+            Guid.NewGuid());
+
+        CatMovementDto? broadcastedMovement = null;
+        clientMock
+            .Setup(c => c.CatMoved(It.IsAny<CatMovementDto>()))
+            .Callback<CatMovementDto>(m => broadcastedMovement = m)
+            .Returns(Task.CompletedTask);
+
+        await broadcaster.BroadcastCatMovedAsync(movement);
+
+        broadcastedMovement.Should().NotBeNull();
+        broadcastedMovement!.TraceParent.Should().Be(activity!.Id);
+    }
+
+    [Fact]
+    public async Task BroadcastCatMovedAsync_ShouldPreserveExistingTraceParent_WhenAlreadySet()
+    {
+        var hubClientsMock = new Mock<IHubClients<ICafeHubClient>>();
+        var clientMock = new Mock<ICafeHubClient>();
+        hubClientsMock.Setup(c => c.All).Returns(clientMock.Object);
+
+        var hubContextMock = new Mock<IHubContext<CafeHub, ICafeHubClient>>();
+        hubContextMock.Setup(h => h.Clients).Returns(hubClientsMock.Object);
+
+        var broadcaster = new SignalRCatEventsBroadcaster(hubContextMock.Object);
+
+        const string existingTraceParent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+        var movement = new CatMovementDto(
+            1,
+            "Walk",
+            new PositionDto(0, 0),
+            new PositionDto(10, 10),
+            1.5f,
+            DateTimeOffset.UtcNow,
+            Guid.NewGuid(),
+            existingTraceParent);
+
+        CatMovementDto? broadcastedMovement = null;
+        clientMock
+            .Setup(c => c.CatMoved(It.IsAny<CatMovementDto>()))
+            .Callback<CatMovementDto>(m => broadcastedMovement = m)
+            .Returns(Task.CompletedTask);
+
+        await broadcaster.BroadcastCatMovedAsync(movement);
+
+        broadcastedMovement.Should().NotBeNull();
+        broadcastedMovement!.TraceParent.Should().Be(existingTraceParent);
+    }
+
+    [Fact]
+    public void CatMovementDto_Serialization_ShouldIncludeTraceParent()
+    {
+        const string traceParent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+        var movement = new CatMovementDto(
+            5,
+            "Eat",
+            new PositionDto(1.0f, 2.0f),
+            new PositionDto(3.0f, 4.0f),
+            2.0f,
+            DateTimeOffset.UtcNow,
+            Guid.NewGuid(),
+            traceParent);
+
+        var webOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        var json = JsonSerializer.Serialize(movement, webOptions);
+        json.Should().Contain("traceParent");
+
+        var deserialized = JsonSerializer.Deserialize<CatMovementDto>(json, webOptions);
+        deserialized.Should().NotBeNull();
+        deserialized!.TraceParent.Should().Be(traceParent);
+    }
+
+    [Fact]
+    public async Task CafeHub_OnConnectedAndDisconnected_ShouldLogEvents()
+    {
+        var loggerMock = new Mock<ILogger<CafeHub>>();
+        var hub = new CafeHub(loggerMock.Object);
+
+        var hubCallerContextMock = new Mock<HubCallerContext>();
+        hubCallerContextMock.Setup(c => c.ConnectionId).Returns("conn-123");
+        hubCallerContextMock.Setup(c => c.UserIdentifier).Returns("user-456");
+        hub.Context = hubCallerContextMock.Object;
+
+        var groupManagerMock = new Mock<IGroupManager>();
+        hub.Groups = groupManagerMock.Object;
+
+        // Test OnConnectedAsync
+        await hub.OnConnectedAsync();
+
+        loggerMock.Verify(
+            x => x.Log(
+                LogLevel.Information,
+                It.IsAny<EventId>(),
+                It.Is<It.IsAnyType>((v, t) => v.ToString()!.Contains("conn-123")),
+                null,
+                It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+            Times.AtLeastOnce);
+
+        // Test JoinCafe
+        await hub.JoinCafe();
+        groupManagerMock.Verify(g => g.AddToGroupAsync("conn-123", CafeHub.CafeRoomGroupName, default), Times.Once);
+
+        // Test LeaveCafe
+        await hub.LeaveCafe();
+        groupManagerMock.Verify(g => g.RemoveFromGroupAsync("conn-123", CafeHub.CafeRoomGroupName, default), Times.Once);
+
+        // Test OnDisconnectedAsync
+        await hub.OnDisconnectedAsync(null);
+
+        loggerMock.Verify(
+            x => x.Log(
+                LogLevel.Information,
+                It.IsAny<EventId>(),
+                It.Is<It.IsAnyType>((v, t) => v.ToString()!.Contains("disconnected")),
+                null,
+                It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+            Times.AtLeastOnce);
+    }
+}
