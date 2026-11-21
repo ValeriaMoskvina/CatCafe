@@ -10,6 +10,7 @@ using CatCafe.Server.Domain.Cats.Repositories;
 using CatCafe.Server.Domain.Users.Repositories;
 using CatCafe.Server.Infrastructure.Messaging.Consumers;
 using CatCafe.Server.Infrastructure.Persistence;
+using CatCafe.Server.Infrastructure.Persistence.Outbox;
 using CatCafe.Server.IntegrationTests.Fixtures;
 using FluentAssertions;
 using MassTransit;
@@ -301,7 +302,7 @@ public class AuditPersistenceTests : IClassFixture<CatCafeWebApplicationFactory>
         {
             var db = queryScope.ServiceProvider.GetRequiredService<CatCafeDbContext>();
             var pendingMessages = await db.OutboxMessages
-                .Where(m => m.ProcessedOnUtc == null && !m.IsDeadLetter)
+                .Where(m => m.ProcessedOnUtc == null && m.Status != OutboxStatus.DeadLetter)
                 .ToListAsync();
 
             pendingMessages.Should().NotContain(m => m.Id == msgId, "Dead-lettered messages must be excluded from pending queue");
