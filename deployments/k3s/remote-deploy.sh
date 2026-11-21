@@ -37,7 +37,9 @@ fi
 "${K3S_KUBECTL[@]}" apply -k "$DEPLOY_DIR/deployments/k8s"
 
 if [ "$existing_deploy" -eq 1 ]; then
-    "${K3S_KUBECTL[@]}" -n catcafe rollout restart deployment/rabbitmq || true
+    for deployment in postgres rabbitmq catcafe-server catcafe-cats-brain catcafe-cats-worker catcafe-frontend; do
+        "${K3S_KUBECTL[@]}" -n catcafe rollout restart "deployment/$deployment" || true
+    done
 fi
 
 echo "==> [3/3] Waiting for workloads to become ready..."
@@ -49,14 +51,6 @@ if [ "$existing_deploy" -eq 1 ]; then
     pg_user=$("${K3S_KUBECTL[@]}" -n catcafe get secret catcafe-secrets -o jsonpath='{.data.POSTGRES_USER}' | base64 -d)
     pg_pass=$("${K3S_KUBECTL[@]}" -n catcafe get secret catcafe-secrets -o jsonpath='{.data.POSTGRES_PASSWORD}' | base64 -d)
     "${K3S_KUBECTL[@]}" -n catcafe exec deployment/postgres -- psql -U "$pg_user" -d postgres -c "ALTER USER \"$pg_user\" WITH PASSWORD '$pg_pass';" 2>/dev/null || true
-
-    rmq_user=$("${K3S_KUBECTL[@]}" -n catcafe get secret catcafe-secrets -o jsonpath='{.data.RABBITMQ_DEFAULT_USER}' | base64 -d)
-    rmq_pass=$("${K3S_KUBECTL[@]}" -n catcafe get secret catcafe-secrets -o jsonpath='{.data.RABBITMQ_DEFAULT_PASS}' | base64 -d)
-    "${K3S_KUBECTL[@]}" -n catcafe exec deployment/rabbitmq -- rabbitmqctl change_password "$rmq_user" "$rmq_pass" 2>/dev/null || true
-
-    for deployment in catcafe-server catcafe-cats-brain catcafe-cats-worker catcafe-frontend; do
-        "${K3S_KUBECTL[@]}" -n catcafe rollout restart "deployment/$deployment"
-    done
 fi
 
 for workload in catcafe-server catcafe-cats-brain catcafe-cats-worker catcafe-frontend; do
