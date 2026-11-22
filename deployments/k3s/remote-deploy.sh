@@ -37,7 +37,7 @@ fi
 "${K3S_KUBECTL[@]}" apply -k "$DEPLOY_DIR/deployments/k8s"
 
 if [ "$existing_deploy" -eq 1 ]; then
-    for deployment in postgres rabbitmq catcafe-server catcafe-cats-brain catcafe-cats-worker catcafe-frontend; do
+    for deployment in postgres rabbitmq catcafe-server catcafe-cats-brain catcafe-cats-worker catcafe-frontend otel-collector jaeger prometheus postgres-exporter grafana; do
         "${K3S_KUBECTL[@]}" -n catcafe rollout restart "deployment/$deployment" || true
     done
 fi
@@ -57,7 +57,7 @@ if [ "$existing_deploy" -eq 1 ]; then
     done
 fi
 
-for workload in catcafe-server catcafe-cats-brain catcafe-cats-worker catcafe-frontend; do
+for workload in catcafe-server catcafe-cats-brain catcafe-cats-worker catcafe-frontend otel-collector jaeger prometheus postgres-exporter grafana; do
     "${K3S_KUBECTL[@]}" -n catcafe rollout status "deployment/$workload" --timeout=180s
 done
 
