@@ -14,3 +14,9 @@ resources:
   - 08-cats-worker.yaml
   - 09-frontend.yaml
   - 10-ingress.yaml
+  - 11-observability-config.yaml
+  - 12-otel-collector.yaml
+  - 13-jaeger.yaml
+  - 14-prometheus.yaml
+  - 15-postgres-exporter.yaml
+  - 16-grafana.yaml
