@@ -78,12 +78,14 @@ public class SimulationEngine : ISimulationEngine, IDisposable
                 return;
             }
 
+            var baseVersion = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             var cat = CatAgent.Create(
                 @event.CatId,
                 @event.Character,
                 @event.Coefficients,
                 @event.InitialPosition,
-                @event.CreatedAt
+                @event.CreatedAt,
+                baseVersion
             );
 
             _room.AddCat(cat);
@@ -175,6 +177,19 @@ public class SimulationEngine : ISimulationEngine, IDisposable
     {
         var domainEvents = _room.CollectAndClearDomainEvents();
 
+        foreach (var vitalsEffect in domainEvents.OfType<CatVitalsEffectDomainEvent>())
+        {
+            await _eventsPublisher.PublishVitalsEffectAsync(new CatCafe.CatsBrain.Application.Contracts.CatVitalsEffectIntegrationEvent(
+                vitalsEffect.CatId,
+                vitalsEffect.Reason,
+                vitalsEffect.DeltaHealth,
+                vitalsEffect.DeltaHunger,
+                vitalsEffect.DeltaHappiness,
+                vitalsEffect.Timestamp,
+                vitalsEffect.ActionId
+            ), cancellationToken);
+        }
+        
         foreach (var domainEvent in domainEvents)
         {
             switch (domainEvent)
@@ -211,16 +226,7 @@ public class SimulationEngine : ISimulationEngine, IDisposable
                     ), cancellationToken);
                     break;
 
-                case CatVitalsEffectDomainEvent vitalsEffect:
-                    await _eventsPublisher.PublishVitalsEffectAsync(new CatCafe.CatsBrain.Application.Contracts.CatVitalsEffectIntegrationEvent(
-                        vitalsEffect.CatId,
-                        vitalsEffect.Reason,
-                        vitalsEffect.DeltaHealth,
-                        vitalsEffect.DeltaHunger,
-                        vitalsEffect.DeltaHappiness,
-                        vitalsEffect.Timestamp,
-                        vitalsEffect.ActionId
-                    ), cancellationToken);
+                case CatVitalsEffectDomainEvent:
                     break;
             }
         }
