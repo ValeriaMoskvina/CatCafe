@@ -44,6 +44,20 @@ spec:
           ports:
             - containerPort: 9090
               name: http
+          readinessProbe:
+            httpGet:
+              path: /prometheus/-/ready
+              port: 9090
+            initialDelaySeconds: 5
+            periodSeconds: 3
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /prometheus/-/healthy
+              port: 9090
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            timeoutSeconds: 3
           volumeMounts:
             - name: config
               mountPath: /etc/prometheus/prometheus.yml

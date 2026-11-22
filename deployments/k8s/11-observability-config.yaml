@@ -53,9 +53,9 @@ metadata:
 data:
   prometheus.yml: |
     global:
-      scrape_interval: 5s
+      scrape_interval: 10s
       scrape_timeout: 10s
-      evaluation_interval: 5s
+      evaluation_interval: 10s
 
     rule_files:
       - "/etc/prometheus/alert.rules.yml"
@@ -72,6 +72,7 @@ data:
           - targets: ['rabbitmq:15692']
 
       - job_name: 'postgres'
+        scrape_interval: 10s
         scrape_timeout: 10s
         static_configs:
           - targets: ['postgres-exporter:9187']
