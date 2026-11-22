@@ -54,6 +54,7 @@ data:
   prometheus.yml: |
     global:
       scrape_interval: 5s
+      scrape_timeout: 10s
       evaluation_interval: 5s
 
     rule_files:
@@ -61,6 +62,7 @@ data:
 
     scrape_configs:
       - job_name: 'prometheus'
+        metrics_path: '/prometheus/metrics'
         static_configs:
           - targets: ['localhost:9090']
 
@@ -70,6 +72,7 @@ data:
           - targets: ['rabbitmq:15692']
 
       - job_name: 'postgres'
+        scrape_timeout: 10s
         static_configs:
           - targets: ['postgres-exporter:9187']
 
