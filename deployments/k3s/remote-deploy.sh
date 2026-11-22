@@ -52,7 +52,7 @@ if [ "$existing_deploy" -eq 1 ]; then
     pg_pass=$("${K3S_KUBECTL[@]}" -n catcafe get secret catcafe-secrets -o jsonpath='{.data.POSTGRES_PASSWORD}' | base64 -d)
     "${K3S_KUBECTL[@]}" -n catcafe exec deployment/postgres -- psql -U "$pg_user" -d postgres -c "ALTER USER \"$pg_user\" WITH PASSWORD '$pg_pass';" 2>/dev/null || true
 
-    for deployment in catcafe-server catcafe-cats-brain catcafe-cats-worker; do
+    for deployment in catcafe-server catcafe-cats-brain catcafe-cats-worker postgres-exporter; do
         "${K3S_KUBECTL[@]}" -n catcafe rollout restart "deployment/$deployment" || true
     done
 fi
