@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - feature/k3s-yandex-cloud-deployment
   pull_request:
     branches:
       - main
@@ -28,3 +29,34 @@ jobs:
           docker build -t catcafe-cats-brain -f apps/cats-brain/Dockerfile .
           docker build -t catcafe-cats-worker -f apps/cats-worker/Dockerfile .
           docker build -t catcafe-frontend -f apps/frontend/Dockerfile .
+
+  deploy-to-k3s:
+    name: Deploy to Yandex Cloud K3s
+    needs: validate-infrastructure
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Execute Remote Deployment via SSH
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.VM_IP }}
+          username: ${{ secrets.VM_USER }}
+          key: ${{ secrets.VM_SSH_KEY }}
+          timeout: 60s
+          command_timeout: 30m
+          script: |
+            set -euo pipefail
+            if [ ! -d "$HOME/CatCafeAPI" ]; then
+              git clone https://github.com/ValeriaMoskvina/CatCafeAPI.git "$HOME/CatCafeAPI"
+            fi
+            cd "$HOME/CatCafeAPI"
+            git fetch origin
+            git checkout "${{ github.ref_name }}"
+            git pull origin "${{ github.ref_name }}"
+
+            if ! command -v k3s &> /dev/null; then
+              bash deployments/k3s/install-k3s.sh
+            fi
+
+            bash deployments/k3s/deploy.sh
