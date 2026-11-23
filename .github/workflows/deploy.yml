@@ -37,7 +37,24 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Execute Remote Deployment via SSH
+      - uses: actions/checkout@v4
+
+      - name: Create Clean Source Archive
+        run: |
+          tar -czf catcafe.tar.gz --exclude='.git' --exclude='bin' --exclude='obj' --exclude='node_modules' --exclude='.idea' .
+
+      - name: Transfer Archive to Remote VM
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.VM_IP }}
+          username: ${{ secrets.VM_USER }}
+          key: ${{ secrets.VM_SSH_KEY }}
+          timeout: 60s
+          source: "catcafe.tar.gz"
+          target: "/home/${{ secrets.VM_USER }}/CatCafeAPI"
+          overwrite: true
+
+      - name: Execute Deployment on Remote VM
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: ${{ secrets.VM_IP }}
@@ -53,12 +70,9 @@ jobs:
             sudo ip link set dev eth0 mtu 1400 || true
             sudo iptables -t mangle -A POSTROUTING -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu || true
 
-            mkdir -p "$HOME/CatCafeAPI"
             cd "$HOME/CatCafeAPI"
-
-            curl -sSL "https://api.github.com/repos/ValeriaMoskvina/CatCafeAPI/tarball/${{ github.ref_name }}" \
-              -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
-              -H "Accept: application/vnd.github+json" | tar -xz --strip-components=1
+            tar -xzf catcafe.tar.gz
+            rm -f catcafe.tar.gz
 
             if ! command -v k3s &> /dev/null; then
               bash deployments/k3s/install-k3s.sh
