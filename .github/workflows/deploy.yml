@@ -10,9 +10,17 @@ on:
       - main
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: catcafe-deploy
+  queue: max
+
 jobs:
   validate-infrastructure:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     steps:
       - uses: actions/checkout@v4
@@ -35,11 +43,12 @@ jobs:
     needs: validate-infrastructure
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    timeout-minutes: 45
 
     steps:
       - uses: actions/checkout@v4
 
-      - name: Build and Package Container Images
+      - name: Build and Package Deployment Bundle
         run: |
           docker pull postgres:16-alpine
           docker pull rabbitmq:3.13-management-alpine
@@ -47,73 +56,67 @@ jobs:
           docker build -t catcafe-cats-brain:latest -f apps/cats-brain/Dockerfile .
           docker build -t catcafe-cats-worker:latest -f apps/cats-worker/Dockerfile .
           docker build -t catcafe-frontend:latest -f apps/frontend/Dockerfile .
+          mkdir -p "$RUNNER_TEMP/bundle/deployments/k3s"
+          cp -r deployments/k8s "$RUNNER_TEMP/bundle/deployments/"
+          cp deployments/k3s/install-k3s.sh deployments/k3s/remote-deploy.sh "$RUNNER_TEMP/bundle/deployments/k3s/"
           docker save \
             postgres:16-alpine \
             rabbitmq:3.13-management-alpine \
             catcafe-server:latest \
             catcafe-cats-brain:latest \
             catcafe-cats-worker:latest \
-            catcafe-frontend:latest | gzip -1 > /tmp/images.tar.gz
-          tar -czf /tmp/k8s-manifests.tar.gz deployments/k8s
+            catcafe-frontend:latest | gzip -1 > "$RUNNER_TEMP/bundle/images.tar.gz"
+          tar -czf "$RUNNER_TEMP/catcafe-bundle.tar.gz" -C "$RUNNER_TEMP/bundle" .
 
-      - name: Deploy to Remote VM via Native OpenSSH
+      - name: Deploy to VM
         env:
           VM_IP: ${{ secrets.VM_IP }}
           VM_USER: ${{ secrets.VM_USER }}
           SSH_KEY: ${{ secrets.VM_SSH_KEY }}
+          VM_KNOWN_HOSTS: ${{ secrets.VM_KNOWN_HOSTS }}
         run: |
+          set -euo pipefail
           mkdir -p ~/.ssh
-          printf "%s\n" "$SSH_KEY" | tr -d '\r' > ~/.ssh/id_ed25519
+          printf '%s\n' "$SSH_KEY" | tr -d '\r' > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
-          ssh-keygen -l -f ~/.ssh/id_ed25519
+          printf '%s\n' "$VM_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
 
-          SSH_OPTS="-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=15 -o ServerAliveInterval=15 -i /home/runner/.ssh/id_ed25519"
+          SOCKET="$RUNNER_TEMP/catcafe-ssh.sock"
+          TARGET="$VM_USER@$VM_IP"
+          SSH_OPTS=(
+            -o BatchMode=yes
+            -o StrictHostKeyChecking=yes
+            -o UserKnownHostsFile="$HOME/.ssh/known_hosts"
+            -o ConnectTimeout=15
+            -o ServerAliveInterval=15
+            -o ServerAliveCountMax=3
+            -o ControlMaster=auto
+            -o ControlPath="$SOCKET"
+            -o ControlPersist=10m
+            -i "$HOME/.ssh/id_ed25519"
+          )
 
-          READY=0
-          for i in $(seq 1 12); do
-            if ssh $SSH_OPTS "$VM_USER@$VM_IP" "echo ok"; then
-              READY=1
+          for attempt in $(seq 1 12); do
+            if ssh "${SSH_OPTS[@]}" -N -f "$TARGET"; then
+              echo "SSH connection established on attempt $attempt"
               break
             fi
-            sleep 5
+            if [ "$attempt" -eq 12 ]; then
+              echo "SSH connection to $TARGET failed after 12 attempts" >&2
+              exit 1
+            fi
+            sleep 10
           done
 
-          if [ "$READY" -ne 1 ]; then
-            echo "SSH connection to $VM_USER@$VM_IP failed after multiple attempts"
-            exit 1
-          fi
+          trap 'ssh -O exit -o ControlPath="$SOCKET" "$TARGET" >/dev/null 2>&1 || true' EXIT
 
-          ssh $SSH_OPTS "$VM_USER@$VM_IP" "mkdir -p ~/CatCafeAPI"
-          scp $SSH_OPTS /tmp/k8s-manifests.tar.gz /tmp/images.tar.gz "$VM_USER@$VM_IP:~/CatCafeAPI/"
-
-          ssh $SSH_OPTS "$VM_USER@$VM_IP" "bash -s" << 'EOF'
-          set -euo pipefail
-          trap 'echo "==> Failure diagnostics:"; kubectl -n catcafe get pods -o wide || true; kubectl -n catcafe describe pods || true; kubectl -n catcafe logs deployment/postgres --tail=100 || true' ERR
-
-          cd "$HOME/CatCafeAPI"
-          tar -xzf k8s-manifests.tar.gz
-
-          echo "==> [1/3] Importing container images into K3s containerd..."
-          gzip -dc images.tar.gz | sudo k3s ctr -n k8s.io images import -
-          rm -f images.tar.gz k8s-manifests.tar.gz
-
-          echo "==> [2/3] Applying Kubernetes manifests..."
-          kubectl apply -k deployments/k8s
-
-          kubectl -n catcafe rollout restart deployment/catcafe-server || true
-          kubectl -n catcafe rollout restart deployment/catcafe-cats-brain || true
-          kubectl -n catcafe rollout restart deployment/catcafe-cats-worker || true
-          kubectl -n catcafe rollout restart deployment/catcafe-frontend || true
-
-          echo "==> [3/3] Waiting for deployments to become ready..."
-          kubectl -n catcafe rollout status deployment/postgres --timeout=180s
-          kubectl -n catcafe rollout status deployment/rabbitmq --timeout=180s
-          kubectl -n catcafe rollout status deployment/catcafe-server --timeout=180s
-          kubectl -n catcafe rollout status deployment/catcafe-cats-brain --timeout=180s
-          kubectl -n catcafe rollout status deployment/catcafe-cats-worker --timeout=180s
-          kubectl -n catcafe rollout status deployment/catcafe-frontend --timeout=180s
-
-          echo "==> CatCafe cluster deployed successfully!"
-          kubectl -n catcafe get all
-          kubectl -n catcafe get ingress
-          EOF
+          ssh "${SSH_OPTS[@]}" "$TARGET" 'mkdir -p "$HOME/CatCafeAPI" && rm -rf "$HOME/CatCafeAPI/deployments" && rm -f "$HOME/CatCafeAPI/images.tar.gz"'
+          scp \
+            -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
+            -o ControlPath="$SOCKET" \
+            -i "$HOME/.ssh/id_ed25519" \
+            "$RUNNER_TEMP/catcafe-bundle.tar.gz" "$TARGET:~/CatCafeAPI/bundle.tar.gz"
+          ssh "${SSH_OPTS[@]}" "$TARGET" 'cd "$HOME/CatCafeAPI" && tar -xzf bundle.tar.gz && rm -f bundle.tar.gz && bash deployments/k3s/remote-deploy.sh'
