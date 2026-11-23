@@ -37,21 +37,31 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Execute Remote Deployment via SSH
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.VM_IP }}
+          username: ${{ secrets.VM_USER }}
+          key: ${{ secrets.VM_SSH_KEY }}
+          timeout: 120s
+          command_timeout: 30m
+          script: |
+            set -euo pipefail
+            sudo sysctl -w net.ipv6.conf.all.disable_ipv6=1 || true
+            sudo sysctl -w net.ipv6.conf.default.disable_ipv6=1 || true
+            sudo ufw disable || true
 
-      - name: Deploy to Yandex Cloud K3s Node
-        env:
-          VM_IP: ${{ secrets.VM_IP }}
-          VM_USER: ${{ secrets.VM_USER }}
-          SSH_PRIVATE_KEY: ${{ secrets.VM_SSH_KEY }}
-        run: |
-          mkdir -p ~/.ssh
-          echo "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
-          chmod 600 ~/.ssh/id_ed25519
-          ssh-keyscan -H "$VM_IP" >> ~/.ssh/known_hosts
+            if [ ! -d "$HOME/CatCafeAPI" ]; then
+              git clone "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/ValeriaMoskvina/CatCafeAPI.git" "$HOME/CatCafeAPI"
+            fi
+            cd "$HOME/CatCafeAPI"
+            git remote set-url origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/ValeriaMoskvina/CatCafeAPI.git"
+            git fetch origin
+            git checkout "${{ github.ref_name }}"
+            git pull origin "${{ github.ref_name }}"
 
-          ssh -i ~/.ssh/id_ed25519 -o ConnectTimeout=60 "$VM_USER@$VM_IP" "sudo sysctl -w net.ipv6.conf.all.disable_ipv6=1 || true; sudo ufw disable || true; mkdir -p ~/CatCafeAPI"
+            if ! command -v k3s &> /dev/null; then
+              bash deployments/k3s/install-k3s.sh
+            fi
 
-          tar -czf - --exclude='.git' . | ssh -i ~/.ssh/id_ed25519 "$VM_USER@$VM_IP" "tar -xzf - -C ~/CatCafeAPI"
-
-          ssh -i ~/.ssh/id_ed25519 "$VM_USER@$VM_IP" "cd ~/CatCafeAPI && if ! command -v k3s &>/dev/null; then bash deployments/k3s/install-k3s.sh; fi && bash deployments/k3s/deploy.sh"
+            bash deployments/k3s/deploy.sh
