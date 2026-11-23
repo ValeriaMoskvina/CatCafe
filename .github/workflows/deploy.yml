@@ -39,28 +39,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Create Clean Source Archive
+      - name: Package Clean Source Archive
         run: |
           tar -czf /tmp/catcafe.tar.gz --exclude='.git' --exclude='bin' --exclude='obj' --exclude='node_modules' --exclude='.idea' .
-          mv /tmp/catcafe.tar.gz ./catcafe.tar.gz
-
-      - name: Transfer Archive to Remote VM
-        uses: appleboy/scp-action@v0.1.7
-        with:
-          host: ${{ secrets.VM_IP }}
-          username: ${{ secrets.VM_USER }}
-          key: ${{ secrets.VM_SSH_KEY }}
-          timeout: 60s
-          source: "catcafe.tar.gz"
-          target: "/home/${{ secrets.VM_USER }}/CatCafeAPI"
-          overwrite: true
+          echo "SRC_TAR_B64=$(base64 -w 0 /tmp/catcafe.tar.gz)" >> "$GITHUB_ENV"
 
       - name: Execute Deployment on Remote VM
         uses: appleboy/ssh-action@v1.0.3
+        env:
+          SRC_TAR_B64: ${{ env.SRC_TAR_B64 }}
         with:
           host: ${{ secrets.VM_IP }}
           username: ${{ secrets.VM_USER }}
           key: ${{ secrets.VM_SSH_KEY }}
+          envs: SRC_TAR_B64
           timeout: 120s
           command_timeout: 30m
           script: |
@@ -71,9 +63,9 @@ jobs:
             sudo ip link set dev eth0 mtu 1400 || true
             sudo iptables -t mangle -A POSTROUTING -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu || true
 
+            mkdir -p "$HOME/CatCafeAPI"
             cd "$HOME/CatCafeAPI"
-            tar -xzf catcafe.tar.gz
-            rm -f catcafe.tar.gz
+            echo "$SRC_TAR_B64" | base64 -d | tar -xz
 
             if ! command -v k3s &> /dev/null; then
               bash deployments/k3s/install-k3s.sh
