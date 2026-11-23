@@ -22,7 +22,7 @@ public class TokenService : ITokenService
         _audience = configuration?["Jwt:Audience"] ?? "CatCafeClient";
         _accessTokenLifetimeMinutes = int.TryParse(configuration?["Jwt:AccessTokenLifetimeMinutes"], out var minutes)
             ? minutes
-            : 15;
+            : 60;
     }
 
     public string GenerateToken(Guid userId, string email, string username)

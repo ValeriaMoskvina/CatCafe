@@ -1,5 +1,6 @@
 import * as signalR from '@microsoft/signalr';
 import { APP_CONFIG } from '@shared/config';
+import { refreshAccessToken, isJwtExpiringSoon } from './httpClient';
 import { useCatStore, CatDto, CatMovement, CatAction, CatState } from '@entities/cat';
 import { catApi } from '@entities/cat/api/catApi';
 import { create } from 'zustand';
@@ -25,7 +26,16 @@ export function getSignalRConnection(): signalR.HubConnection {
 
   hubConnection = new signalR.HubConnectionBuilder()
     .withUrl(APP_CONFIG.HUB_URL, {
-      accessTokenFactory: () => localStorage.getItem('jwt_token') || '',
+      accessTokenFactory: async () => {
+        let token = localStorage.getItem('jwt_token') || '';
+        if (token && isJwtExpiringSoon(token, 60)) {
+          const fresh = await refreshAccessToken();
+          if (fresh) {
+            token = fresh;
+          }
+        }
+        return token;
+      },
     })
     .withAutomaticReconnect([0, 2000, 5000, 10000])
     .configureLogging(signalR.LogLevel.Information)

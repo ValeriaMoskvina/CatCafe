@@ -16,5 +16,12 @@ export const authApi = {
       body: JSON.stringify(dto),
     });
   },
+
+  refresh: (refreshToken: string): Promise<AuthResponse> => {
+    return request<AuthResponse>(`${APP_CONFIG.API_BASE_URL}/auth/refresh`, {
+      method: 'POST',
+      body: JSON.stringify({ refreshToken }),
+    });
+  },
 };
 
