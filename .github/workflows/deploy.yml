@@ -58,7 +58,7 @@ jobs:
           docker build -t catcafe-frontend:latest -f apps/frontend/Dockerfile .
           mkdir -p "$RUNNER_TEMP/bundle/deployments/k3s"
           cp -r deployments/k8s "$RUNNER_TEMP/bundle/deployments/"
-          cp deployments/k3s/install-k3s.sh deployments/k3s/remote-deploy.sh "$RUNNER_TEMP/bundle/deployments/k3s/"
+          cp deployments/k3s/install-k3s.sh deployments/k3s/wait-for-node.sh deployments/k3s/remote-deploy.sh "$RUNNER_TEMP/bundle/deployments/k3s/"
           docker save \
             postgres:16-alpine \
             rabbitmq:3.13-management-alpine \

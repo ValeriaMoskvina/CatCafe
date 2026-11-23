@@ -35,6 +35,4 @@ sudo cp /etc/rancher/k3s/k3s.yaml "$HOME/.kube/config"
 sudo chown -R "$USER:$USER" "$HOME/.kube"
 
 echo "==> Waiting for the node to become ready..."
-sudo k3s kubectl wait --for=condition=Ready node --all --timeout=300s
-
-sudo k3s kubectl get nodes -o wide
+bash "$HOME/CatCafeAPI/deployments/k3s/wait-for-node.sh"
