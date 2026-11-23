@@ -35,9 +35,11 @@ public class CafeController : ControllerBase
     [HttpGet("cats")]
     [ProducesResponseType(typeof(IReadOnlyList<CatDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetActiveCafeCatsAsync(
+        [FromQuery] int? limit = null,
+        [FromQuery] int? offset = null,
         CancellationToken cancellationToken = default)
     {
-        var result = await _cafeService.GetActiveCatsAsync(cancellationToken);
+        var result = await _cafeService.GetActiveCatsAsync(limit, offset, cancellationToken);
         if (result.IsFailure)
         {
             return result.ToProblemDetails();
