@@ -9,7 +9,6 @@ resources:
   - 02-configmaps.yaml
   - 03-postgres.yaml
   - 04-rabbitmq.yaml
-  - 05-minio.yaml
   - 06-server.yaml
   - 07-cats-brain.yaml
   - 08-cats-worker.yaml
