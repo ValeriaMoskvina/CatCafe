@@ -6,6 +6,8 @@ export DEBIAN_FRONTEND=noninteractive
 sudo sysctl -w net.ipv6.conf.all.disable_ipv6=1 || true
 sudo sysctl -w net.ipv6.conf.default.disable_ipv6=1 || true
 sudo ufw disable || true
+sudo ip link set dev eth0 mtu 1400 || true
+sudo iptables -t mangle -A POSTROUTING -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu || true
 
 echo "==> [1/4] Updating packages and installing dependencies..."
 sudo apt-get update -y
@@ -14,13 +16,14 @@ sudo apt-get install -y curl ca-certificates gnupg docker.io
 sudo usermod -aG docker "$USER" || true
 sudo systemctl enable --now docker || true
 
-echo "==> [2/4] Configuring Docker registry mirror..."
+echo "==> [2/4] Configuring Docker registry mirror and MTU..."
 sudo mkdir -p /etc/docker
 cat <<EOF | sudo tee /etc/docker/daemon.json
 {
   "registry-mirrors": [
     "https://cr.yandex/mirror"
-  ]
+  ],
+  "mtu": 1400
 }
 EOF
 sudo systemctl daemon-reload || true
