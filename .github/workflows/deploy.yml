@@ -19,6 +19,9 @@ jobs:
       - name: Validate Docker Compose Configuration
         run: docker compose -f deployments/docker-compose.yml config
 
+      - name: Validate Kubernetes Manifests
+        run: kubectl kustomize deployments/k8s
+
       - name: Build All Microservice Containers
         run: |
           docker build -t catcafe-server -f apps/server/Dockerfile .
