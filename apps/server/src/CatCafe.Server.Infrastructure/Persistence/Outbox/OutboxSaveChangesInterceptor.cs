@@ -22,6 +22,7 @@ public class OutboxSaveChangesInterceptor : SaveChangesInterceptor
 
         if (domainEvents.Count > 0)
         {
+            var now = DateTimeOffset.UtcNow;
             var currentActivity = Activity.Current;
             var traceParent = currentActivity?.Id;
             var traceState = currentActivity?.TraceStateString;
@@ -32,7 +33,12 @@ public class OutboxSaveChangesInterceptor : SaveChangesInterceptor
                 Id = Guid.NewGuid(),
                 Type = e.GetType().Name,
                 Content = JsonSerializer.Serialize((object)e),
-                OccurredOnUtc = DateTimeOffset.UtcNow,
+                OccurredOnUtc = now,
+                Status = OutboxStatus.Pending,
+                Attempts = 0,
+                LastUpdatedUtc = now,
+                LeasedBy = null,
+                LeaseExpiresAtUtc = null,
                 TraceParent = traceParent,
                 TraceState = traceState,
                 CorrelationId = correlationId

@@ -20,7 +20,7 @@ public class OutboxProcessorBackgroundServiceTests
     }
 
     [Fact]
-    public async Task ProcessBatchAsync_WhenPublishSucceeds_MarksMessageAsProcessed()
+    public async Task ProcessBatchAsync_WhenPublishSucceeds_MarksMessageAsCompletedAndClearsLease()
     {
         var dbName = Guid.NewGuid().ToString();
         using var db = CreateDbContext(dbName);
@@ -31,8 +31,8 @@ public class OutboxProcessorBackgroundServiceTests
             Type = "CatCreatedDomainEvent",
             Content = "{\"catId\":\"" + msgId + "\"}",
             OccurredOnUtc = DateTimeOffset.UtcNow,
-            RetryCount = 0,
-            IsDeadLetter = false
+            Status = OutboxStatus.Pending,
+            Attempts = 0
         };
         db.OutboxMessages.Add(message);
         await db.SaveChangesAsync();
@@ -51,13 +51,19 @@ public class OutboxProcessorBackgroundServiceTests
         var serviceScopeFactoryMock = new Mock<IServiceScopeFactory>();
         var processor = new OutboxProcessorBackgroundService(
             serviceScopeFactoryMock.Object,
-            NullLogger<OutboxProcessorBackgroundService>.Instance);
+            NullLogger<OutboxProcessorBackgroundService>.Instance,
+            "test-worker-1");
 
         var processed = await processor.ProcessBatchAsync(db, publisherMock.Object);
 
         processed.Should().Be(1);
         var updated = await db.OutboxMessages.FirstAsync(m => m.Id == msgId);
+        updated.Status.Should().Be(OutboxStatus.Completed);
         updated.ProcessedOnUtc.Should().NotBeNull();
+        updated.LastUpdatedUtc.Should().BeCloseTo(DateTimeOffset.UtcNow, TimeSpan.FromSeconds(5));
+        updated.Attempts.Should().Be(1);
+        updated.LeasedBy.Should().BeNull();
+        updated.LeaseExpiresAtUtc.Should().BeNull();
         updated.Error.Should().BeNull();
         updated.IsDeadLetter.Should().BeFalse();
         publisherMock.Verify(p => p.PublishAsync(
@@ -122,7 +128,7 @@ public class OutboxProcessorBackgroundServiceTests
     }
 
     [Fact]
-    public async Task ProcessBatchAsync_WhenPublishFails_IncrementsRetryCountAndSetsError()
+    public async Task ProcessBatchAsync_WhenPublishFails_IncrementsAttemptsSetsFailedStatusAndSchedulesBackoff()
     {
         var dbName = Guid.NewGuid().ToString();
         using var db = CreateDbContext(dbName);
@@ -133,8 +139,8 @@ public class OutboxProcessorBackgroundServiceTests
             Type = "CatFedDomainEvent",
             Content = "{}",
             OccurredOnUtc = DateTimeOffset.UtcNow,
-            RetryCount = 0,
-            IsDeadLetter = false
+            Status = OutboxStatus.Pending,
+            Attempts = 0
         };
         db.OutboxMessages.Add(message);
         await db.SaveChangesAsync();
@@ -152,20 +158,24 @@ public class OutboxProcessorBackgroundServiceTests
 
         var processor = new OutboxProcessorBackgroundService(
             new Mock<IServiceScopeFactory>().Object,
-            NullLogger<OutboxProcessorBackgroundService>.Instance);
+            NullLogger<OutboxProcessorBackgroundService>.Instance,
+            "test-worker-1");
 
         var processed = await processor.ProcessBatchAsync(db, publisherMock.Object);
 
         processed.Should().Be(1);
         var updated = await db.OutboxMessages.FirstAsync(m => m.Id == msgId);
+        updated.Status.Should().Be(OutboxStatus.Failed);
         updated.ProcessedOnUtc.Should().BeNull();
-        updated.RetryCount.Should().Be(1);
+        updated.Attempts.Should().Be(1);
+        updated.LeasedBy.Should().BeNull();
+        updated.LeaseExpiresAtUtc.Should().BeAfter(DateTimeOffset.UtcNow);
         updated.IsDeadLetter.Should().BeFalse();
         updated.Error.Should().Contain("RabbitMQ connection refused");
     }
 
     [Fact]
-    public async Task ProcessBatchAsync_WhenRetryCountReachesMax_MarksMessageAsDeadLetter()
+    public async Task ProcessBatchAsync_WhenAttemptsReachMax_MarksMessageAsDeadLetter()
     {
         var dbName = Guid.NewGuid().ToString();
         using var db = CreateDbContext(dbName);
@@ -176,8 +186,8 @@ public class OutboxProcessorBackgroundServiceTests
             Type = "CatFedDomainEvent",
             Content = "{}",
             OccurredOnUtc = DateTimeOffset.UtcNow,
-            RetryCount = 4,
-            IsDeadLetter = false
+            Status = OutboxStatus.Pending,
+            Attempts = 4
         };
         db.OutboxMessages.Add(message);
         await db.SaveChangesAsync();
@@ -195,14 +205,18 @@ public class OutboxProcessorBackgroundServiceTests
 
         var processor = new OutboxProcessorBackgroundService(
             new Mock<IServiceScopeFactory>().Object,
-            NullLogger<OutboxProcessorBackgroundService>.Instance);
+            NullLogger<OutboxProcessorBackgroundService>.Instance,
+            "test-worker-1");
 
         await processor.ProcessBatchAsync(db, publisherMock.Object);
 
         var updated = await db.OutboxMessages.FirstAsync(m => m.Id == msgId);
-        updated.RetryCount.Should().Be(5);
-        updated.IsDeadLetter.Should().BeTrue("After 5 retries, message must be dead-lettered to unblock the queue");
+        updated.Attempts.Should().Be(5);
+        updated.Status.Should().Be(OutboxStatus.DeadLetter);
+        updated.IsDeadLetter.Should().BeTrue("After 5 attempts, message must be marked as DeadLetter");
         updated.ProcessedOnUtc.Should().BeNull();
+        updated.LeasedBy.Should().BeNull();
+        updated.LeaseExpiresAtUtc.Should().BeNull();
         updated.Error.Should().Contain("Persistent broker crash");
     }
 
@@ -220,8 +234,8 @@ public class OutboxProcessorBackgroundServiceTests
             Type = "PoisonPillEvent",
             Content = "{}",
             OccurredOnUtc = DateTimeOffset.UtcNow.AddMinutes(-10),
-            RetryCount = 5,
-            IsDeadLetter = true
+            Status = OutboxStatus.DeadLetter,
+            Attempts = 5
         });
 
         db.OutboxMessages.Add(new OutboxMessage
@@ -230,8 +244,8 @@ public class OutboxProcessorBackgroundServiceTests
             Type = "NormalEvent",
             Content = "{}",
             OccurredOnUtc = DateTimeOffset.UtcNow,
-            RetryCount = 0,
-            IsDeadLetter = false
+            Status = OutboxStatus.Pending,
+            Attempts = 0
         });
         await db.SaveChangesAsync();
 
@@ -255,5 +269,84 @@ public class OutboxProcessorBackgroundServiceTests
         processed.Should().Be(1);
         publisherMock.Verify(p => p.PublishAsync("NormalEvent", "{}", It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Once);
         publisherMock.Verify(p => p.PublishAsync("PoisonPillEvent", It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ProcessBatchAsync_WhenMessageIsLeasedByAnotherWorkerAndNotExpired_IsSkipped()
+    {
+        var dbName = Guid.NewGuid().ToString();
+        using var db = CreateDbContext(dbName);
+        var activeLeaseId = Guid.NewGuid();
+
+        db.OutboxMessages.Add(new OutboxMessage
+        {
+            Id = activeLeaseId,
+            Type = "ActiveLeaseEvent",
+            Content = "{}",
+            OccurredOnUtc = DateTimeOffset.UtcNow.AddMinutes(-1),
+            Status = OutboxStatus.Processing,
+            Attempts = 1,
+            LeasedBy = "worker-alpha",
+            LeaseExpiresAtUtc = DateTimeOffset.UtcNow.AddMinutes(5) // Still active!
+        });
+        await db.SaveChangesAsync();
+
+        var publisherMock = new Mock<IRabbitMqPublisher>();
+        var processor = new OutboxProcessorBackgroundService(
+            new Mock<IServiceScopeFactory>().Object,
+            NullLogger<OutboxProcessorBackgroundService>.Instance,
+            "worker-beta");
+
+        var processed = await processor.ProcessBatchAsync(db, publisherMock.Object);
+
+        processed.Should().Be(0, "active lease owned by another worker must be protected");
+        publisherMock.Verify(p => p.PublishAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Never);
+
+        var unchanged = await db.OutboxMessages.FirstAsync(m => m.Id == activeLeaseId);
+        unchanged.LeasedBy.Should().Be("worker-alpha");
+        unchanged.Status.Should().Be(OutboxStatus.Processing);
+    }
+
+    [Fact]
+    public async Task ProcessBatchAsync_WhenMessageLeaseExpired_IsTakenOverByAnotherWorker()
+    {
+        var dbName = Guid.NewGuid().ToString();
+        using var db = CreateDbContext(dbName);
+        var expiredLeaseId = Guid.NewGuid();
+
+        db.OutboxMessages.Add(new OutboxMessage
+        {
+            Id = expiredLeaseId,
+            Type = "CrashedWorkerEvent",
+            Content = "{\"key\":\"value\"}",
+            OccurredOnUtc = DateTimeOffset.UtcNow.AddMinutes(-5),
+            Status = OutboxStatus.Processing,
+            Attempts = 1,
+            LeasedBy = "crashed-worker-dead",
+            LeaseExpiresAtUtc = DateTimeOffset.UtcNow.AddSeconds(-10) // Expired 10 seconds ago!
+        });
+        await db.SaveChangesAsync();
+
+        var publisherMock = new Mock<IRabbitMqPublisher>();
+        publisherMock
+            .Setup(p => p.PublishAsync("CrashedWorkerEvent", "{\"key\":\"value\"}", It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+
+        var processor = new OutboxProcessorBackgroundService(
+            new Mock<IServiceScopeFactory>().Object,
+            NullLogger<OutboxProcessorBackgroundService>.Instance,
+            "rescuing-worker-alive");
+
+        var processed = await processor.ProcessBatchAsync(db, publisherMock.Object);
+
+        processed.Should().Be(1, "expired lease must be automatically reclaimed by living worker");
+        publisherMock.Verify(p => p.PublishAsync("CrashedWorkerEvent", "{\"key\":\"value\"}", It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Once);
+
+        var reclaimed = await db.OutboxMessages.FirstAsync(m => m.Id == expiredLeaseId);
+        reclaimed.Status.Should().Be(OutboxStatus.Completed);
+        reclaimed.Attempts.Should().Be(2, "attempt count should increment upon taking over the lease");
+        reclaimed.ProcessedOnUtc.Should().NotBeNull();
+        reclaimed.LeasedBy.Should().BeNull();
+        reclaimed.LeaseExpiresAtUtc.Should().BeNull();
     }
 }
