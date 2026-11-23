@@ -56,6 +56,11 @@ spec:
                 secretKeyRef:
                   name: catcafe-secrets
                   key: RABBITMQ_DEFAULT_PASS
+            - name: Jwt__SecretKey
+              valueFrom:
+                secretKeyRef:
+                  name: catcafe-secrets
+                  key: Jwt__SecretKey
           livenessProbe:
             httpGet:
               path: /health/live
