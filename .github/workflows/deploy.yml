@@ -39,36 +39,38 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Package Clean Source Archive
+      - name: Deploy to Remote VM via Native OpenSSH
+        env:
+          VM_IP: ${{ secrets.VM_IP }}
+          VM_USER: ${{ secrets.VM_USER }}
+          SSH_KEY: ${{ secrets.VM_SSH_KEY }}
         run: |
           tar -czf /tmp/catcafe.tar.gz --exclude='.git' --exclude='bin' --exclude='obj' --exclude='node_modules' --exclude='.idea' .
-          echo "SRC_TAR_B64=$(base64 -w 0 /tmp/catcafe.tar.gz)" >> "$GITHUB_ENV"
 
-      - name: Execute Deployment on Remote VM
-        uses: appleboy/ssh-action@v1.0.3
-        env:
-          SRC_TAR_B64: ${{ env.SRC_TAR_B64 }}
-        with:
-          host: ${{ secrets.VM_IP }}
-          username: ${{ secrets.VM_USER }}
-          key: ${{ secrets.VM_SSH_KEY }}
-          envs: SRC_TAR_B64
-          timeout: 120s
-          command_timeout: 30m
-          script: |
-            set -euo pipefail
-            sudo sysctl -w net.ipv6.conf.all.disable_ipv6=1 || true
-            sudo sysctl -w net.ipv6.conf.default.disable_ipv6=1 || true
-            sudo ufw disable || true
-            sudo ip link set dev eth0 mtu 1400 || true
-            sudo iptables -t mangle -A POSTROUTING -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu || true
+          mkdir -p ~/.ssh
+          printf "%s\n" "$SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
 
-            mkdir -p "$HOME/CatCafeAPI"
-            cd "$HOME/CatCafeAPI"
-            echo "$SRC_TAR_B64" | base64 -d | tar -xz
+          SSH_OPTS="-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=30 -o ServerAliveInterval=15 -i /home/runner/.ssh/id_ed25519"
 
-            if ! command -v k3s &> /dev/null; then
-              bash deployments/k3s/install-k3s.sh
-            fi
+          ssh $SSH_OPTS "$VM_USER@$VM_IP" "mkdir -p ~/CatCafeAPI"
+          scp $SSH_OPTS /tmp/catcafe.tar.gz "$VM_USER@$VM_IP:~/CatCafeAPI/catcafe.tar.gz"
 
-            bash deployments/k3s/deploy.sh
+          ssh $SSH_OPTS "$VM_USER@$VM_IP" "bash -s" << 'EOF'
+          set -euo pipefail
+          sudo sysctl -w net.ipv6.conf.all.disable_ipv6=1 || true
+          sudo sysctl -w net.ipv6.conf.default.disable_ipv6=1 || true
+          sudo ufw disable || true
+          sudo ip link set dev eth0 mtu 1400 || true
+          sudo iptables -t mangle -A POSTROUTING -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu || true
+
+          cd "$HOME/CatCafeAPI"
+          tar -xzf catcafe.tar.gz
+          rm -f catcafe.tar.gz
+
+          if ! command -v k3s &> /dev/null; then
+            bash deployments/k3s/install-k3s.sh
+          fi
+
+          bash deployments/k3s/deploy.sh
+          EOF
