@@ -30,19 +30,15 @@ $DOCKER_CMD save catcafe-frontend:latest | sudo k3s ctr -n k8s.io images import 
 echo "==> [2/3] Applying Kubernetes manifests..."
 kubectl apply -k deployments/k8s
 
-kubectl -n catcafe rollout restart deployment/catcafe-server || true
-kubectl -n catcafe rollout restart deployment/catcafe-cats-brain || true
-kubectl -n catcafe rollout restart deployment/catcafe-cats-worker || true
-kubectl -n catcafe rollout restart deployment/catcafe-frontend || true
+kubectl -n catcafe rollout restart deployment/catcafe-server
+kubectl -n catcafe rollout restart deployment/catcafe-cats-brain
+kubectl -n catcafe rollout restart deployment/catcafe-cats-worker
+kubectl -n catcafe rollout restart deployment/catcafe-frontend
 
 echo "==> [3/3] Waiting for deployments to become ready..."
-kubectl -n catcafe rollout status deployment/postgres --timeout=120s
-kubectl -n catcafe rollout status deployment/rabbitmq --timeout=120s
-kubectl -n catcafe rollout status deployment/minio --timeout=120s
-kubectl -n catcafe rollout status deployment/catcafe-server --timeout=180s
-kubectl -n catcafe rollout status deployment/catcafe-cats-brain --timeout=120s
-kubectl -n catcafe rollout status deployment/catcafe-cats-worker --timeout=120s
-kubectl -n catcafe rollout status deployment/catcafe-frontend --timeout=120s
+for workload in postgres rabbitmq catcafe-server catcafe-cats-brain catcafe-cats-worker catcafe-frontend; do
+    kubectl -n catcafe rollout status "deployment/$workload" --timeout=300s
+done
 
 echo "==> CatCafe cluster deployed successfully!"
 kubectl -n catcafe get all
