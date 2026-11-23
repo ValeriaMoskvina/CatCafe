@@ -37,6 +37,15 @@ fi
 "${K3S_KUBECTL[@]}" apply -k "$DEPLOY_DIR/deployments/k8s"
 
 if [ "$existing_deploy" -eq 1 ]; then
+    "${K3S_KUBECTL[@]}" -n catcafe rollout restart deployment/rabbitmq || true
+fi
+
+echo "==> [3/3] Waiting for workloads to become ready..."
+for workload in postgres rabbitmq; do
+    "${K3S_KUBECTL[@]}" -n catcafe rollout status "deployment/$workload" --timeout=180s
+done
+
+if [ "$existing_deploy" -eq 1 ]; then
     pg_user=$("${K3S_KUBECTL[@]}" -n catcafe get secret catcafe-secrets -o jsonpath='{.data.POSTGRES_USER}' | base64 -d)
     pg_pass=$("${K3S_KUBECTL[@]}" -n catcafe get secret catcafe-secrets -o jsonpath='{.data.POSTGRES_PASSWORD}' | base64 -d)
     "${K3S_KUBECTL[@]}" -n catcafe exec deployment/postgres -- psql -U "$pg_user" -d postgres -c "ALTER USER \"$pg_user\" WITH PASSWORD '$pg_pass';" 2>/dev/null || true
@@ -50,8 +59,7 @@ if [ "$existing_deploy" -eq 1 ]; then
     done
 fi
 
-echo "==> [3/3] Waiting for workloads to become ready..."
-for workload in postgres rabbitmq catcafe-server catcafe-cats-brain catcafe-cats-worker catcafe-frontend; do
+for workload in catcafe-server catcafe-cats-brain catcafe-cats-worker catcafe-frontend; do
     "${K3S_KUBECTL[@]}" -n catcafe rollout status "deployment/$workload" --timeout=180s
 done
 

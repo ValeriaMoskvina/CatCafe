@@ -15,8 +15,25 @@ data:
           "name": "/"
         }
       ],
-      "users": [],
-      "permissions": [],
+      "users": [
+        {
+          "name": "__RABBITMQ_USER__",
+          "password_hash": "__RABBITMQ_HASH__",
+          "hashing_algorithm": "rabbit_password_hashing_sha256",
+          "tags": [
+            "administrator"
+          ]
+        }
+      ],
+      "permissions": [
+        {
+          "user": "__RABBITMQ_USER__",
+          "vhost": "/",
+          "configure": ".*",
+          "write": ".*",
+          "read": ".*"
+        }
+      ],
       "topic_permissions": [],
       "parameters": [],
       "global_parameters": [],
