@@ -41,11 +41,21 @@ jobs:
 
       - name: Build and Package Container Images
         run: |
+          docker pull postgres:16-alpine
+          docker pull rabbitmq:3.13-management-alpine
+          docker pull minio/minio:latest
           docker build -t catcafe-server:latest -f apps/server/Dockerfile .
           docker build -t catcafe-cats-brain:latest -f apps/cats-brain/Dockerfile .
           docker build -t catcafe-cats-worker:latest -f apps/cats-worker/Dockerfile .
           docker build -t catcafe-frontend:latest -f apps/frontend/Dockerfile .
-          docker save catcafe-server:latest catcafe-cats-brain:latest catcafe-cats-worker:latest catcafe-frontend:latest | gzip -1 > /tmp/images.tar.gz
+          docker save \
+            postgres:16-alpine \
+            rabbitmq:3.13-management-alpine \
+            minio/minio:latest \
+            catcafe-server:latest \
+            catcafe-cats-brain:latest \
+            catcafe-cats-worker:latest \
+            catcafe-frontend:latest | gzip -1 > /tmp/images.tar.gz
           tar -czf /tmp/k8s-manifests.tar.gz deployments/k8s
 
       - name: Deploy to Remote VM via Native OpenSSH
@@ -65,6 +75,7 @@ jobs:
 
           ssh $SSH_OPTS "$VM_USER@$VM_IP" "bash -s" << 'EOF'
           set -euo pipefail
+          trap 'echo "==> Failure diagnostics:"; kubectl -n catcafe get pods -o wide || true; kubectl -n catcafe describe pods || true; kubectl -n catcafe logs deployment/postgres --tail=100 || true' ERR
 
           cd "$HOME/CatCafeAPI"
           tar -xzf k8s-manifests.tar.gz
@@ -82,13 +93,13 @@ jobs:
           kubectl -n catcafe rollout restart deployment/catcafe-frontend || true
 
           echo "==> [3/3] Waiting for deployments to become ready..."
-          kubectl -n catcafe rollout status deployment/postgres --timeout=120s
-          kubectl -n catcafe rollout status deployment/rabbitmq --timeout=120s
-          kubectl -n catcafe rollout status deployment/minio --timeout=120s
+          kubectl -n catcafe rollout status deployment/postgres --timeout=180s
+          kubectl -n catcafe rollout status deployment/rabbitmq --timeout=180s
+          kubectl -n catcafe rollout status deployment/minio --timeout=180s
           kubectl -n catcafe rollout status deployment/catcafe-server --timeout=180s
-          kubectl -n catcafe rollout status deployment/catcafe-cats-brain --timeout=120s
-          kubectl -n catcafe rollout status deployment/catcafe-cats-worker --timeout=120s
-          kubectl -n catcafe rollout status deployment/catcafe-frontend --timeout=120s
+          kubectl -n catcafe rollout status deployment/catcafe-cats-brain --timeout=180s
+          kubectl -n catcafe rollout status deployment/catcafe-cats-worker --timeout=180s
+          kubectl -n catcafe rollout status deployment/catcafe-frontend --timeout=180s
 
           echo "==> CatCafe cluster deployed successfully!"
           kubectl -n catcafe get all
