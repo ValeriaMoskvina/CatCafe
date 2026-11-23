@@ -16,15 +16,7 @@ data:
         }
       ],
       "users": [],
-      "permissions": [
-        {
-          "user": "catcafe",
-          "vhost": "/",
-          "configure": ".*",
-          "write": ".*",
-          "read": ".*"
-        }
-      ],
+      "permissions": [],
       "topic_permissions": [],
       "parameters": [],
       "global_parameters": [],

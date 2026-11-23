@@ -9,7 +9,9 @@ on_error() {
     echo "==> Deployment failed, collecting diagnostics..."
     "${K3S_KUBECTL[@]}" -n catcafe get pods -o wide || true
     "${K3S_KUBECTL[@]}" -n catcafe describe pods || true
+    "${K3S_KUBECTL[@]}" -n catcafe logs deployment/catcafe-server --tail=100 || true
     "${K3S_KUBECTL[@]}" -n catcafe logs deployment/postgres --tail=100 || true
+    "${K3S_KUBECTL[@]}" -n catcafe logs deployment/rabbitmq --tail=100 || true
 }
 trap on_error ERR
 
@@ -43,18 +45,14 @@ if [ "$existing_deploy" -eq 1 ]; then
     rmq_pass=$("${K3S_KUBECTL[@]}" -n catcafe get secret catcafe-secrets -o jsonpath='{.data.RABBITMQ_DEFAULT_PASS}' | base64 -d)
     "${K3S_KUBECTL[@]}" -n catcafe exec deployment/rabbitmq -- rabbitmqctl change_password "$rmq_user" "$rmq_pass" 2>/dev/null || true
 
-    for workload in postgres rabbitmq catcafe-server catcafe-cats-brain catcafe-cats-worker catcafe-frontend; do
-        "${K3S_KUBECTL[@]}" -n catcafe rollout status "deployment/$workload" --timeout=300s || true
-    done
-
-    for deployment in postgres rabbitmq catcafe-server catcafe-cats-brain catcafe-cats-worker catcafe-frontend; do
+    for deployment in catcafe-server catcafe-cats-brain catcafe-cats-worker catcafe-frontend; do
         "${K3S_KUBECTL[@]}" -n catcafe rollout restart "deployment/$deployment"
     done
 fi
 
 echo "==> [3/3] Waiting for workloads to become ready..."
 for workload in postgres rabbitmq catcafe-server catcafe-cats-brain catcafe-cats-worker catcafe-frontend; do
-    "${K3S_KUBECTL[@]}" -n catcafe rollout status "deployment/$workload" --timeout=300s
+    "${K3S_KUBECTL[@]}" -n catcafe rollout status "deployment/$workload" --timeout=180s
 done
 
 echo "==> Deployment completed successfully!"
