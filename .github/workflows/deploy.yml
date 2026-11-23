@@ -48,9 +48,10 @@ jobs:
           script: |
             set -euo pipefail
             if [ ! -d "$HOME/CatCafeAPI" ]; then
-              git clone https://github.com/ValeriaMoskvina/CatCafeAPI.git "$HOME/CatCafeAPI"
+              git clone "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/ValeriaMoskvina/CatCafeAPI.git" "$HOME/CatCafeAPI"
             fi
             cd "$HOME/CatCafeAPI"
+            git remote set-url origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/ValeriaMoskvina/CatCafeAPI.git"
             git fetch origin
             git checkout "${{ github.ref_name }}"
             git pull origin "${{ github.ref_name }}"
