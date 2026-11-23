@@ -53,6 +53,7 @@ public static class DependencyInjection
         services.AddScoped<ICatRepository, CatRepository>();
         services.AddScoped<IMapRepository, MapRepository>();
 
+        services.AddSingleton<RabbitMqEndpointLoggingObserver>();
         services.AddScoped<IRabbitMqPublisher, RabbitMqPublisher>();
         services.AddHostedService<OutboxProcessorBackgroundService>();
 
@@ -75,6 +76,7 @@ public static class DependencyInjection
 
                 cfg.ReceiveEndpoint(rabbitMqOptions.ServerQueueName, e =>
                 {
+                    e.ConnectReceiveEndpointObserver(context.GetRequiredService<RabbitMqEndpointLoggingObserver>());
                     e.ConfigureConsumeTopology = false;
                     e.SetQuorumQueue();
                     e.SetQueueArgument("x-dead-letter-exchange", "catcafe.events.dlx");
