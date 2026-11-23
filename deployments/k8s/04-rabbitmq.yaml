@@ -6,8 +6,6 @@ metadata:
 data:
   rabbitmq.conf: |
     management.load_definitions = /etc/rabbitmq/definitions.json
-    default_user = catcafe
-    default_pass = catcafe_pass
   definitions.json: |
     {
       "rabbit_version": "3.13.0",
@@ -17,16 +15,7 @@ data:
           "name": "/"
         }
       ],
-      "users": [
-        {
-          "name": "catcafe",
-          "password_hash": "EjRWeNoEcUBAwk5pTjumwl/3pBlrJdwyCA1lm2Qa56AFKL+Z",
-          "hashing_algorithm": "rabbit_password_hashing_sha256",
-          "tags": [
-            "administrator"
-          ]
-        }
-      ],
+      "users": [],
       "permissions": [
         {
           "user": "catcafe",

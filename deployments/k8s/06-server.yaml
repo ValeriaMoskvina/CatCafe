@@ -41,6 +41,11 @@ spec:
             - configMapRef:
                 name: catcafe-config
           env:
+            - name: ConnectionStrings__DefaultConnection
+              valueFrom:
+                secretKeyRef:
+                  name: catcafe-secrets
+                  key: ConnectionStrings__DefaultConnection
             - name: RabbitMq__UserName
               valueFrom:
                 secretKeyRef:
