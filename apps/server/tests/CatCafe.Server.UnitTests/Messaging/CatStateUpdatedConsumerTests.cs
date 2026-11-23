@@ -9,6 +9,7 @@ using CatCafe.Server.Domain.Common;
 using CatCafe.Server.Infrastructure.Messaging.Consumers;
 using FluentAssertions;
 using MassTransit;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Xunit;
@@ -138,6 +139,38 @@ public class CatStateUpdatedConsumerTests
         cat.State.DeathTime.Should().Be(default(DateTimeOffset));
         _catRepositoryMock.Verify(r => r.UpdateAsync(cat, It.IsAny<CancellationToken>()), Times.Once);
         _unitOfWorkMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Consume_WhenDbUpdateConcurrencyExceptionOccurs_HandlesGracefullyWithoutThrowing()
+    {
+        var catId = Guid.NewGuid();
+        var cat = CreateTestCat(catId);
+
+        _catRepositoryMock
+            .Setup(r => r.GetByIdAsync(catId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(cat);
+
+        _unitOfWorkMock
+            .Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new DbUpdateConcurrencyException("Concurrency conflict"));
+
+        var eventMessage = new CatStateUpdatedIntegrationEvent(
+            EventId: Guid.NewGuid(),
+            CatId: catId,
+            Health: 85,
+            Hunger: 30,
+            Happiness: 90,
+            Energy: 75,
+            DeathTime: null,
+            OccurredOn: DateTimeOffset.UtcNow);
+
+        var consumeContextMock = new Mock<ConsumeContext<CatStateUpdatedIntegrationEvent>>();
+        consumeContextMock.SetupGet(c => c.Message).Returns(eventMessage);
+        consumeContextMock.SetupGet(c => c.CancellationToken).Returns(CancellationToken.None);
+
+        var act = async () => await _consumer.Consume(consumeContextMock.Object);
+        await act.Should().NotThrowAsync();
     }
 
     private static Cat CreateTestCat(Guid catId)

@@ -13,6 +13,11 @@ public class CatConfiguration : IEntityTypeConfiguration<Cat>
     {
         builder.ToTable("cats");
 
+        builder.Property<uint>("xmin")
+            .HasColumnType("xid")
+            .ValueGeneratedOnAddOrUpdate()
+            .IsConcurrencyToken();
+
         builder.HasKey(c => c.Id);
 
         builder.Property(c => c.Id)
