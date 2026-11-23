@@ -45,7 +45,13 @@ jobs:
           VM_USER: ${{ secrets.VM_USER }}
           SSH_KEY: ${{ secrets.VM_SSH_KEY }}
         run: |
+          K3S_VERSION="v1.30.5+k3s1"
+          curl -sSL -f "https://github.com/k3s-io/k3s/releases/download/${K3S_VERSION}/k3s" -o ./bin-k3s
+          curl -sSL -f "https://get.k3s.io" -o ./k3s-install.sh
+          chmod +x ./bin-k3s ./k3s-install.sh
+
           tar -czf /tmp/catcafe.tar.gz --exclude='.git' --exclude='bin' --exclude='obj' --exclude='node_modules' --exclude='.idea' .
+          rm -f ./bin-k3s ./k3s-install.sh
 
           mkdir -p ~/.ssh
           printf "%s\n" "$SSH_KEY" > ~/.ssh/id_ed25519

@@ -30,6 +30,11 @@ $DOCKER_CMD save catcafe-frontend:latest | sudo k3s ctr -n k8s.io images import 
 echo "==> [2/3] Applying Kubernetes manifests..."
 kubectl apply -k deployments/k8s
 
+kubectl -n catcafe rollout restart deployment/catcafe-server || true
+kubectl -n catcafe rollout restart deployment/catcafe-cats-brain || true
+kubectl -n catcafe rollout restart deployment/catcafe-cats-worker || true
+kubectl -n catcafe rollout restart deployment/catcafe-frontend || true
+
 echo "==> [3/3] Waiting for deployments to become ready..."
 kubectl -n catcafe rollout status deployment/postgres --timeout=120s
 kubectl -n catcafe rollout status deployment/rabbitmq --timeout=120s
