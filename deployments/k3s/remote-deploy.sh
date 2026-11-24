@@ -36,12 +36,6 @@ fi
 
 "${K3S_KUBECTL[@]}" apply -k "$DEPLOY_DIR/deployments/k8s"
 
-if [ "$existing_deploy" -eq 1 ]; then
-    for deployment in postgres rabbitmq catcafe-server catcafe-cats-brain catcafe-cats-worker catcafe-frontend otel-collector jaeger prometheus postgres-exporter grafana; do
-        "${K3S_KUBECTL[@]}" -n catcafe rollout restart "deployment/$deployment" || true
-    done
-fi
-
 echo "==> [3/3] Waiting for workloads to become ready..."
 for workload in postgres rabbitmq; do
     "${K3S_KUBECTL[@]}" -n catcafe rollout status "deployment/$workload" --timeout=180s
@@ -52,13 +46,27 @@ if [ "$existing_deploy" -eq 1 ]; then
     pg_pass=$("${K3S_KUBECTL[@]}" -n catcafe get secret catcafe-secrets -o jsonpath='{.data.POSTGRES_PASSWORD}' | base64 -d)
     "${K3S_KUBECTL[@]}" -n catcafe exec deployment/postgres -- psql -U "$pg_user" -d postgres -c "ALTER USER \"$pg_user\" WITH PASSWORD '$pg_pass';" 2>/dev/null || true
 
-    for deployment in catcafe-server catcafe-cats-brain catcafe-cats-worker postgres-exporter; do
+    for deployment in catcafe-cats-brain catcafe-cats-worker postgres-exporter otel-collector jaeger prometheus grafana catcafe-frontend; do
         "${K3S_KUBECTL[@]}" -n catcafe rollout restart "deployment/$deployment" || true
     done
+
+    for deployment in catcafe-cats-brain catcafe-cats-worker; do
+        "${K3S_KUBECTL[@]}" -n catcafe rollout status "deployment/$deployment" --timeout=180s
+    done
+
+    "${K3S_KUBECTL[@]}" -n catcafe rollout restart deployment/catcafe-server || true
 fi
 
 for workload in catcafe-server catcafe-cats-brain catcafe-cats-worker catcafe-frontend otel-collector jaeger prometheus postgres-exporter grafana; do
     "${K3S_KUBECTL[@]}" -n catcafe rollout status "deployment/$workload" --timeout=180s
+done
+
+for i in $(seq 1 10); do
+    if curl -fsS -X POST http://127.0.0.1/api/v1/cafe/sync-cats >/dev/null 2>&1 || "${K3S_KUBECTL[@]}" -n catcafe exec deployment/catcafe-server -- curl -fsS -X POST http://localhost:8080/api/v1/cafe/sync-cats >/dev/null 2>&1; then
+        echo "==> Cat synchronization completed"
+        break
+    fi
+    sleep 2
 done
 
 echo "==> Deployment completed successfully!"
