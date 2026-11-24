@@ -60,7 +60,6 @@ public class CatTests
         var result = cat.Feed(cat.OwnerId);
 
         Assert.True(result.IsSuccess);
-        // Hunger: 80 - round(30 * 1.5) = 35; Happiness: 60 + round(10 * 1.2) = 72
         Assert.Equal(35, cat.State.Hunger);
         Assert.Equal(72, cat.State.Happiness);
     }

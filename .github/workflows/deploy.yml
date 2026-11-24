@@ -6,6 +6,7 @@ on:
       - main
       - feature/k3s-yandex-cloud-deployment
       - feature/telemetry-ci-k8s-rollout
+      - hotfix-cats-freeze-and-jwt
   pull_request:
     branches:
       - main

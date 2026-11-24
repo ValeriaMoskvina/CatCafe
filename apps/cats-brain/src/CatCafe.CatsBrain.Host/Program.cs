@@ -75,6 +75,7 @@ builder.Services.Configure<FeatureFlagsOptions>(builder.Configuration.GetSection
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddHostedService<SimulationHostedService>();
+builder.Services.AddHttpClient();
 builder.Services.AddHealthChecks();
 
 var app = builder.Build();
