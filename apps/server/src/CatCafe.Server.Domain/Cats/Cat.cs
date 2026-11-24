@@ -106,8 +106,9 @@ public class Cat : AggregateRoot<Guid>
         var now = utcNow ?? DateTimeOffset.UtcNow;
         LastInteractedAtUtc = now;
 
-        var newHunger = Math.Max(0, State.Hunger - 50);
-        var bonusHappiness = (int)(20 * Coefficients.Happiness);
+        var hungerReduction = (int)Math.Round(30.0 * Math.Max(0.5, Coefficients.Satiety));
+        var newHunger = Math.Max(0, State.Hunger - hungerReduction);
+        var bonusHappiness = (int)Math.Round(10.0 * Math.Max(0.5, Coefficients.Happiness));
         var newHappiness = Math.Min(100, State.Happiness + bonusHappiness);
 
         State = new CatStateSnapshot(State.Health, newHunger, newHappiness, State.DeathTime);

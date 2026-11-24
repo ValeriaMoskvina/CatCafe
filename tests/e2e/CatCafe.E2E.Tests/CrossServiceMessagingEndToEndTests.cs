@@ -1,6 +1,10 @@
 using CatCafe.CatsBrain.Application.Ports;
+using CatCafe.CatsBrain.Application.Services;
+using CatCafe.CatsBrain.Infrastructure.Messaging;
 using CatCafe.CatsBrain.Infrastructure.Messaging.Consumers;
 using CatCafe.CatsWorker.Application.Ports;
+using CatCafe.CatsWorker.Application.Services;
+using CatCafe.CatsWorker.Infrastructure.Messaging;
 using CatCafe.CatsWorker.Infrastructure.Messaging.Consumers;
 using CatCafe.Contracts.Events;
 using CatCafe.Contracts.Models;
@@ -187,5 +191,96 @@ public sealed class CrossServiceMessagingEndToEndTests
         catRepositoryMock.Verify(x => x.UpdateAsync(It.Is<Cat>(c => !c.IsAlive), It.IsAny<CancellationToken>()), Times.Once);
         broadcasterMock.Verify(x => x.BroadcastCatDiedAsync(catId, It.IsAny<CancellationToken>()), Times.Once);
         brainSimulationEngineMock.Verify(x => x.HandleCatDiedAsync(catId, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task WhenCatFedPublishedByServer_RealBrainAndWorkerApplyUnifiedFormulaOnce()
+    {
+        await using var provider = new ServiceCollection()
+            .AddLogging()
+            .AddSingleton<ICatEventsPublisher, RabbitMqCatEventsPublisher>()
+            .AddSingleton<ISimulationEngine, SimulationEngine>()
+            .AddSingleton<ICatVitalsPublisher, RabbitMqVitalsPublisher>()
+            .AddSingleton<IVitalsEngine, VitalsEngine>()
+            .AddMassTransitTestHarness(cfg =>
+            {
+                cfg.AddConsumer<CatCreatedBrainConsumer>();
+                cfg.AddConsumer<CatFedBrainConsumer>();
+                cfg.AddConsumer<CatCreatedConsumer>();
+                cfg.AddConsumer<CatFedConsumer>();
+                cfg.AddConsumer<CatVitalsEffectConsumer>();
+                cfg.AddConsumer<CatCafe.CatsWorker.Infrastructure.Messaging.Consumers.CatActionChangedConsumer>();
+            })
+            .BuildServiceProvider(true);
+
+        var harness = provider.GetRequiredService<ITestHarness>();
+        await harness.Start();
+
+        var vitalsEngine = provider.GetRequiredService<IVitalsEngine>();
+        var now = DateTimeOffset.UtcNow;
+        var catId = Guid.NewGuid();
+        var ownerId = Guid.NewGuid();
+
+        var serverCat = new Cat(
+            catId,
+            ownerId,
+            "Barsik",
+            Gender.Male,
+            CoatColor.Orange,
+            CatBreed.BritishShorthair,
+            CatCharacter.FromType(CharacterType.Friendly),
+            new CatCoefficients(Tactility: 1.5f, Happiness: 1.2f, Satiety: 1.5f),
+            now.AddYears(-1),
+            new CatStateSnapshot(health: 100, hunger: 80, happiness: 60),
+            new Position(10, 10));
+
+        var serverFeedResult = serverCat.Feed(ownerId, now);
+        serverFeedResult.IsSuccess.Should().BeTrue();
+        serverCat.State.Hunger.Should().Be(35);
+        serverCat.State.Happiness.Should().Be(72);
+
+        await harness.Bus.Publish(new CatCreatedIntegrationEvent(
+            EventId: Guid.NewGuid(),
+            CatId: catId,
+            OwnerId: ownerId,
+            Name: "Barsik",
+            Breed: "BritishShorthair",
+            CoatColor: "Orange",
+            Gender: "Male",
+            Character: "Friendly",
+            Coefficients: new CatCoefficientsDto(1.5f, 1.2f, 1.5f),
+            InitialPosition: new PositionDto(10.0f, 10.0f),
+            OccurredOn: now));
+
+        (await harness.GetConsumerHarness<CatCreatedBrainConsumer>().Consumed.Any<CatCreatedIntegrationEvent>()).Should().BeTrue();
+        (await harness.GetConsumerHarness<CatCreatedConsumer>().Consumed.Any<CatCreatedIntegrationEvent>()).Should().BeTrue();
+
+        await vitalsEngine.HandleVitalsEffectAsync(new CatVitalsEffectIntegrationEvent(
+            EventId: Guid.NewGuid(),
+            CatId: catId,
+            ActionId: Guid.NewGuid(),
+            Reason: "Setup",
+            DeltaHealth: 0,
+            DeltaHunger: 80,
+            DeltaHappiness: -40,
+            OccurredOn: now));
+
+        var feedEventId = Guid.NewGuid();
+        await harness.Bus.Publish(new CatFedIntegrationEvent(
+            EventId: feedEventId,
+            CatId: catId,
+            UserId: ownerId,
+            OccurredOn: now.AddSeconds(5)));
+
+        (await harness.GetConsumerHarness<CatFedBrainConsumer>().Consumed.Any<CatFedIntegrationEvent>(x => x.Context.Message.EventId == feedEventId)).Should().BeTrue();
+        (await harness.GetConsumerHarness<CatFedConsumer>().Consumed.Any<CatFedIntegrationEvent>(x => x.Context.Message.EventId == feedEventId)).Should().BeTrue();
+        (await harness.Published.Any<CatActionChangedIntegrationEvent>(x => x.Context.Message.ActorCatId == catId && x.Context.Message.Action == "Eat")).Should().BeTrue();
+        (await harness.Published.Any<CatStateUpdatedIntegrationEvent>(x => x.Context.Message.CatId == catId && x.Context.Message.Hunger == 35 && x.Context.Message.Happiness == 72)).Should().BeTrue();
+
+        (await harness.Published.Any<CatVitalsEffectIntegrationEvent>(x => x.Context.Message.Reason == "EatingFood")).Should().BeFalse();
+
+        vitalsEngine.TryGetCat(catId, out var workerCat).Should().BeTrue();
+        workerCat!.Hunger.Should().BeApproximately(serverCat.State.Hunger, 0.01);
+        workerCat.Happiness.Should().BeApproximately(serverCat.State.Happiness, 0.01);
     }
 }

@@ -28,17 +28,41 @@ public class CatTests
     }
 
     [Fact]
-    public void Feed_WhenHungry_DecreasesHungerAndRestoresHealth()
+    public void Feed_WhenHungry_DecreasesHungerAndIncreasesHappinessUsingUnifiedFormula()
     {
-
         var cat = CreateTestCat();
         cat.UpdateState(new CatStateSnapshot(health: 80, hunger: 50, happiness: 50));
 
         var result = cat.Feed(cat.OwnerId);
 
         Assert.True(result.IsSuccess);
-        Assert.True(cat.State.Hunger < 50);
-        Assert.True(cat.State.Health >= 80);
+        Assert.Equal(20, cat.State.Hunger);
+        Assert.Equal(60, cat.State.Happiness);
+        Assert.Equal(80, cat.State.Health);
+    }
+
+    [Fact]
+    public void Feed_WithCustomCoefficients_ScalesHungerReductionAndHappinessBonus()
+    {
+        var cat = new Cat(
+            id: Guid.NewGuid(),
+            ownerId: Guid.NewGuid(),
+            name: "Gourmet",
+            gender: Gender.Female,
+            color: CoatColor.White,
+            breed: CatBreed.BritishShorthair,
+            character: CatCharacter.FromType(CharacterType.Friendly),
+            coefficients: new CatCoefficients(Tactility: 1.5f, Happiness: 1.2f, Satiety: 1.5f),
+            birthday: DateTimeOffset.UtcNow.AddYears(-1),
+            initialState: new CatStateSnapshot(health: 100, hunger: 80, happiness: 60),
+            initialPosition: new Position(10f, 10f));
+
+        var result = cat.Feed(cat.OwnerId);
+
+        Assert.True(result.IsSuccess);
+        // Hunger: 80 - round(30 * 1.5) = 35; Happiness: 60 + round(10 * 1.2) = 72
+        Assert.Equal(35, cat.State.Hunger);
+        Assert.Equal(72, cat.State.Happiness);
     }
 
     [Fact]
