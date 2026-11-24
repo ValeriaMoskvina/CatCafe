@@ -147,10 +147,9 @@ public class VitalsEngineTests
         );
 
         await _engine.HandleCatFedAsync(fedEvent);
-        await _engine.HandleCatFedAsync(fedEvent); // Duplicate delivery with same EventId
+        await _engine.HandleCatFedAsync(fedEvent);
 
         var cat = _engine.Cats.First(c => c.Id == catId);
-        // Hunger: 80 - (30 * 1.5) = 35; Happiness: 60 + (10 * 1.2) = 72
         Assert.Equal(35.0, cat.Hunger, precision: 2);
         Assert.Equal(72.0, cat.Happiness, precision: 2);
 

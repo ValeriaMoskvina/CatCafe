@@ -88,7 +88,6 @@ public class OutboxProcessorBackgroundService : BackgroundService
                 var processingStatus = OutboxStatus.Processing.ToString();
                 var failedStatus = OutboxStatus.Failed.ToString();
 
-                // Atomic claim: a single UPDATE ... FOR UPDATE SKIP LOCKED acquires the lease.
                 messages = await dbContext.OutboxMessages
                     .FromSqlRaw(@"
                         UPDATE ""outbox_messages""

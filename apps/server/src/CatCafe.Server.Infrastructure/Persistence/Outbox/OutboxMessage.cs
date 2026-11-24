@@ -9,21 +9,17 @@ public class OutboxMessage
     public DateTimeOffset? ProcessedOnUtc { get; set; }
     public string? Error { get; set; }
 
-    // Distributed tracing context
     public string? TraceParent { get; set; }
     public string? TraceState { get; set; }
     public string? CorrelationId { get; set; }
 
-    // State management
     public OutboxStatus Status { get; set; } = OutboxStatus.Pending;
     public int Attempts { get; set; } = 0;
     public DateTimeOffset LastUpdatedUtc { get; set; } = DateTimeOffset.UtcNow;
 
-    // Lease mechanism
     public string? LeasedBy { get; set; }
     public DateTimeOffset? LeaseExpiresAtUtc { get; set; }
 
-    // Backward-compatibility helpers (not mapped to database columns)
     public int RetryCount
     {
         get => Attempts;
