@@ -111,84 +111,93 @@ builder.Services.AddCors(options =>
     });
 });
 
-var jwtKey = builder.Configuration["Jwt:SecretKey"]
-          ?? builder.Configuration["Jwt:Key"]
-          ?? (builder.Environment.IsDevelopment()
-              ? "CatCafeSuperSecretKeyForJwtSigning1234567890!"
-              : throw new InvalidOperationException("Ключ JWT не сконфигурирован в настройках окружения."));
-
-var jwtIssuer = builder.Configuration["Jwt:Issuer"] ?? "CatCafeServer";
-var jwtAudience = builder.Configuration["Jwt:Audience"] ?? "CatCafeClient";
-
 builder.Services.AddAuthentication(options =>
 {
     options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
     options.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
 })
-.AddJwtBearer(options =>
-{
-    options.RequireHttpsMetadata = !builder.Environment.IsDevelopment();
-    options.SaveToken = true;
-    options.TokenValidationParameters = new TokenValidationParameters
-    {
-        ValidateIssuer = true,
-        ValidIssuer = jwtIssuer,
-        ValidateAudience = true,
-        ValidAudience = jwtAudience,
-        ValidateLifetime = true,
-        ValidateIssuerSigningKey = true,
-        IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey)),
-        ClockSkew = TimeSpan.FromMinutes(1)
-    };
+.AddJwtBearer();
 
-    options.Events = new JwtBearerEvents
+builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
+    .Configure<IConfiguration, IHostEnvironment>((options, configuration, environment) =>
     {
-
-        OnMessageReceived = context =>
+        var configuredKey = configuration["Jwt:SecretKey"];
+        if (string.IsNullOrWhiteSpace(configuredKey))
         {
-            var accessToken = context.Request.Query["access_token"];
-            var path = context.HttpContext.Request.Path;
-            if (!string.IsNullOrEmpty(accessToken) && path.StartsWithSegments("/hubs"))
-            {
-                context.Token = accessToken;
-            }
-            return Task.CompletedTask;
-        },
-        OnChallenge = async context =>
-        {
-            context.HandleResponse();
-            var problemDetailsService = context.HttpContext.RequestServices.GetRequiredService<IProblemDetailsService>();
-            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-            await problemDetailsService.WriteAsync(new ProblemDetailsContext
-            {
-                HttpContext = context.HttpContext,
-                ProblemDetails =
-                {
-                    Status = StatusCodes.Status401Unauthorized,
-                    Title = "Unauthorized",
-                    Type = "https://httpstatuses.com/401",
-                    Detail = "Пользователь не авторизован. Пожалуйста, выполните вход в систему."
-                }
-            });
-        },
-        OnForbidden = async context =>
-        {
-            var problemDetailsService = context.HttpContext.RequestServices.GetRequiredService<IProblemDetailsService>();
-            context.Response.StatusCode = StatusCodes.Status403Forbidden;
-            await problemDetailsService.WriteAsync(new ProblemDetailsContext
-            {
-                HttpContext = context.HttpContext,
-                ProblemDetails =
-                {
-                    Status = StatusCodes.Status403Forbidden,
-                    Title = "Forbidden",
-                    Type = "https://httpstatuses.com/403",
-                    Detail = "У вас нет прав для доступа к этому ресурсу."
-                }
-            });
+            configuredKey = configuration["Jwt:Key"];
         }
-    };
-});
+
+        var jwtKey = !string.IsNullOrWhiteSpace(configuredKey)
+            ? configuredKey
+            : (environment.IsDevelopment()
+                ? "CatCafeSuperSecretKeyForJwtSigning1234567890!"
+                : throw new InvalidOperationException("Ключ JWT не сконфигурирован в настройках окружения."));
+
+        var jwtIssuer = configuration["Jwt:Issuer"] ?? "CatCafeServer";
+        var jwtAudience = configuration["Jwt:Audience"] ?? "CatCafeClient";
+
+        options.RequireHttpsMetadata = !environment.IsDevelopment();
+        options.SaveToken = true;
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidIssuer = jwtIssuer,
+            ValidateAudience = true,
+            ValidAudience = jwtAudience,
+            ValidateLifetime = true,
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey)),
+            ClockSkew = TimeSpan.FromMinutes(1)
+        };
+
+        options.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = context =>
+            {
+                var accessToken = context.Request.Query["access_token"];
+                var path = context.HttpContext.Request.Path;
+                if (!string.IsNullOrEmpty(accessToken) && path.StartsWithSegments("/hubs"))
+                {
+                    context.Token = accessToken;
+                }
+                return Task.CompletedTask;
+            },
+            OnChallenge = async context =>
+            {
+                context.HandleResponse();
+                var problemDetailsService = context.HttpContext.RequestServices.GetRequiredService<IProblemDetailsService>();
+                context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                await problemDetailsService.WriteAsync(new ProblemDetailsContext
+                {
+                    HttpContext = context.HttpContext,
+                    ProblemDetails =
+                    {
+                        Status = StatusCodes.Status401Unauthorized,
+                        Title = "Unauthorized",
+                        Type = "https://httpstatuses.com/401",
+                        Detail = "Пользователь не авторизован. Пожалуйста, выполните вход в систему."
+                    }
+                });
+            },
+            OnForbidden = async context =>
+            {
+                var problemDetailsService = context.HttpContext.RequestServices.GetRequiredService<IProblemDetailsService>();
+                context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                await problemDetailsService.WriteAsync(new ProblemDetailsContext
+                {
+                    HttpContext = context.HttpContext,
+                    ProblemDetails =
+                    {
+                        Status = StatusCodes.Status403Forbidden,
+                        Title = "Forbidden",
+                        Type = "https://httpstatuses.com/403",
+                        Detail = "У вас нет прав для доступа к этому ресурсу."
+                    }
+                });
+            }
+        };
+    })
+    .ValidateOnStart();
 
 builder.Services.AddSwaggerGen(options =>
 {

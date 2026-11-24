@@ -127,6 +127,7 @@ public class CatCafeWebApplicationFactory : WebApplicationFactory<Program>
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
+        builder.UseSetting("Jwt:SecretKey", "CatCafeSuperSecretKeyForJwtSigning1234567890!");
 
         builder.ConfigureAppConfiguration((context, config) =>
         {
