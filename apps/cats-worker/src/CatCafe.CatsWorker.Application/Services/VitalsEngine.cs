@@ -124,7 +124,15 @@ public class VitalsEngine : IVitalsEngine
             return;
         }
 
-        vitals.ApplyEffect(0.0, -30.0, 10.0, VitalsEffectReason.EatingFood.ToString(), @event.OccurredOn);
+        if (@event.EventId != Guid.Empty && !TryRecordActionId(@event.EventId))
+        {
+            return;
+        }
+
+        var hungerDelta = -30.0 * Math.Max(0.5, vitals.Coefficients.Satiety);
+        var happinessDelta = 10.0 * Math.Max(0.5, vitals.Coefficients.Happiness);
+
+        vitals.ApplyEffect(0.0, hungerDelta, happinessDelta, VitalsEffectReason.EatingFood.ToString(), @event.OccurredOn);
         await FlushVitalsEventsAsync(vitals, @event.OccurredOn, cancellationToken);
     }
 

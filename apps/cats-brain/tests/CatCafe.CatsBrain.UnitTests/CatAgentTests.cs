@@ -288,7 +288,7 @@ public class CatAgentTests
     }
 
     [Fact]
-    public void Feed_InterruptsWalking_TransitionsToEatAndEmitsVitalsEffect()
+    public void Feed_InterruptsWalking_TransitionsToEatWithoutEmittingVitalsEffect()
     {
         var start = new DateTimeOffset(2026, 11, 9, 12, 0, 0, TimeSpan.Zero);
         var cat = CatAgent.Create(Guid.NewGuid(), CatCharacter.Normal, new CatCoefficients(1.0, 1.2, 1.3), new Position(0, 0), start);
@@ -309,12 +309,7 @@ public class CatAgentTests
         Assert.Contains(cat.DomainEvents, e => e is CatMovementUpdatedDomainEvent);
         Assert.Contains(cat.DomainEvents, e => e is CatActionEndedDomainEvent ended && ended.Action == CatActionType.Walk);
         Assert.Contains(cat.DomainEvents, e => e is CatActionStartedDomainEvent started && started.Action == CatActionType.Eat);
-
-        var vitalsEffect = cat.DomainEvents.OfType<CatVitalsEffectDomainEvent>().Single();
-        Assert.Equal("EatingFood", vitalsEffect.Reason);
-        Assert.Equal(0.0, vitalsEffect.DeltaHealth);
-        Assert.Equal(-30.0 * 1.3, vitalsEffect.DeltaHunger, precision: 2);
-        Assert.Equal(10.0 * 1.2, vitalsEffect.DeltaHappiness, precision: 2);
+        Assert.DoesNotContain(cat.DomainEvents, e => e is CatVitalsEffectDomainEvent);
     }
 
     [Fact]

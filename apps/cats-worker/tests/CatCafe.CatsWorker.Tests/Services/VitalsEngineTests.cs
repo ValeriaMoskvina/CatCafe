@@ -108,6 +108,58 @@ public class VitalsEngineTests
     }
 
     [Fact]
+    public async Task HandleCatFedAsync_AppliesSatietyAndHappinessCoefficients_AndIsIdempotentByEventId()
+    {
+        var catId = Guid.NewGuid();
+        var now = DateTimeOffset.UtcNow;
+        await _engine.HandleCatCreatedAsync(new CatCreatedIntegrationEvent(
+            Guid.NewGuid(),
+            catId,
+            Guid.NewGuid(),
+            "Barsik",
+            "British",
+            "Orange",
+            "Male",
+            "Friendly",
+            new CatCoefficientsDto(Tactility: 1.5f, Happiness: 1.2f, Satiety: 1.5f),
+            new PositionDto(10.0f, 10.0f),
+            now
+        ));
+
+        await _engine.HandleVitalsEffectAsync(new CatVitalsEffectIntegrationEvent(
+            Guid.NewGuid(),
+            catId,
+            Guid.NewGuid(),
+            "Setup",
+            DeltaHealth: 0,
+            DeltaHunger: 80,
+            DeltaHappiness: -40,
+            OccurredOn: now
+        ));
+
+        _publisherMock.Invocations.Clear();
+
+        var fedEvent = new CatFedIntegrationEvent(
+            EventId: Guid.NewGuid(),
+            CatId: catId,
+            UserId: Guid.NewGuid(),
+            OccurredOn: now.AddMinutes(1)
+        );
+
+        await _engine.HandleCatFedAsync(fedEvent);
+        await _engine.HandleCatFedAsync(fedEvent); // Duplicate delivery with same EventId
+
+        var cat = _engine.Cats.First(c => c.Id == catId);
+        // Hunger: 80 - (30 * 1.5) = 35; Happiness: 60 + (10 * 1.2) = 72
+        Assert.Equal(35.0, cat.Hunger, precision: 2);
+        Assert.Equal(72.0, cat.Happiness, precision: 2);
+
+        _publisherMock.Verify(x => x.PublishStateUpdatedAsync(
+            It.Is<CatStateUpdatedIntegrationEvent>(e => e.CatId == catId && e.Hunger == 35 && e.Happiness == 72),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
     public async Task HandleCatPettedAsync_IncreasesHappiness_AndPublishesState()
     {
         var catId = Guid.NewGuid();

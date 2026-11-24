@@ -227,10 +227,6 @@ public class CatAgent
             ActionExpiresAt = now + duration;
 
             _domainEvents.Add(new CatActionStartedDomainEvent(Id, CatActionType.Eat, null, duration.TotalSeconds, now, CurrentActionId));
-
-            var hungerDelta = -30.0 * Math.Max(0.5, Coefficients.Satiety);
-            var happinessDelta = 10.0 * Math.Max(0.5, Coefficients.Happiness);
-            _domainEvents.Add(new CatVitalsEffectDomainEvent(Id, "EatingFood", 0.0, hungerDelta, happinessDelta, now, CurrentActionId));
         }
         else
         {

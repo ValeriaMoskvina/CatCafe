@@ -116,7 +116,7 @@ public class SimulationEngineTests
         await engine.HandleUserFeedAsync(feedEvent);
 
         Assert.Contains(publisher.PublishedActionsStarted, a => a.CatId == catId && a.Action == CatActionType.Eat);
-        Assert.Contains(publisher.PublishedVitalsEffects, v => v.CatId == catId && v.Reason == "EatingFood");
+        Assert.DoesNotContain(publisher.PublishedVitalsEffects, v => v.CatId == catId && v.Reason == "EatingFood");
     }
 
     [Fact]
