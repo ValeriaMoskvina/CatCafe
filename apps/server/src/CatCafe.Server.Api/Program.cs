@@ -9,8 +9,10 @@ using CatCafe.Server.Application;
 using CatCafe.Server.Application.Configuration;
 using CatCafe.Server.Domain.Maps;
 using CatCafe.Server.Infrastructure;
+using CatCafe.Server.Infrastructure.Configuration;
 using CatCafe.Server.Infrastructure.Hubs;
 using CatCafe.Server.Infrastructure.Persistence;
+using CatCafe.Server.Infrastructure.Persistence.Outbox;
 using MassTransit;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
@@ -282,8 +284,14 @@ app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
 
-app.MapHealthChecks("/health/live");
-app.MapHealthChecks("/health/ready");
+app.MapHealthChecks("/health/live", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
+{
+    Predicate = check => check.Tags.Contains("live")
+});
+app.MapHealthChecks("/health/ready", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
+{
+    Predicate = check => check.Tags.Contains("ready")
+});
 app.MapMetrics("/metrics");
 
 app.MapControllers();
@@ -293,50 +301,84 @@ app.Lifetime.ApplicationStarted.Register(() =>
 {
     _ = Task.Run(async () =>
     {
-        try
+        var stoppingToken = app.Lifetime.ApplicationStopping;
+        var retryOptions = app.Services.GetService<Microsoft.Extensions.Options.IOptions<RabbitMqOptions>>()?.Value.Retry
+            ?? new RabbitMqRetryOptions();
+        var logger = app.Services.GetRequiredService<ILogger<Program>>();
+        var attempt = 0;
+
+        while (!stoppingToken.IsCancellationRequested)
         {
-            using var scope = app.Services.CreateScope();
-            var dbContext = scope.ServiceProvider.GetRequiredService<CatCafeDbContext>();
-            var publishEndpoint = scope.ServiceProvider.GetRequiredService<IPublishEndpoint>();
-            var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
-
-            var aliveCats = await dbContext.Cats
-                .AsNoTracking()
-                .Where(c => c.State.Health > 0 && (c.State.DeathTime == default || c.State.DeathTime > DateTimeOffset.UtcNow))
-                .ToListAsync();
-
-            if (aliveCats.Count > 0)
+            try
             {
-                logger.LogInformation("Startup: republishing CatCreatedIntegrationEvent for {Count} alive cats to RabbitMQ...", aliveCats.Count);
-                foreach (var cat in aliveCats)
-                {
-                    var integrationEvent = new CatCreatedIntegrationEvent(
-                        EventId: Guid.NewGuid(),
-                        CatId: cat.Id,
-                        OwnerId: cat.OwnerId,
-                        Name: cat.Name,
-                        Breed: cat.Breed.ToString(),
-                        CoatColor: cat.Color.ToString(),
-                        Gender: cat.Gender.ToString(),
-                        Character: cat.Character.Type.ToString(),
-                        Coefficients: new CatCoefficientsDto(
-                            cat.Coefficients.Tactility,
-                            cat.Coefficients.Happiness,
-                            cat.Coefficients.Satiety),
-                        InitialPosition: new PositionDto(
-                            cat.CurrentPosition.X,
-                            cat.CurrentPosition.Y),
-                        OccurredOn: cat.Birthday);
+                using var scope = app.Services.CreateScope();
+                var dbContext = scope.ServiceProvider.GetRequiredService<CatCafeDbContext>();
+                var publishEndpoint = scope.ServiceProvider.GetRequiredService<IPublishEndpoint>();
 
-                    await publishEndpoint.Publish(integrationEvent, ctx => ctx.SetRoutingKey(EventRoutingKeys.CatCreated));
+                var aliveCats = await dbContext.Cats
+                    .AsNoTracking()
+                    .Where(c => c.State.Health > 0 && (c.State.DeathTime == default || c.State.DeathTime > DateTimeOffset.UtcNow))
+                    .ToListAsync(stoppingToken);
+
+                if (aliveCats.Count > 0)
+                {
+                    logger.LogInformation("Startup: republishing CatCreatedIntegrationEvent for {Count} alive cats to RabbitMQ...", aliveCats.Count);
+                    foreach (var cat in aliveCats)
+                    {
+                        var integrationEvent = new CatCreatedIntegrationEvent(
+                            EventId: Guid.NewGuid(),
+                            CatId: cat.Id,
+                            OwnerId: cat.OwnerId,
+                            Name: cat.Name,
+                            Breed: cat.Breed.ToString(),
+                            CoatColor: cat.Color.ToString(),
+                            Gender: cat.Gender.ToString(),
+                            Character: cat.Character.Type.ToString(),
+                            Coefficients: new CatCoefficientsDto(
+                                cat.Coefficients.Tactility,
+                                cat.Coefficients.Happiness,
+                                cat.Coefficients.Satiety),
+                            InitialPosition: new PositionDto(
+                                cat.CurrentPosition.X,
+                                cat.CurrentPosition.Y),
+                            OccurredOn: cat.Birthday);
+
+                        await publishEndpoint.Publish(integrationEvent, ctx => ctx.SetRoutingKey(EventRoutingKeys.CatCreated), stoppingToken);
+                    }
+                    logger.LogInformation("Startup: successfully republished CatCreatedIntegrationEvent for alive cats.");
                 }
-                logger.LogInformation("Startup: successfully republished CatCreatedIntegrationEvent for alive cats.");
+
+                break;
             }
-        }
-        catch (Exception ex)
-        {
-            var logger = app.Services.GetRequiredService<ILogger<Program>>();
-            logger.LogError(ex, "Startup: error while republishing alive cats to RabbitMQ.");
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                logger.LogInformation("Startup republish loop stopped due to application shutdown.");
+                break;
+            }
+            catch (Exception ex) when (OutboxProcessorBackgroundService.IsBrokerConnectionException(ex))
+            {
+                attempt++;
+                var delay = retryOptions.GetDelay(attempt);
+                logger.LogWarning(
+                    "RabbitMQ is unavailable during startup republish (attempt {Attempt}). Waiting {DelayMs}ms before retrying...",
+                    attempt,
+                    (int)delay.TotalMilliseconds);
+
+                try
+                {
+                    await Task.Delay(delay, stoppingToken);
+                }
+                catch (OperationCanceledException)
+                {
+                    logger.LogInformation("Startup republish loop wait cancelled due to application shutdown.");
+                    break;
+                }
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Startup: unhandled error while republishing alive cats to RabbitMQ.");
+                break;
+            }
         }
     });
 });

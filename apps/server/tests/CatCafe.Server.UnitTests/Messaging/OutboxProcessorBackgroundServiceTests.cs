@@ -349,4 +349,71 @@ public class OutboxProcessorBackgroundServiceTests
         reclaimed.LeasedBy.Should().BeNull();
         reclaimed.LeaseExpiresAtUtc.Should().BeNull();
     }
+
+    [Fact]
+    public async Task ProcessBatchAsync_WhenBrokerUnreachableException_DoesNotIncrementRetryCount_AndThrows()
+    {
+        var dbName = Guid.NewGuid().ToString();
+        using var db = CreateDbContext(dbName);
+        var msgId = Guid.NewGuid();
+        var message = new OutboxMessage
+        {
+            Id = msgId,
+            Type = "CatFedDomainEvent",
+            Content = "{}",
+            OccurredOnUtc = DateTimeOffset.UtcNow,
+            RetryCount = 0,
+            IsDeadLetter = false
+        };
+        db.OutboxMessages.Add(message);
+        await db.SaveChangesAsync();
+
+        var publisherMock = new Mock<IRabbitMqPublisher>();
+        publisherMock
+            .Setup(p => p.PublishAsync(
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<string?>(),
+                It.IsAny<string?>(),
+                It.IsAny<string?>(),
+                It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new RabbitMQ.Client.Exceptions.BrokerUnreachableException(new Exception("Host unreachable")));
+
+        var processor = new OutboxProcessorBackgroundService(
+            new Mock<IServiceScopeFactory>().Object,
+            NullLogger<OutboxProcessorBackgroundService>.Instance);
+
+        var act = async () => await processor.ProcessBatchAsync(db, publisherMock.Object);
+
+        await act.Should().ThrowAsync<RabbitMQ.Client.Exceptions.BrokerUnreachableException>();
+
+        var updated = await db.OutboxMessages.FirstAsync(m => m.Id == msgId);
+        updated.RetryCount.Should().Be(0, "Broker connection errors must not count against message retry count");
+        updated.IsDeadLetter.Should().BeFalse("Broker outage must not cause messages to be dead-lettered");
+        updated.ProcessedOnUtc.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData(typeof(RabbitMQ.Client.Exceptions.BrokerUnreachableException))]
+    [InlineData(typeof(RabbitMQ.Client.Exceptions.ConnectFailureException))]
+    [InlineData(typeof(System.Net.Sockets.SocketException))]
+    [InlineData(typeof(TimeoutException))]
+    public void IsBrokerConnectionException_DetectsTransportAndNetworkExceptions(Type exceptionType)
+    {
+        Exception ex;
+        if (exceptionType == typeof(RabbitMQ.Client.Exceptions.BrokerUnreachableException))
+        {
+            ex = new RabbitMQ.Client.Exceptions.BrokerUnreachableException(new Exception("Inner error"));
+        }
+        else if (exceptionType == typeof(RabbitMQ.Client.Exceptions.ConnectFailureException))
+        {
+            ex = new RabbitMQ.Client.Exceptions.ConnectFailureException("Connection failed", new Exception());
+        }
+        else
+        {
+            ex = (Exception)Activator.CreateInstance(exceptionType)!;
+        }
+
+        OutboxProcessorBackgroundService.IsBrokerConnectionException(ex).Should().BeTrue();
+    }
 }

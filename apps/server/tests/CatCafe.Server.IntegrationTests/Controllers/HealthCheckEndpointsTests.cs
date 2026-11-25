@@ -1,6 +1,7 @@
 using System.Net;
 using CatCafe.Server.IntegrationTests.Fixtures;
 using FluentAssertions;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace CatCafe.Server.IntegrationTests.Controllers;
@@ -38,5 +39,30 @@ public class HealthCheckEndpointsTests : IClassFixture<CatCafeWebApplicationFact
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         var content = await response.Content.ReadAsStringAsync();
         content.Should().Be("Healthy");
+    }
+
+    [Fact]
+    public async Task WhenReadyCheckFails_LiveRemainsHealthy_AndReadyReturnsServiceUnavailable()
+    {
+        var customizedFactory = _factory.WithWebHostBuilder(builder =>
+        {
+            builder.ConfigureServices(services =>
+            {
+                services.AddHealthChecks()
+                    .AddCheck("simulated-broker", () => Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult.Unhealthy("Simulated broker failure"), tags: new[] { "ready" });
+            });
+        });
+
+        var client = customizedFactory.CreateClient();
+
+        var liveResponse = await client.GetAsync("/health/live");
+        liveResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+        var liveContent = await liveResponse.Content.ReadAsStringAsync();
+        liveContent.Should().Be("Healthy");
+
+        var readyResponse = await client.GetAsync("/health/ready");
+        readyResponse.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
+        var readyContent = await readyResponse.Content.ReadAsStringAsync();
+        readyContent.Should().Be("Unhealthy");
     }
 }

@@ -1,10 +1,15 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
+using System.Net.Sockets;
 using CatCafe.Contracts.Observability;
+using CatCafe.Server.Infrastructure.Configuration;
 using CatCafe.Server.Infrastructure.Messaging;
+using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using RabbitMQ.Client.Exceptions;
 
 namespace CatCafe.Server.Infrastructure.Persistence.Outbox;
 
@@ -13,6 +18,7 @@ public class OutboxProcessorBackgroundService : BackgroundService
     private static readonly ActivitySource OutboxSource = new("CatCafe.Server");
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<OutboxProcessorBackgroundService> _logger;
+    private readonly RabbitMqRetryOptions _retryOptions;
     public const int MaxRetryAttempts = 5;
 
     public string WorkerId { get; }
@@ -21,24 +27,29 @@ public class OutboxProcessorBackgroundService : BackgroundService
 
     public OutboxProcessorBackgroundService(
         IServiceScopeFactory scopeFactory,
-        ILogger<OutboxProcessorBackgroundService> logger)
-        : this(scopeFactory, logger, $"{Environment.MachineName}:{Environment.ProcessId}:{Guid.NewGuid():N}")
+        ILogger<OutboxProcessorBackgroundService> logger,
+        IOptions<RabbitMqOptions>? options = null)
+        : this(scopeFactory, logger, $"{Environment.MachineName}:{Environment.ProcessId}:{Guid.NewGuid():N}", options)
     {
     }
 
     public OutboxProcessorBackgroundService(
         IServiceScopeFactory scopeFactory,
         ILogger<OutboxProcessorBackgroundService> logger,
-        string workerId)
+        string workerId,
+        IOptions<RabbitMqOptions>? options = null)
     {
         _scopeFactory = scopeFactory;
         _logger = logger;
         WorkerId = workerId;
+        _retryOptions = options?.Value?.Retry ?? new RabbitMqRetryOptions();
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         _logger.LogInformation("OutboxProcessorBackgroundService started for worker {WorkerId}.", WorkerId);
+
+        int brokerFailureAttempt = 0;
 
         while (!stoppingToken.IsCancellationRequested)
         {
@@ -49,6 +60,13 @@ public class OutboxProcessorBackgroundService : BackgroundService
                 var publisher = scope.ServiceProvider.GetRequiredService<IRabbitMqPublisher>();
 
                 var processedCount = await ProcessBatchAsync(dbContext, publisher, stoppingToken);
+
+                if (brokerFailureAttempt > 0)
+                {
+                    _logger.LogInformation("Connection to RabbitMQ restored for Outbox processor.");
+                    brokerFailureAttempt = 0;
+                }
+
                 if (processedCount == 0)
                 {
                     await Task.Delay(500, stoppingToken);
@@ -58,14 +76,72 @@ public class OutboxProcessorBackgroundService : BackgroundService
             {
                 break;
             }
+            catch (Exception ex) when (IsBrokerConnectionException(ex))
+            {
+                brokerFailureAttempt++;
+                var delay = _retryOptions.GetDelay(brokerFailureAttempt);
+                _logger.LogWarning(
+                    "RabbitMQ is unavailable during outbox processing. Retry #{Attempt} with backoff delay {DelayMs:F0} ms.",
+                    brokerFailureAttempt,
+                    delay.TotalMilliseconds);
+
+                try
+                {
+                    await Task.Delay(delay, stoppingToken);
+                }
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                {
+                    break;
+                }
+            }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "An error occurred while processing outbox messages on worker {WorkerId}.", WorkerId);
-                await Task.Delay(2000, stoppingToken);
+                try
+                {
+                    await Task.Delay(2000, stoppingToken);
+                }
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                {
+                    break;
+                }
             }
         }
 
         _logger.LogInformation("OutboxProcessorBackgroundService stopped for worker {WorkerId}.", WorkerId);
+    }
+
+    public static bool IsBrokerConnectionException(Exception? ex)
+    {
+        if (ex == null || ex is OperationCanceledException)
+        {
+            return false;
+        }
+
+        for (var current = ex; current != null; current = current.InnerException)
+        {
+            if (current is RabbitMqConnectionException ||
+                current is BrokerUnreachableException ||
+                current is ConnectFailureException ||
+                current is SocketException ||
+                current is TimeoutException)
+            {
+                return true;
+            }
+
+            if (current is AggregateException agg)
+            {
+                foreach (var inner in agg.InnerExceptions)
+                {
+                    if (IsBrokerConnectionException(inner))
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
     }
 
     public async Task<int> ProcessBatchAsync(
@@ -134,8 +210,9 @@ public class OutboxProcessorBackgroundService : BackgroundService
 
             if (messages.Count > 0)
             {
-                foreach (var message in messages)
+                for (var i = 0; i < messages.Count; i++)
                 {
+                    var message = messages[i];
                     ActivityLink[] links = !string.IsNullOrEmpty(message.TraceParent) && ActivityContext.TryParse(message.TraceParent, message.TraceState, out var parentContext)
                         ? [new ActivityLink(parentContext)]
                         : [];
@@ -176,9 +253,32 @@ public class OutboxProcessorBackgroundService : BackgroundService
                         message.LeasedBy = null;
                         message.LeaseExpiresAtUtc = null;
                     }
-                    catch (Exception ex)
+                    catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
                     {
                         activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+
+                        if (IsBrokerConnectionException(ex))
+                        {
+                            _logger.LogWarning(
+                                ex,
+                                "Broker connection error while publishing outbox message {MessageId} of type {MessageType}. Preserving message for retry when broker recovers.",
+                                message.Id,
+                                message.Type);
+
+                            var resetTime = DateTimeOffset.UtcNow;
+                            for (var j = i; j < messages.Count; j++)
+                            {
+                                var pending = messages[j];
+                                pending.Attempts = Math.Max(0, pending.Attempts - 1);
+                                pending.Status = pending.Attempts > 0 ? OutboxStatus.Failed : OutboxStatus.Pending;
+                                pending.LeasedBy = null;
+                                pending.LeaseExpiresAtUtc = null;
+                                pending.LastUpdatedUtc = resetTime;
+                            }
+
+                            await dbContext.SaveChangesAsync(cancellationToken);
+                            throw;
+                        }
 
                         var failureTime = DateTimeOffset.UtcNow;
                         message.LastUpdatedUtc = failureTime;

@@ -13,4 +13,37 @@ public sealed class RabbitMqOptions
     public string Password { get; init; } = "catcafe_pass";
     public string ExchangeName { get; init; } = "catcafe.events";
     public string QueueName { get; init; } = "cats-worker.events";
+
+    public RabbitMqRetryOptions Retry { get; init; } = new();
+}
+
+public sealed class RabbitMqRetryOptions
+{
+    public int InitialIntervalMs { get; init; } = 1000;
+    public int MaxIntervalMs { get; init; } = 30000;
+    public double BackoffMultiplier { get; init; } = 2.0;
+    public double JitterFactor { get; init; } = 0.2;
+
+    public TimeSpan GetDelay(int attempt)
+    {
+        if (attempt <= 0)
+        {
+            attempt = 1;
+        }
+
+        double interval = InitialIntervalMs * Math.Pow(BackoffMultiplier, attempt - 1);
+        if (interval > MaxIntervalMs || double.IsInfinity(interval) || double.IsNaN(interval))
+        {
+            interval = MaxIntervalMs;
+        }
+
+        if (JitterFactor > 0)
+        {
+            double jitterRange = interval * Math.Clamp(JitterFactor, 0.0, 1.0);
+            double jitter = (Random.Shared.NextDouble() * 2.0 - 1.0) * jitterRange;
+            interval = Math.Max(0, interval + jitter);
+        }
+
+        return TimeSpan.FromMilliseconds(interval);
+    }
 }
