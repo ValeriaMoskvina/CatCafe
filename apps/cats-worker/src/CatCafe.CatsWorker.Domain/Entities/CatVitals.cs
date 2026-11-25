@@ -142,15 +142,9 @@ public class CatVitals
             return;
         }
 
-        var adjustedDeltaHappiness = deltaHappiness;
-        if (deltaHappiness > 0.0 && reason.Contains("Pet", StringComparison.OrdinalIgnoreCase))
-        {
-            adjustedDeltaHappiness *= Coefficients.Tactility;
-        }
-
         Health = Math.Clamp(Health + deltaHealth, MinStatValue, MaxStatValue);
         Hunger = Math.Clamp(Hunger + deltaHunger, MinStatValue, MaxStatValue);
-        Happiness = Math.Clamp(Happiness + adjustedDeltaHappiness, MinStatValue, MaxStatValue);
+        Happiness = Math.Clamp(Happiness + deltaHappiness, MinStatValue, MaxStatValue);
 
         LastUpdatedAt = now;
 
