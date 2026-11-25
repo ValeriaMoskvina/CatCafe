@@ -14,7 +14,8 @@ using Xunit;
 
 namespace CatCafe.Server.IntegrationTests.Controllers;
 
-public class CatsAndCafeEndpointsTests : IClassFixture<CatCafeWebApplicationFactory>
+[Collection("ServerIntegration")]
+public class CatsAndCafeEndpointsTests
 {
     private readonly CatCafeWebApplicationFactory _factory;
 
@@ -251,5 +252,48 @@ public class CatsAndCafeEndpointsTests : IClassFixture<CatCafeWebApplicationFact
         var response = await client.PostAsync($"/api/v1/cats/{cat.Id}/pet", null);
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task CreateCat_ConcurrentRequestsAtLimit_NeverExceedsThreeCatsInPostgres()
+    {
+        var (client1, auth) = await CreateAuthenticatedClientAsync();
+        var client2 = _factory.CreateAuthenticatedClient(auth.UserId, auth.Email, auth.Username);
+
+        for (int i = 1; i <= 2; i++)
+        {
+            var seedResponse = await client1.PostAsJsonAsync("/api/v1/cats", new CreateCatRequest(
+                $"SeedCat_{i}",
+                Gender.Male,
+                CatBreed.BritishShorthair,
+                CoatColor.Grey,
+                CharacterType.Normal));
+            seedResponse.StatusCode.Should().Be(HttpStatusCode.Created);
+        }
+
+        var req1 = client1.PostAsJsonAsync("/api/v1/cats", new CreateCatRequest(
+            "RaceCat_A",
+            Gender.Female,
+            CatBreed.Siamese,
+            CoatColor.White,
+            CharacterType.Friendly));
+
+        var req2 = client2.PostAsJsonAsync("/api/v1/cats", new CreateCatRequest(
+            "RaceCat_B",
+            Gender.Male,
+            CatBreed.MaineCoon,
+            CoatColor.Black,
+            CharacterType.Aggressive));
+
+        var responses = await Task.WhenAll(req1, req2);
+
+        responses.Count(r => r.StatusCode == HttpStatusCode.Created).Should().Be(1);
+        responses.Count(r => r.StatusCode == HttpStatusCode.Conflict).Should().Be(1);
+
+        var myCatsResponse = await client1.GetAsync("/api/v1/cats/my");
+        myCatsResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+        var cats = await myCatsResponse.Content.ReadFromJsonAsync<List<CatDto>>();
+        cats.Should().NotBeNull();
+        cats!.Should().HaveCount(3);
     }
 }
