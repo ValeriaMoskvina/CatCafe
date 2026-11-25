@@ -63,8 +63,14 @@ public class CatTrajectoryChangedConsumerTests
         await _consumer.Consume(consumeContextMock.Object);
 
         cat.MovementVersion.Should().Be(5);
-        cat.CurrentPosition.X.Should().Be(10);
-        cat.CurrentPosition.Y.Should().Be(10);
+        cat.CurrentPosition.X.Should().Be(1);
+        cat.CurrentPosition.Y.Should().Be(1);
+        cat.Movement.StartPosition.X.Should().Be(1);
+        cat.Movement.StartPosition.Y.Should().Be(1);
+        cat.Movement.TargetPosition.X.Should().Be(10);
+        cat.Movement.TargetPosition.Y.Should().Be(10);
+        cat.Movement.Speed.Should().Be(2.5f);
+        cat.Movement.StartedAt.Should().Be(eventMessage.StartedAt);
         cat.CurrentAction.Should().Be(CatActionType.Walk);
 
         _catRepositoryMock.Verify(r => r.UpdateAsync(cat, It.IsAny<CancellationToken>()), Times.Once);
