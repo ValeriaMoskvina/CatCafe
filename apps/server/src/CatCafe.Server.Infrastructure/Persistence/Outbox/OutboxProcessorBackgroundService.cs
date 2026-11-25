@@ -154,59 +154,33 @@ public class OutboxProcessorBackgroundService : BackgroundService
 
         try
         {
-            List<OutboxMessage> messages;
             var now = DateTimeOffset.UtcNow;
             var leaseExpiresAt = now.Add(LeaseDuration);
+            var pendingStatus = OutboxStatus.Pending.ToString();
+            var processingStatus = OutboxStatus.Processing.ToString();
+            var failedStatus = OutboxStatus.Failed.ToString();
 
-            if (dbContext.Database.IsNpgsql())
-            {
-                var pendingStatus = OutboxStatus.Pending.ToString();
-                var processingStatus = OutboxStatus.Processing.ToString();
-                var failedStatus = OutboxStatus.Failed.ToString();
+            dbContext.ChangeTracker.Clear();
 
-                messages = await dbContext.OutboxMessages
-                    .FromSqlRaw(@"
-                        UPDATE ""outbox_messages""
-                        SET ""status"" = {0},
-                            ""leased_by"" = {1},
-                            ""lease_expires_at_utc"" = {2},
-                            ""attempts"" = ""attempts"" + 1,
-                            ""last_updated_utc"" = {3}
-                        WHERE ""id"" IN (
-                            SELECT ""id"" FROM ""outbox_messages""
-                            WHERE ""status"" = {4}
-                               OR (""status"" IN ({0}, {5}) AND ""lease_expires_at_utc"" < {3})
-                            ORDER BY ""occurred_on_utc"" ASC
-                            LIMIT {6}
-                            FOR UPDATE SKIP LOCKED
-                        )
-                        RETURNING *",
-                        processingStatus, WorkerId, leaseExpiresAt, now, pendingStatus, failedStatus, BatchSize)
-                    .ToListAsync(cancellationToken);
-            }
-            else
-            {
-                messages = await dbContext.OutboxMessages
-                    .Where(m => m.Status == OutboxStatus.Pending ||
-                               ((m.Status == OutboxStatus.Processing || m.Status == OutboxStatus.Failed) && m.LeaseExpiresAtUtc < now))
-                    .OrderBy(m => m.OccurredOnUtc)
-                    .Take(BatchSize)
-                    .ToListAsync(cancellationToken);
-
-                if (messages.Count > 0)
-                {
-                    foreach (var message in messages)
-                    {
-                        message.Status = OutboxStatus.Processing;
-                        message.LeasedBy = WorkerId;
-                        message.LeaseExpiresAtUtc = leaseExpiresAt;
-                        message.Attempts++;
-                        message.LastUpdatedUtc = now;
-                    }
-
-                    await dbContext.SaveChangesAsync(cancellationToken);
-                }
-            }
+            var messages = await dbContext.OutboxMessages
+                .FromSqlRaw(@"
+                    UPDATE ""outbox_messages""
+                    SET ""status"" = {0},
+                        ""leased_by"" = {1},
+                        ""lease_expires_at_utc"" = {2},
+                        ""attempts"" = ""attempts"" + 1,
+                        ""last_updated_utc"" = {3}
+                    WHERE ""id"" IN (
+                        SELECT ""id"" FROM ""outbox_messages""
+                        WHERE ""status"" = {4}
+                           OR (""status"" IN ({0}, {5}) AND ""lease_expires_at_utc"" < {3})
+                        ORDER BY ""occurred_on_utc"" ASC
+                        LIMIT {6}
+                        FOR UPDATE SKIP LOCKED
+                    )
+                    RETURNING *",
+                    processingStatus, WorkerId, leaseExpiresAt, now, pendingStatus, failedStatus, BatchSize)
+                .ToListAsync(cancellationToken);
 
             if (messages.Count > 0)
             {
