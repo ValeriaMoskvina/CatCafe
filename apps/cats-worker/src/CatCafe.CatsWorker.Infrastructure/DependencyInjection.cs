@@ -39,6 +39,7 @@ public static class DependencyInjection
 
                 cfg.ReceiveEndpoint(rabbitOptions.QueueName, endpoint =>
                 {
+                    endpoint.ConnectReceiveEndpointObserver(context.GetRequiredService<RabbitMqEndpointLoggingObserver>());
                     endpoint.SetQuorumQueue();
                     endpoint.SetQueueArgument("x-delivery-limit", 5);
                     endpoint.SetQueueArgument("x-dead-letter-exchange", "catcafe.events.dlx");
@@ -87,6 +88,7 @@ public static class DependencyInjection
             });
         });
 
+        services.AddSingleton<RabbitMqEndpointLoggingObserver>();
         services.AddSingleton<ICatVitalsPublisher, RabbitMqVitalsPublisher>();
 
         return services;
