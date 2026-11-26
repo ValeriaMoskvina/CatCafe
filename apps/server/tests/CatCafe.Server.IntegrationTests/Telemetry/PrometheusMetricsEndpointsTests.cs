@@ -5,7 +5,8 @@ using Xunit;
 
 namespace CatCafe.Server.IntegrationTests.Telemetry;
 
-public class PrometheusMetricsEndpointsTests : IClassFixture<CatCafeWebApplicationFactory>
+[Collection("ServerIntegration")]
+public class PrometheusMetricsEndpointsTests
 {
     private readonly CatCafeWebApplicationFactory _factory;
 

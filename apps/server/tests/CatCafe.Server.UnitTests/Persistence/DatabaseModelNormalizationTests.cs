@@ -14,7 +14,7 @@ public class DatabaseModelNormalizationTests
     private CatCafeDbContext CreateDbContext()
     {
         var options = new DbContextOptionsBuilder<CatCafeDbContext>()
-            .UseInMemoryDatabase(databaseName: Guid.NewGuid().ToString())
+            .UseNpgsql("Host=localhost;Database=catcafe_model_test;Username=postgres;Password=postgres")
             .Options;
 
         return new CatCafeDbContext(options);

@@ -15,7 +15,7 @@ public class MassTransitOutboxConfigurationTests
     public void CatCafeDbContext_ModelCreating_ConfiguresDedicatedOutbox_WithoutUnusedMassTransitEntities()
     {
         var options = new DbContextOptionsBuilder<CatCafeDbContext>()
-            .UseInMemoryDatabase(databaseName: Guid.NewGuid().ToString())
+            .UseNpgsql("Host=localhost;Database=catcafe_model_test;Username=postgres;Password=postgres")
             .Options;
 
         using var dbContext = new CatCafeDbContext(options);
@@ -34,6 +34,7 @@ public class MassTransitOutboxConfigurationTests
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
+                ["ConnectionStrings:DefaultConnection"] = "Host=localhost;Database=catcafe_di_test;Username=postgres;Password=postgres",
                 ["RabbitMq:HostName"] = "localhost",
                 ["RabbitMq:Port"] = "5672",
                 ["RabbitMq:UserName"] = "guest",

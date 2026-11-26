@@ -2,6 +2,7 @@ using System.Diagnostics;
 using FluentValidation;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -84,6 +85,21 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                     httpContext.Request.Path,
                     exception.Message,
                     "BadRequestOccurred",
+                    traceId);
+                break;
+
+            case DbUpdateConcurrencyException:
+                problemDetails.Status = StatusCodes.Status409Conflict;
+                problemDetails.Title = "Concurrency Conflict";
+                problemDetails.Detail = "Ресурс был изменён другим запросом. Повторите попытку.";
+                problemDetails.Type = "https://httpstatuses.com/409";
+
+                _logger.LogWarning(
+                    exception,
+                    "Concurrency conflict on {Method} {Path}. EventName: {EventName}, TraceId: {TraceId}",
+                    httpContext.Request.Method,
+                    httpContext.Request.Path,
+                    "ConcurrencyConflictOccurred",
                     traceId);
                 break;
 

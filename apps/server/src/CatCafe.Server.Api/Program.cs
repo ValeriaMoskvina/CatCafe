@@ -257,14 +257,7 @@ if (app.Environment.IsDevelopment())
 using (var scope = app.Services.CreateScope())
 {
     var dbContext = scope.ServiceProvider.GetRequiredService<CatCafeDbContext>();
-    if (dbContext.Database.IsNpgsql())
-    {
-        await dbContext.Database.MigrateAsync();
-    }
-    else
-    {
-        await dbContext.Database.EnsureCreatedAsync();
-    }
+    await dbContext.Database.MigrateAsync();
 
     if (!await dbContext.Maps.AnyAsync())
     {
