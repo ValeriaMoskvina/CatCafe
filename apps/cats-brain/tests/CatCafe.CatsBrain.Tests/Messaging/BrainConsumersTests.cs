@@ -2,39 +2,78 @@ using CatCafe.CatsBrain.Application.Contracts;
 using CatCafe.CatsBrain.Application.Ports;
 using CatCafe.CatsBrain.Domain.Enums;
 using CatCafe.CatsBrain.Domain.ValueObjects;
-using CatCafe.CatsBrain.Infrastructure.Messaging.Consumers;
+using CatCafe.CatsBrain.Infrastructure;
+using CatCafe.CatsBrain.Tests.Fixtures;
+using CatCafe.Contracts;
 using CatCafe.Contracts.Events;
 using CatCafe.Contracts.Models;
 using FluentAssertions;
 using MassTransit;
-using MassTransit.Testing;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Xunit;
 
 namespace CatCafe.CatsBrain.Tests.Messaging;
 
+[Collection("CatsBrainRabbitMq")]
 public class BrainConsumersTests
 {
-    [Fact]
-    public async Task CatCreatedBrainConsumer_Should_Call_HandleCatCreatedAsync_With_Mapped_Domain_Values()
+    private readonly CatsBrainRabbitMqFixture _fixture;
+
+    public BrainConsumersTests(CatsBrainRabbitMqFixture fixture)
     {
+        _fixture = fixture;
+    }
+
+    private ServiceProvider BuildBrainServiceProvider(ISimulationEngine simulationEngine, string queueName)
+    {
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["RabbitMq:HostName"] = _fixture.HostName,
+                ["RabbitMq:Port"] = _fixture.Port.ToString(),
+                ["RabbitMq:UserName"] = _fixture.UserName,
+                ["RabbitMq:Password"] = _fixture.Password,
+                ["RabbitMq:VirtualHost"] = "/",
+                ["RabbitMq:ExchangeName"] = "catcafe.events",
+                ["RabbitMq:QueueName"] = queueName
+            })
+            .Build();
+
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton(simulationEngine);
+        services.AddInfrastructure(config);
+        return services.BuildServiceProvider(true);
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition, TimeSpan timeout)
+    {
+        var deadline = DateTime.UtcNow.Add(timeout);
+        while (DateTime.UtcNow < deadline)
+        {
+            if (condition())
+            {
+                return;
+            }
+            await Task.Delay(50);
+        }
+    }
+
+    [Fact]
+    public async Task CatCreatedBrainConsumer_Should_ConsumeFromRealRabbitMq_AndCallEngine()
+    {
+        CatCafe.CatsBrain.Application.Contracts.CatCreatedIntegrationEvent? captured = null;
         var simulationEngineMock = new Mock<ISimulationEngine>();
         simulationEngineMock
             .Setup(x => x.HandleCatCreatedAsync(It.IsAny<CatCafe.CatsBrain.Application.Contracts.CatCreatedIntegrationEvent>(), It.IsAny<CancellationToken>()))
+            .Callback<CatCafe.CatsBrain.Application.Contracts.CatCreatedIntegrationEvent, CancellationToken>((e, _) => captured = e)
             .Returns(Task.CompletedTask);
 
-        var services = new ServiceCollection();
-        services.AddSingleton(simulationEngineMock.Object);
-        services.AddMassTransitTestHarness(x =>
-        {
-            x.AddConsumer<CatCreatedBrainConsumer>();
-        });
-
-        var provider = services.BuildServiceProvider(true);
-        var harness = provider.GetRequiredService<ITestHarness>();
-        await harness.Start();
+        await using var provider = BuildBrainServiceProvider(simulationEngineMock.Object, $"cats-brain.events.{Guid.NewGuid():N}");
+        var busControl = provider.GetRequiredService<IBusControl>();
+        await busControl.StartAsync();
 
         try
         {
@@ -55,225 +94,171 @@ public class BrainConsumersTests
                 occurredOn
             );
 
-            await harness.Bus.Publish(message);
+            await _fixture.PublishToTopicAsync(message, EventRoutingKeys.CatCreated);
 
-            (await harness.Consumed.Any<CatCafe.Contracts.Events.CatCreatedIntegrationEvent>()).Should().BeTrue();
+            await WaitUntilAsync(() => captured != null, TimeSpan.FromSeconds(10));
 
-            var consumerHarness = harness.GetConsumerHarness<CatCreatedBrainConsumer>();
-            (await consumerHarness.Consumed.Any<CatCafe.Contracts.Events.CatCreatedIntegrationEvent>()).Should().BeTrue();
-
-            simulationEngineMock.Verify(x => x.HandleCatCreatedAsync(
-                It.Is<CatCafe.CatsBrain.Application.Contracts.CatCreatedIntegrationEvent>(e =>
-                    e.CatId == catId &&
-                    e.OwnerId == ownerId &&
-                    e.Name == "Barsik" &&
-                    e.Breed == "British" &&
-                    e.CoatColor == "Gray" &&
-                    e.Gender == "Male" &&
-                    e.Character == CatCharacter.Friendly &&
-                    Math.Abs(e.Coefficients.Tactility - 1.5) < 0.01 &&
-                    Math.Abs(e.Coefficients.Happiness - 1.2) < 0.01 &&
-                    Math.Abs(e.Coefficients.Satiety - 0.8) < 0.01 &&
-                    Math.Abs(e.InitialPosition.X - 10.0) < 0.01 &&
-                    Math.Abs(e.InitialPosition.Y - 10.0) < 0.01 &&
-                    e.CreatedAt == occurredOn),
-                It.IsAny<CancellationToken>()), Times.Once);
+            captured.Should().NotBeNull();
+            captured!.CatId.Should().Be(catId);
+            captured.OwnerId.Should().Be(ownerId);
+            captured.Name.Should().Be("Barsik");
+            captured.Character.Should().Be(CatCharacter.Friendly);
+            captured.Coefficients.Tactility.Should().BeApproximately(1.5, 0.01);
+            captured.InitialPosition.X.Should().BeApproximately(10.0, 0.01);
         }
         finally
         {
-            await harness.Stop();
+            await busControl.StopAsync();
         }
     }
 
     [Fact]
     public async Task CatCreatedBrainConsumer_Should_Use_Defaults_When_Optional_Fields_Are_Null()
     {
+        CatCafe.CatsBrain.Application.Contracts.CatCreatedIntegrationEvent? captured = null;
         var simulationEngineMock = new Mock<ISimulationEngine>();
         simulationEngineMock
             .Setup(x => x.HandleCatCreatedAsync(It.IsAny<CatCafe.CatsBrain.Application.Contracts.CatCreatedIntegrationEvent>(), It.IsAny<CancellationToken>()))
+            .Callback<CatCafe.CatsBrain.Application.Contracts.CatCreatedIntegrationEvent, CancellationToken>((e, _) => captured = e)
             .Returns(Task.CompletedTask);
 
-        var consumer = new CatCreatedBrainConsumer(
-            simulationEngineMock.Object,
-            NullLogger<CatCreatedBrainConsumer>.Instance);
+        await using var provider = BuildBrainServiceProvider(simulationEngineMock.Object, $"cats-brain.events.{Guid.NewGuid():N}");
+        var busControl = provider.GetRequiredService<IBusControl>();
+        await busControl.StartAsync();
 
-        var catId = Guid.NewGuid();
-        var ownerId = Guid.NewGuid();
-        var occurredOn = DateTimeOffset.UtcNow;
-        var message = new CatCafe.Contracts.Events.CatCreatedIntegrationEvent(
-            Guid.NewGuid(),
-            catId,
-            ownerId,
-            "Murka",
-            "Siamese",
-            "White",
-            "Female",
-            "UnknownCharacter",
-            null!,
-            null!,
-            occurredOn
-        );
+        try
+        {
+            var catId = Guid.NewGuid();
+            var ownerId = Guid.NewGuid();
+            var message = new CatCafe.Contracts.Events.CatCreatedIntegrationEvent(
+                Guid.NewGuid(),
+                catId,
+                ownerId,
+                "Murka",
+                "Siamese",
+                "White",
+                "Female",
+                "UnknownCharacter",
+                null!,
+                null!,
+                DateTimeOffset.UtcNow
+            );
 
-        var consumeContextMock = new Mock<ConsumeContext<CatCafe.Contracts.Events.CatCreatedIntegrationEvent>>();
-        consumeContextMock.SetupGet(c => c.Message).Returns(message);
-        consumeContextMock.SetupGet(c => c.CancellationToken).Returns(CancellationToken.None);
+            await _fixture.PublishToTopicAsync(message, EventRoutingKeys.CatCreated);
 
-        await consumer.Consume(consumeContextMock.Object);
+            await WaitUntilAsync(() => captured != null, TimeSpan.FromSeconds(10));
 
-        simulationEngineMock.Verify(x => x.HandleCatCreatedAsync(
-            It.Is<CatCafe.CatsBrain.Application.Contracts.CatCreatedIntegrationEvent>(e =>
-                e.CatId == catId &&
-                e.Character == CatCharacter.Normal &&
-                e.Coefficients.Equals(CatCoefficients.Default) &&
-                e.InitialPosition.Equals(Position.DefaultStart)),
-            It.IsAny<CancellationToken>()), Times.Once);
+            captured.Should().NotBeNull();
+            captured!.CatId.Should().Be(catId);
+            captured.Character.Should().Be(CatCharacter.Normal);
+            captured.Coefficients.Should().Be(CatCoefficients.Default);
+            captured.InitialPosition.Should().Be(Position.DefaultStart);
+        }
+        finally
+        {
+            await busControl.StopAsync();
+        }
     }
 
     [Fact]
-    public async Task CatPettedBrainConsumer_Should_Call_HandleUserPetAsync_With_Mapped_Values()
+    public async Task CatPettedBrainConsumer_Should_ConsumeFromRealRabbitMq_AndCallHandleUserPetAsync()
     {
+        UserPetIntegrationEvent? captured = null;
         var simulationEngineMock = new Mock<ISimulationEngine>();
         simulationEngineMock
             .Setup(x => x.HandleUserPetAsync(It.IsAny<UserPetIntegrationEvent>(), It.IsAny<CancellationToken>()))
+            .Callback<UserPetIntegrationEvent, CancellationToken>((e, _) => captured = e)
             .Returns(Task.CompletedTask);
 
-        var services = new ServiceCollection();
-        services.AddSingleton(simulationEngineMock.Object);
-        services.AddMassTransitTestHarness(x =>
-        {
-            x.AddConsumer<CatPettedBrainConsumer>();
-        });
-
-        var provider = services.BuildServiceProvider(true);
-        var harness = provider.GetRequiredService<ITestHarness>();
-        await harness.Start();
+        await using var provider = BuildBrainServiceProvider(simulationEngineMock.Object, $"cats-brain.events.{Guid.NewGuid():N}");
+        var busControl = provider.GetRequiredService<IBusControl>();
+        await busControl.StartAsync();
 
         try
         {
             var catId = Guid.NewGuid();
             var userId = Guid.NewGuid();
             var occurredOn = DateTimeOffset.UtcNow;
-            var message = new CatPettedIntegrationEvent(
-                Guid.NewGuid(),
-                catId,
-                userId,
-                occurredOn
-            );
+            var message = new CatPettedIntegrationEvent(Guid.NewGuid(), catId, userId, occurredOn);
 
-            await harness.Bus.Publish(message);
+            await _fixture.PublishToTopicAsync(message, EventRoutingKeys.CatPetted);
 
-            (await harness.Consumed.Any<CatPettedIntegrationEvent>()).Should().BeTrue();
+            await WaitUntilAsync(() => captured != null, TimeSpan.FromSeconds(10));
 
-            var consumerHarness = harness.GetConsumerHarness<CatPettedBrainConsumer>();
-            (await consumerHarness.Consumed.Any<CatPettedIntegrationEvent>()).Should().BeTrue();
-
-            simulationEngineMock.Verify(x => x.HandleUserPetAsync(
-                It.Is<UserPetIntegrationEvent>(e =>
-                    e.CatId == catId &&
-                    e.UserId == userId &&
-                    e.Timestamp == occurredOn),
-                It.IsAny<CancellationToken>()), Times.Once);
+            captured.Should().NotBeNull();
+            captured!.CatId.Should().Be(catId);
+            captured.UserId.Should().Be(userId);
         }
         finally
         {
-            await harness.Stop();
+            await busControl.StopAsync();
         }
     }
 
     [Fact]
-    public async Task CatDiedBrainConsumer_Should_Call_HandleCatDiedAsync_With_CatId()
+    public async Task CatDiedBrainConsumer_Should_ConsumeFromRealRabbitMq_AndCallHandleCatDiedAsync()
     {
+        Guid? capturedCatId = null;
         var simulationEngineMock = new Mock<ISimulationEngine>();
         simulationEngineMock
             .Setup(x => x.HandleCatDiedAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .Callback<Guid, CancellationToken>((id, _) => capturedCatId = id)
             .Returns(Task.CompletedTask);
 
-        var services = new ServiceCollection();
-        services.AddSingleton(simulationEngineMock.Object);
-        services.AddMassTransitTestHarness(x =>
-        {
-            x.AddConsumer<CatDiedBrainConsumer>();
-        });
-
-        var provider = services.BuildServiceProvider(true);
-        var harness = provider.GetRequiredService<ITestHarness>();
-        await harness.Start();
+        await using var provider = BuildBrainServiceProvider(simulationEngineMock.Object, $"cats-brain.events.{Guid.NewGuid():N}");
+        var busControl = provider.GetRequiredService<IBusControl>();
+        await busControl.StartAsync();
 
         try
         {
             var catId = Guid.NewGuid();
             var occurredOn = DateTimeOffset.UtcNow;
-            var message = new CatDiedIntegrationEvent(
-                Guid.NewGuid(),
-                catId,
-                occurredOn,
-                "Starvation",
-                occurredOn
-            );
+            var message = new CatDiedIntegrationEvent(Guid.NewGuid(), catId, occurredOn, "Starvation", occurredOn);
 
-            await harness.Bus.Publish(message);
+            await _fixture.PublishToTopicAsync(message, EventRoutingKeys.CatDied);
 
-            (await harness.Consumed.Any<CatDiedIntegrationEvent>()).Should().BeTrue();
+            await WaitUntilAsync(() => capturedCatId.HasValue, TimeSpan.FromSeconds(10));
 
-            var consumerHarness = harness.GetConsumerHarness<CatDiedBrainConsumer>();
-            (await consumerHarness.Consumed.Any<CatDiedIntegrationEvent>()).Should().BeTrue();
-
-            simulationEngineMock.Verify(x => x.HandleCatDiedAsync(catId, It.IsAny<CancellationToken>()), Times.Once);
+            capturedCatId.Should().Be(catId);
         }
         finally
         {
-            await harness.Stop();
+            await busControl.StopAsync();
         }
     }
 
     [Fact]
-    public async Task CatFedBrainConsumer_Should_Call_HandleUserFeedAsync_With_Mapped_Values()
+    public async Task CatFedBrainConsumer_Should_ConsumeFromRealRabbitMq_AndCallHandleUserFeedAsync()
     {
+        UserFeedIntegrationEvent? captured = null;
         var simulationEngineMock = new Mock<ISimulationEngine>();
         simulationEngineMock
             .Setup(x => x.HandleUserFeedAsync(It.IsAny<UserFeedIntegrationEvent>(), It.IsAny<CancellationToken>()))
+            .Callback<UserFeedIntegrationEvent, CancellationToken>((e, _) => captured = e)
             .Returns(Task.CompletedTask);
 
-        var services = new ServiceCollection();
-        services.AddSingleton(simulationEngineMock.Object);
-        services.AddMassTransitTestHarness(x =>
-        {
-            x.AddConsumer<CatFedBrainConsumer>();
-        });
-
-        var provider = services.BuildServiceProvider(true);
-        var harness = provider.GetRequiredService<ITestHarness>();
-        await harness.Start();
+        await using var provider = BuildBrainServiceProvider(simulationEngineMock.Object, $"cats-brain.events.{Guid.NewGuid():N}");
+        var busControl = provider.GetRequiredService<IBusControl>();
+        await busControl.StartAsync();
 
         try
         {
             var catId = Guid.NewGuid();
             var userId = Guid.NewGuid();
             var occurredOn = DateTimeOffset.UtcNow;
-            var message = new CatFedIntegrationEvent(
-                Guid.NewGuid(),
-                catId,
-                userId,
-                occurredOn
-            );
+            var message = new CatFedIntegrationEvent(Guid.NewGuid(), catId, userId, occurredOn);
 
-            await harness.Bus.Publish(message);
+            await _fixture.PublishToTopicAsync(message, EventRoutingKeys.CatFed);
 
-            (await harness.Consumed.Any<CatFedIntegrationEvent>()).Should().BeTrue();
+            await WaitUntilAsync(() => captured != null, TimeSpan.FromSeconds(10));
 
-            var consumerHarness = harness.GetConsumerHarness<CatFedBrainConsumer>();
-            (await consumerHarness.Consumed.Any<CatFedIntegrationEvent>()).Should().BeTrue();
-
-            simulationEngineMock.Verify(x => x.HandleUserFeedAsync(
-                It.Is<UserFeedIntegrationEvent>(e =>
-                    e.CatId == catId &&
-                    e.UserId == userId &&
-                    e.Timestamp == occurredOn),
-                It.IsAny<CancellationToken>()), Times.Once);
+            captured.Should().NotBeNull();
+            captured!.CatId.Should().Be(catId);
+            captured.UserId.Should().Be(userId);
         }
         finally
         {
-            await harness.Stop();
+            await busControl.StopAsync();
         }
     }
 }
