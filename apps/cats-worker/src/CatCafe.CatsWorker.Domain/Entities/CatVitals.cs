@@ -45,6 +45,17 @@ public class CatVitals
 
     public static CatVitals Create(Guid id, CatCoefficients coefficients, DateTimeOffset now)
     {
+        return Restore(id, coefficients, InitialHealth, InitialHunger, InitialHappiness, now);
+    }
+
+    public static CatVitals Restore(
+        Guid id,
+        CatCoefficients coefficients,
+        double health,
+        double hunger,
+        double happiness,
+        DateTimeOffset now)
+    {
         if (id == Guid.Empty)
         {
             throw new ArgumentException("Идентификатор кота не может быть пустым.", nameof(id));
@@ -55,20 +66,25 @@ public class CatVitals
             throw new ArgumentOutOfRangeException(nameof(coefficients), "Коэффициенты кота должны быть строго больше 0.");
         }
 
+        var clampedHealth = Math.Clamp(health, MinStatValue, MaxStatValue);
+        var clampedHunger = Math.Clamp(hunger, MinStatValue, MaxStatValue);
+        var clampedHappiness = Math.Clamp(happiness, MinStatValue, MaxStatValue);
+        var isAlive = clampedHealth > MinStatValue;
+
         return new CatVitals
         {
             Id = id,
-            Health = InitialHealth,
-            Hunger = InitialHunger,
-            Happiness = InitialHappiness,
+            Health = clampedHealth,
+            Hunger = clampedHunger,
+            Happiness = clampedHappiness,
             Coefficients = coefficients,
-            IsAlive = true,
-            DeathReason = null,
-            DiedAt = null,
+            IsAlive = isAlive,
+            DeathReason = isAlive ? null : Domain.Enums.DeathReason.Starvation,
+            DiedAt = isAlive ? null : now,
             LastUpdatedAt = now,
-            _lastReportedHealth = (int)Math.Round(InitialHealth),
-            _lastReportedHunger = (int)Math.Round(InitialHunger),
-            _lastReportedHappiness = (int)Math.Round(InitialHappiness)
+            _lastReportedHealth = (int)Math.Round(clampedHealth),
+            _lastReportedHunger = (int)Math.Round(clampedHunger),
+            _lastReportedHappiness = (int)Math.Round(clampedHappiness)
         };
     }
 
