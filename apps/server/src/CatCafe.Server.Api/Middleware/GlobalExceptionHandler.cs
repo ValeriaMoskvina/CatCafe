@@ -2,6 +2,7 @@ using System.Diagnostics;
 using FluentValidation;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -85,6 +86,27 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                     exception.Message,
                     "BadRequestOccurred",
                     traceId);
+                break;
+
+            case DbUpdateConcurrencyException:
+                problemDetails.Status = StatusCodes.Status409Conflict;
+                problemDetails.Title = "Concurrency Conflict";
+                problemDetails.Detail = "Обнаружен конфликт параллельного обновления данных. Пожалуйста, повторите запрос.";
+                problemDetails.Type = "https://httpstatuses.com/409";
+                problemDetails.Extensions["traceId"] = traceId;
+                if (!string.IsNullOrEmpty(correlationId))
+                {
+                    problemDetails.Extensions["correlationId"] = correlationId;
+                }
+
+                _logger.LogWarning(
+                    exception,
+                    "Concurrency conflict on {Method} {Path}. EventName: {EventName}, TraceId: {TraceId}, CorrelationId: {CorrelationId}",
+                    httpContext.Request.Method,
+                    httpContext.Request.Path,
+                    "ConcurrencyConflictOccurred",
+                    traceId,
+                    correlationId);
                 break;
 
             default:
