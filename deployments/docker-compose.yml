@@ -174,7 +174,7 @@ services:
       context: ..
       dockerfile: apps/frontend/Dockerfile
       args:
-        - VITE_MAX_CATS_PER_USER=${CATS_MAX_ALLOWED_PER_USER:-10}
+        - VITE_MAX_CATS_PER_USER=${CATS_MAX_ALLOWED_PER_USER:-3}
     container_name: catcafe-frontend
     restart: unless-stopped
     ports:
