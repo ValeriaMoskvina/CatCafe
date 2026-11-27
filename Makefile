@@ -104,10 +104,11 @@ k8s-build:
 	docker build --build-arg VITE_MAX_CATS_PER_USER=$(or $(CATS_MAX_ALLOWED_PER_USER),3) -t catcafe-frontend:latest -f apps/frontend/Dockerfile .
 
 k8s-up:
-	kubectl apply -k deployments/k8s
+	bash deployments/k8s/prepare-manifests.sh
+	kubectl apply -k deployments/k8s/.rendered
 
 k8s-down:
-	kubectl delete -k deployments/k8s
+	kubectl delete -k deployments/k8s --ignore-not-found
 
 k8s-status:
 	kubectl -n catcafe get pods,svc,ingress,pvc

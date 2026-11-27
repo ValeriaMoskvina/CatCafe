@@ -16,13 +16,6 @@ spec:
         app.kubernetes.io/name: catcafe-cats-worker
     spec:
       initContainers:
-        - name: wait-for-postgres
-          image: postgres:16-alpine
-          imagePullPolicy: IfNotPresent
-          command:
-            - sh
-            - -c
-            - until pg_isready -h postgres -p 5432 -q; do sleep 1; done
         - name: wait-for-rabbitmq
           image: rabbitmq:3.13-management-alpine
           imagePullPolicy: IfNotPresent
@@ -41,11 +34,6 @@ spec:
             - configMapRef:
                 name: catcafe-config
           env:
-            - name: ConnectionStrings__DefaultConnection
-              valueFrom:
-                secretKeyRef:
-                  name: catcafe-secrets
-                  key: ConnectionStrings__DefaultConnection
             - name: RabbitMq__UserName
               valueFrom:
                 secretKeyRef:
