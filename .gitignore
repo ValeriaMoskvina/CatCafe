@@ -497,6 +497,9 @@ $RECYCLE.BIN/
 .env.*
 !.env.example
 
+# Kubernetes rendered secrets
+deployments/k8s/.rendered/
+
 # IDE
 .idea/
 .vscode/

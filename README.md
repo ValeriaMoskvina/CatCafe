@@ -497,13 +497,15 @@ pwsh tests/verify-observability-infra.ps1
 ### Локальное развёртывание в Kubernetes (`minikube` / Docker Desktop K8s)
 
 ```bash
-# 1. (Для minikube) переключить Docker CLI на демон внутри minikube
+# 1. (Для minikube) включить ingress и переключить Docker CLI на демон внутри minikube
+# minikube addons enable ingress
 # eval $(minikube -p minikube docker-env)
 
 # 2. Собрать образы микросервисов
 make k8s-build
 
-# 3. Заполнить локальные секреты в deployments/k8s/01-secrets.yaml (не коммитить!) и применить манифесты Kustomize
+# 3. Подготовить секреты и definitions.json из .env / окружения (в deployments/k8s/.rendered/) и применить манифесты Kustomize
+cp .env.example .env
 make k8s-up
 
 # 4. Проверить статус подов, сервисов, PVC и Ingress в namespace catcafe
