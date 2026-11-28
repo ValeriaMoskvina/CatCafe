@@ -41,11 +41,11 @@ public class ObservabilityInfrastructureTests
 
         // Application services
         content.Should().Contain("job_name: 'catcafe-server'");
-        content.Should().Contain("server:8080");
+        content.Should().Contain("server:80");
         content.Should().Contain("job_name: 'cats-brain'");
-        content.Should().Contain("cats-brain:8080");
+        content.Should().Contain("cats-brain:80");
         content.Should().Contain("job_name: 'cats-worker'");
-        content.Should().Contain("cats-worker:8080");
+        content.Should().Contain("cats-worker:80");
 
         // Alert rules
         content.Should().Contain("rule_files:");

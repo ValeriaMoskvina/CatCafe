@@ -73,9 +73,9 @@ flowchart TB
     end
 
     subgraph Services[".NET 8 Microservices"]
-        SERVER["catcafe-server (:8080)<br/>REST API • JWT • SignalR Hub • Outbox"]
-        BRAIN["catcafe-cats-brain (:8080)<br/>Spatial Room Simulation • Encounters"]
-        WORKER["catcafe-cats-worker (:8080)<br/>Vitals Engine • Hunger / Happiness / Health"]
+        SERVER["catcafe-server (:80)<br/>REST API • JWT • SignalR Hub • Outbox"]
+        BRAIN["catcafe-cats-brain (:80)<br/>Spatial Room Simulation • Encounters"]
+        WORKER["catcafe-cats-worker (:80)<br/>Vitals Engine • Hunger / Happiness / Health"]
     end
 
     subgraph Infra["Persistence & Messaging"]
