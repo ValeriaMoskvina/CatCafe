@@ -16,13 +16,6 @@ spec:
         app.kubernetes.io/name: catcafe-cats-worker
     spec:
       initContainers:
-        - name: wait-for-postgres
-          image: postgres:16-alpine
-          imagePullPolicy: IfNotPresent
-          command:
-            - sh
-            - -c
-            - until pg_isready -h postgres -p 5432 -q; do sleep 1; done
         - name: wait-for-rabbitmq
           image: rabbitmq:3.13-management-alpine
           imagePullPolicy: IfNotPresent
@@ -35,17 +28,16 @@ spec:
           image: catcafe-cats-worker:latest
           imagePullPolicy: IfNotPresent
           ports:
-            - containerPort: 8080
+            - containerPort: 80
               name: http
+          securityContext:
+            capabilities:
+              add:
+                - NET_BIND_SERVICE
           envFrom:
             - configMapRef:
                 name: catcafe-config
           env:
-            - name: ConnectionStrings__DefaultConnection
-              valueFrom:
-                secretKeyRef:
-                  name: catcafe-secrets
-                  key: ConnectionStrings__DefaultConnection
             - name: RabbitMq__UserName
               valueFrom:
                 secretKeyRef:
@@ -59,14 +51,14 @@ spec:
           livenessProbe:
             httpGet:
               path: /health/live
-              port: 8080
+              port: 80
             initialDelaySeconds: 20
             periodSeconds: 10
             timeoutSeconds: 5
           readinessProbe:
             httpGet:
               path: /health/ready
-              port: 8080
+              port: 80
             initialDelaySeconds: 15
             periodSeconds: 5
             timeoutSeconds: 5
@@ -88,8 +80,8 @@ metadata:
 spec:
   type: ClusterIP
   ports:
-    - port: 8080
-      targetPort: 8080
+    - port: 80
+      targetPort: 80
       name: http
   selector:
     app.kubernetes.io/name: catcafe-cats-worker

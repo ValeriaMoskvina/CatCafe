@@ -73,9 +73,9 @@ flowchart TB
     end
 
     subgraph Services[".NET 8 Microservices"]
-        SERVER["catcafe-server (:8080)<br/>REST API • JWT • SignalR Hub • Outbox"]
-        BRAIN["catcafe-cats-brain (:8080)<br/>Spatial Room Simulation • Encounters"]
-        WORKER["catcafe-cats-worker (:8080)<br/>Vitals Engine • Hunger / Happiness / Health"]
+        SERVER["catcafe-server (:80)<br/>REST API • JWT • SignalR Hub • Outbox"]
+        BRAIN["catcafe-cats-brain (:80)<br/>Spatial Room Simulation • Encounters"]
+        WORKER["catcafe-cats-worker (:80)<br/>Vitals Engine • Hunger / Happiness / Health"]
     end
 
     subgraph Infra["Persistence & Messaging"]
@@ -497,13 +497,15 @@ pwsh tests/verify-observability-infra.ps1
 ### Локальное развёртывание в Kubernetes (`minikube` / Docker Desktop K8s)
 
 ```bash
-# 1. (Для minikube) переключить Docker CLI на демон внутри minikube
+# 1. (Для minikube) включить ingress и переключить Docker CLI на демон внутри minikube
+# minikube addons enable ingress
 # eval $(minikube -p minikube docker-env)
 
 # 2. Собрать образы микросервисов
 make k8s-build
 
-# 3. Заполнить локальные секреты в deployments/k8s/01-secrets.yaml (не коммитить!) и применить манифесты Kustomize
+# 3. Подготовить секреты и definitions.json из .env / окружения (в deployments/k8s/.rendered/) и применить манифесты Kustomize
+cp .env.example .env
 make k8s-up
 
 # 4. Проверить статус подов, сервисов, PVC и Ingress в namespace catcafe

@@ -4,72 +4,54 @@ using CatCafe.Server.Domain.Cats.ValueObjects;
 using CatCafe.Server.Domain.Users;
 using CatCafe.Server.Infrastructure.Persistence;
 using CatCafe.Server.Infrastructure.Repositories;
+using CatCafe.Server.IntegrationTests.Fixtures;
 using FluentAssertions;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Xunit;
+using Npgsql;
 
-namespace CatCafe.Server.UnitTests.Persistence;
+namespace CatCafe.Server.IntegrationTests.Persistence;
 
-public class CatRepositoryTests : IDisposable
+[Collection("ServerIntegration")]
+public class CatRepositoryIntegrationTests : IAsyncLifetime
 {
-    private class TestCatCafeDbContext : CatCafeDbContext
+    private readonly string _connectionString;
+    private CatCafeDbContext _dbContext = null!;
+    private CatRepository _repository = null!;
+
+    public CatRepositoryIntegrationTests(CatCafeWebApplicationFactory factory)
     {
-        public TestCatCafeDbContext(DbContextOptions<CatCafeDbContext> options) : base(options) { }
-
-        protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+        var csBuilder = new NpgsqlConnectionStringBuilder(factory.PostgresConnectionString)
         {
-            base.ConfigureConventions(configurationBuilder);
-            configurationBuilder.Properties<DateTimeOffset>().HaveConversion<long>();
-        }
-
-        protected override void OnModelCreating(ModelBuilder modelBuilder)
-        {
-            base.OnModelCreating(modelBuilder);
-            modelBuilder.Entity<User>(b =>
-            {
-                b.Property(u => u.Version).HasDefaultValue(0u).ValueGeneratedOnAdd();
-            });
-            modelBuilder.Entity<Cat>(b =>
-            {
-                b.Property<uint>("xmin").HasDefaultValue(0u).ValueGeneratedOnAdd();
-            });
-        }
+            Database = $"catcafe_repo_{Guid.NewGuid():N}"
+        };
+        _connectionString = csBuilder.ConnectionString;
     }
 
-    private readonly SqliteConnection _connection;
-    private readonly CatCafeDbContext _dbContext;
-    private readonly CatRepository _repository;
-
-    public CatRepositoryTests()
+    public async Task InitializeAsync()
     {
-        _connection = new SqliteConnection("DataSource=:memory:");
-        _connection.Open();
-
         var options = new DbContextOptionsBuilder<CatCafeDbContext>()
-            .UseSqlite(_connection)
+            .UseNpgsql(_connectionString)
             .Options;
 
-        _dbContext = new TestCatCafeDbContext(options);
-        _dbContext.Database.EnsureCreated();
-
+        _dbContext = new CatCafeDbContext(options);
+        await _dbContext.Database.MigrateAsync();
         _repository = new CatRepository(_dbContext);
     }
 
-    public void Dispose()
+    public async Task DisposeAsync()
     {
-        _dbContext.Dispose();
-        _connection.Dispose();
+        if (_dbContext != null)
+        {
+            await _dbContext.Database.EnsureDeletedAsync();
+            await _dbContext.DisposeAsync();
+        }
     }
 
-    private static User CreateUser()
-    {
-        return new User(Guid.NewGuid(), "TestOwner", "owner@catcafe.local", "hash123");
-    }
+    private static User CreateUser() =>
+        new(Guid.NewGuid(), "TestOwner", $"owner_{Guid.NewGuid():N}@catcafe.local", "hash123");
 
-    private static Cat CreateCat(Guid ownerId, string name, int health, DateTimeOffset deathTime)
-    {
-        return new Cat(
+    private static Cat CreateCat(Guid ownerId, string name, int health, DateTimeOffset deathTime) =>
+        new(
             Guid.NewGuid(),
             ownerId,
             name,
@@ -81,7 +63,6 @@ public class CatRepositoryTests : IDisposable
             DateTimeOffset.UtcNow,
             new CatStateSnapshot(health, 50, 50, deathTime),
             new Position(0, 0));
-    }
 
     [Fact]
     public async Task GetActiveCatsAsync_OnlyReturnsLivingCats()
@@ -115,13 +96,14 @@ public class CatRepositoryTests : IDisposable
 
         for (int i = 1; i <= 5; i++)
         {
-            var cat = CreateCat(owner.Id, $"Cat_{i}", 100, default);
-            await _repository.AddAsync(cat);
+            await _repository.AddAsync(CreateCat(owner.Id, $"Cat_{i}", 100, default));
         }
         await _dbContext.SaveChangesAsync();
 
-        var paginatedCats = await _repository.GetActiveCatsAsync(limit: 2, offset: 1);
+        var page = await _repository.GetActiveCatsAsync(limit: 2, offset: 1);
+        page.Should().HaveCount(2);
 
-        paginatedCats.Should().HaveCount(2);
+        var allActive = await _repository.GetActiveCatsAsync();
+        allActive.Should().HaveCount(5);
     }
 }

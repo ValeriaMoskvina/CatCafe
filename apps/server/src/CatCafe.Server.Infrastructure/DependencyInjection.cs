@@ -16,6 +16,7 @@ using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace CatCafe.Server.Infrastructure;
 
@@ -24,11 +25,15 @@ public static class DependencyInjection
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration, string? connectionString = null)
     {
         services.Configure<RabbitMqOptions>(configuration.GetSection(RabbitMqOptions.SectionName));
-        var rabbitMqOptions = configuration.GetSection(RabbitMqOptions.SectionName).Get<RabbitMqOptions>() ?? new RabbitMqOptions();
 
         var dbConnectionString = connectionString
             ?? configuration.GetConnectionString("DefaultConnection")
             ?? configuration.GetConnectionString("Postgres");
+
+        if (string.IsNullOrWhiteSpace(dbConnectionString))
+        {
+            throw new InvalidOperationException("PostgreSQL connection string 'DefaultConnection' is not configured.");
+        }
 
         services.AddSingleton<OutboxSaveChangesInterceptor>();
         services.AddSignalR();
@@ -36,14 +41,7 @@ public static class DependencyInjection
         services.AddDbContext<CatCafeDbContext>((sp, options) =>
         {
             var interceptor = sp.GetRequiredService<OutboxSaveChangesInterceptor>();
-            if (!string.IsNullOrWhiteSpace(dbConnectionString))
-            {
-                options.UseNpgsql(dbConnectionString);
-            }
-            else
-            {
-                options.UseInMemoryDatabase("CatCafeInMemory");
-            }
+            options.UseNpgsql(dbConnectionString);
             options.AddInterceptors(interceptor);
         });
 
@@ -68,6 +66,8 @@ public static class DependencyInjection
 
             x.UsingRabbitMq((context, cfg) =>
             {
+                var rabbitMqOptions = context.GetRequiredService<IOptions<RabbitMqOptions>>().Value;
+
                 cfg.Host(rabbitMqOptions.HostName, (ushort)rabbitMqOptions.Port, rabbitMqOptions.VirtualHost, h =>
                 {
                     h.Username(rabbitMqOptions.UserName);

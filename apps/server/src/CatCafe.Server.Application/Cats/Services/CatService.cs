@@ -114,44 +114,48 @@ public class CatService : ICatService
         return Result.Success<IReadOnlyList<CatDto>>(dtos);
     }
 
-    public async Task<Result> FeedCatAsync(Guid catId, Guid userId, CancellationToken ct = default)
+    public Task<Result> FeedCatAsync(Guid catId, Guid userId, CancellationToken ct = default)
     {
-        var cat = await _catRepository.GetByIdAsync(catId, ct);
-        if (cat == null)
-        {
-            return Result.Failure(CatErrors.NotFound);
-        }
-
-        var feedResult = cat.Feed(userId);
-        if (feedResult.IsFailure)
-        {
-            return feedResult;
-        }
-
-        await _catRepository.UpdateAsync(cat, ct);
-        await _unitOfWork.SaveChangesAsync(ct);
-
-        return Result.Success();
+        return InteractWithRetryAsync(catId, cat => cat.Feed(userId), ct);
     }
 
-    public async Task<Result> PetCatAsync(Guid catId, Guid userId, CancellationToken ct = default)
+    public Task<Result> PetCatAsync(Guid catId, Guid userId, CancellationToken ct = default)
     {
-        var cat = await _catRepository.GetByIdAsync(catId, ct);
-        if (cat == null)
+        return InteractWithRetryAsync(catId, cat => cat.Pet(userId), ct);
+    }
+
+    private async Task<Result> InteractWithRetryAsync(
+        Guid catId,
+        Func<CatCafe.Server.Domain.Cats.Cat, Result> applyAction,
+        CancellationToken ct)
+    {
+        const int maxAttempts = 3;
+        for (var attempt = 1; ; attempt++)
         {
-            return Result.Failure(CatErrors.NotFound);
+            var cat = await _catRepository.GetByIdAsync(catId, ct);
+            if (cat == null)
+            {
+                return Result.Failure(CatErrors.NotFound);
+            }
+
+            var actionResult = applyAction(cat);
+            if (actionResult.IsFailure)
+            {
+                return actionResult;
+            }
+
+            await _catRepository.UpdateAsync(cat, ct);
+            try
+            {
+                await _unitOfWork.SaveChangesAsync(ct);
+                return Result.Success();
+            }
+            catch (Exception ex) when (attempt < maxAttempts && ex.GetType().Name == "DbUpdateConcurrencyException")
+            {
+                cat.ClearDomainEvents();
+                _unitOfWork.ClearTracking();
+            }
         }
-
-        var petResult = cat.Pet(userId);
-        if (petResult.IsFailure)
-        {
-            return petResult;
-        }
-
-        await _catRepository.UpdateAsync(cat, ct);
-        await _unitOfWork.SaveChangesAsync(ct);
-
-        return Result.Success();
     }
 
     public async Task<Result> UpdateMovementAsync(Guid catId, UpdateCatMovementRequest request, CancellationToken ct = default)

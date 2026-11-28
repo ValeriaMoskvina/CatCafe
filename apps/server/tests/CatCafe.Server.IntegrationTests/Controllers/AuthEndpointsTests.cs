@@ -8,7 +8,8 @@ using Xunit;
 
 namespace CatCafe.Server.IntegrationTests.Controllers;
 
-public class AuthEndpointsTests : IClassFixture<CatCafeWebApplicationFactory>
+[Collection("ServerIntegration")]
+public class AuthEndpointsTests
 {
     private readonly CatCafeWebApplicationFactory _factory;
     private readonly HttpClient _client;

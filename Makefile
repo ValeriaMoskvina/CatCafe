@@ -41,7 +41,7 @@ server-build:
 	docker build -t server -f apps/server/Dockerfile .
 
 server-run:
-	docker run --network catcafe-net -p $(SERVER_PORT):8080 server
+	docker run --network catcafe-net -p $(SERVER_PORT):80 server
 
 server-stop:
 	docker stop $$(docker ps -q --filter ancestor=server)
@@ -50,7 +50,7 @@ server-rm:
 	docker rm $$(docker ps -a -q --filter ancestor=server)
 
 frontend-build:
-	docker build -t frontend -f apps/frontend/Dockerfile .
+	docker build --build-arg VITE_MAX_CATS_PER_USER=$(or $(CATS_MAX_ALLOWED_PER_USER),3) -t frontend -f apps/frontend/Dockerfile .
 
 frontend-run:
 	docker run --network catcafe-net -p $(FRONTEND_PORT):80 frontend
@@ -101,13 +101,14 @@ k8s-build:
 	docker build -t catcafe-server:latest -f apps/server/Dockerfile .
 	docker build -t catcafe-cats-brain:latest -f apps/cats-brain/Dockerfile .
 	docker build -t catcafe-cats-worker:latest -f apps/cats-worker/Dockerfile .
-	docker build -t catcafe-frontend:latest -f apps/frontend/Dockerfile .
+	docker build --build-arg VITE_MAX_CATS_PER_USER=$(or $(CATS_MAX_ALLOWED_PER_USER),3) -t catcafe-frontend:latest -f apps/frontend/Dockerfile .
 
 k8s-up:
-	kubectl apply -k deployments/k8s
+	bash deployments/k8s/prepare-manifests.sh
+	kubectl apply -k deployments/k8s/.rendered
 
 k8s-down:
-	kubectl delete -k deployments/k8s
+	kubectl delete -k deployments/k8s --ignore-not-found
 
 k8s-status:
 	kubectl -n catcafe get pods,svc,ingress,pvc

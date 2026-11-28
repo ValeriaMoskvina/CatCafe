@@ -6,7 +6,8 @@ using Xunit;
 
 namespace CatCafe.Server.IntegrationTests.Telemetry;
 
-public class OpenTelemetryRegistrationTests : IClassFixture<CatCafeWebApplicationFactory>
+[Collection("ServerIntegration")]
+public class OpenTelemetryRegistrationTests
 {
     private readonly CatCafeWebApplicationFactory _factory;
 

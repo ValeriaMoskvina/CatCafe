@@ -6,7 +6,8 @@ using Xunit;
 
 namespace CatCafe.Server.IntegrationTests.Controllers;
 
-public class HealthCheckEndpointsTests : IClassFixture<CatCafeWebApplicationFactory>
+[Collection("ServerIntegration")]
+public class HealthCheckEndpointsTests
 {
     private readonly CatCafeWebApplicationFactory _factory;
 

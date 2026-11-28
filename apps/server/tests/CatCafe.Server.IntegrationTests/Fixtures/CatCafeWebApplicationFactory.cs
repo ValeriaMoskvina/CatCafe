@@ -1,203 +1,153 @@
 using System.Net.Http.Headers;
+using CatCafe.Contracts.Events;
 using CatCafe.Server.Application.Common.Security;
-using CatCafe.Server.Domain.Cats;
-using CatCafe.Server.Domain.Users;
-using CatCafe.Server.Domain.Users.Repositories;
-using CatCafe.Server.Infrastructure.Messaging;
-using CatCafe.Server.Infrastructure.Messaging.Consumers;
-using CatCafe.Server.Infrastructure.Persistence;
-using CatCafe.Server.Infrastructure.Persistence.Outbox;
 using MassTransit;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.Data.Sqlite;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using RabbitMQ.Client;
+using Testcontainers.PostgreSql;
+using Testcontainers.RabbitMq;
 
 namespace CatCafe.Server.IntegrationTests.Fixtures;
 
-public class SqliteTestModelCustomizer : ModelCustomizer
+public class CatCafeWebApplicationFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
-    public SqliteTestModelCustomizer(ModelCustomizerDependencies dependencies)
-        : base(dependencies)
+    private PostgreSqlContainer? _postgresContainer;
+    private RabbitMqContainer? _rabbitMqContainer;
+    private IBusControl? _publisherBus;
+
+    public string PostgresConnectionString { get; private set; } = string.Empty;
+    public string RabbitMqHost { get; private set; } = "localhost";
+    public int RabbitMqPort { get; private set; } = 5672;
+    public string RabbitMqUser { get; private set; } = "catcafe";
+    public string RabbitMqPassword { get; private set; } = "catcafe_pass";
+
+    public async Task InitializeAsync()
     {
-    }
-
-    public override void Customize(ModelBuilder modelBuilder, DbContext context)
-    {
-        base.Customize(modelBuilder, context);
-
-        modelBuilder.Entity<User>(b =>
+        var externalPostgres = Environment.GetEnvironmentVariable("CATCAFE_TEST_POSTGRES_CONNECTION");
+        if (!string.IsNullOrWhiteSpace(externalPostgres))
         {
-            b.Property(u => u.Version)
-                .HasDefaultValue(0u)
-                .ValueGeneratedOnAdd();
-        });
-
-        modelBuilder.Entity<Cat>(b =>
+            PostgresConnectionString = externalPostgres;
+        }
+        else
         {
-            b.Property<uint>("xmin")
-                .HasDefaultValue(0u)
-                .ValueGeneratedOnAdd();
-        });
+            _postgresContainer = new PostgreSqlBuilder("postgres:16-alpine")
+                .WithDatabase("catcafe_test")
+                .WithUsername("postgres")
+                .WithPassword("postgres")
+                .Build();
 
-        foreach (var entityType in modelBuilder.Model.GetEntityTypes())
+            await _postgresContainer.StartAsync();
+            PostgresConnectionString = _postgresContainer.GetConnectionString();
+        }
+
+        var externalRabbitHost = Environment.GetEnvironmentVariable("CATCAFE_TEST_RABBITMQ_HOST");
+        if (!string.IsNullOrWhiteSpace(externalRabbitHost))
         {
-            foreach (var property in entityType.GetProperties())
+            RabbitMqHost = externalRabbitHost;
+            if (int.TryParse(Environment.GetEnvironmentVariable("CATCAFE_TEST_RABBITMQ_PORT"), out var port))
             {
-                if (property.ClrType == typeof(DateTimeOffset))
-                {
-                    property.SetValueConverter(new Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<DateTimeOffset, long>(
-                        v => v.UtcTicks,
-                        v => new DateTimeOffset(v, TimeSpan.Zero)));
-                }
+                RabbitMqPort = port;
             }
+            RabbitMqUser = Environment.GetEnvironmentVariable("CATCAFE_TEST_RABBITMQ_USER") ?? "catcafe";
+            RabbitMqPassword = Environment.GetEnvironmentVariable("CATCAFE_TEST_RABBITMQ_PASSWORD") ?? "catcafe_pass";
         }
-    }
-}
-
-public class TestUserRepository : IUserRepository
-{
-    private readonly CatCafeDbContext _dbContext;
-
-    public TestUserRepository(CatCafeDbContext dbContext)
-    {
-        _dbContext = dbContext;
-    }
-
-    public async Task<User?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
-    {
-        var user = await _dbContext.Users.FirstOrDefaultAsync(u => u.Id == id, cancellationToken);
-        if (user != null)
+        else
         {
-            await PopulateCatIdsAsync(user, cancellationToken);
-        }
-        return user;
-    }
+            _rabbitMqContainer = new RabbitMqBuilder("rabbitmq:3.13-management-alpine")
+                .WithUsername(RabbitMqUser)
+                .WithPassword(RabbitMqPassword)
+                .Build();
 
-    public async Task<User?> GetByEmailAsync(string email, CancellationToken cancellationToken = default)
-    {
-        var user = await _dbContext.Users.FirstOrDefaultAsync(u => u.Email == email, cancellationToken);
-        if (user != null)
+            await _rabbitMqContainer.StartAsync();
+            var uri = new Uri(_rabbitMqContainer.GetConnectionString());
+            RabbitMqHost = uri.Host;
+            RabbitMqPort = uri.Port;
+        }
+
+        await EnsureDeadLetterTopologyAsync();
+
+        _publisherBus = Bus.Factory.CreateUsingRabbitMq(cfg =>
         {
-            await PopulateCatIdsAsync(user, cancellationToken);
-        }
-        return user;
+            cfg.Host(RabbitMqHost, (ushort)RabbitMqPort, "/", h =>
+            {
+                h.Username(RabbitMqUser);
+                h.Password(RabbitMqPassword);
+            });
+
+            cfg.Message<CatTrajectoryChangedIntegrationEvent>(m => m.SetEntityName("catcafe.events"));
+            cfg.Publish<CatTrajectoryChangedIntegrationEvent>(p => p.ExchangeType = "topic");
+
+            cfg.Message<CatActionChangedIntegrationEvent>(m => m.SetEntityName("catcafe.events"));
+            cfg.Publish<CatActionChangedIntegrationEvent>(p => p.ExchangeType = "topic");
+
+            cfg.Message<CatStateUpdatedIntegrationEvent>(m => m.SetEntityName("catcafe.events"));
+            cfg.Publish<CatStateUpdatedIntegrationEvent>(p => p.ExchangeType = "topic");
+
+            cfg.Message<CatDiedIntegrationEvent>(m => m.SetEntityName("catcafe.events"));
+            cfg.Publish<CatDiedIntegrationEvent>(p => p.ExchangeType = "topic");
+        });
+
+        await _publisherBus.StartAsync();
     }
 
-    private async Task PopulateCatIdsAsync(User user, CancellationToken cancellationToken)
+    public Task PublishToExchangeAsync<T>(T message, string routingKey) where T : class
     {
-        var cats = await _dbContext.Cats
-            .Where(c => c.OwnerId == user.Id)
-            .ToListAsync(cancellationToken);
-
-        var now = DateTimeOffset.UtcNow;
-        var catIds = cats
-            .Where(c => c.State.Health > 0 && (c.State.DeathTime == default || c.State.DeathTime > now))
-            .Select(c => c.Id)
-            .ToList();
-
-        user.LoadCatIds(catIds);
+        return _publisherBus!.Publish(message, ctx => ctx.SetRoutingKey(routingKey));
     }
 
-    public async Task AddAsync(User user, CancellationToken cancellationToken = default)
+    private async Task EnsureDeadLetterTopologyAsync()
     {
-        await _dbContext.Users.AddAsync(user, cancellationToken);
-    }
+        var factory = new ConnectionFactory
+        {
+            HostName = RabbitMqHost,
+            Port = RabbitMqPort,
+            UserName = RabbitMqUser,
+            Password = RabbitMqPassword
+        };
 
-    public Task UpdateAsync(User user, CancellationToken cancellationToken = default)
-    {
-        _dbContext.Users.Update(user);
-        return Task.CompletedTask;
-    }
-}
+        await using var connection = await factory.CreateConnectionAsync();
+        await using var channel = await connection.CreateChannelAsync();
 
-public class CatCafeWebApplicationFactory : WebApplicationFactory<Program>
-{
-    private readonly SqliteConnection _sqliteConnection;
+        await channel.ExchangeDeclareAsync("catcafe.events.dlx", ExchangeType.Direct, durable: true, autoDelete: false);
 
-    public CatCafeWebApplicationFactory()
-    {
-        _sqliteConnection = new SqliteConnection("DataSource=:memory:");
-        _sqliteConnection.Open();
+        var dlqArgs = new Dictionary<string, object?> { ["x-queue-type"] = "quorum" };
+        await channel.QueueDeclareAsync("catcafe-server.events.dlq", durable: true, exclusive: false, autoDelete: false, arguments: dlqArgs);
+        await channel.QueueBindAsync("catcafe-server.events.dlq", "catcafe.events.dlx", "catcafe-server.events");
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
+        builder.UseSetting("ConnectionStrings:DefaultConnection", PostgresConnectionString);
+        builder.UseSetting("RabbitMq:HostName", RabbitMqHost);
+        builder.UseSetting("RabbitMq:Port", RabbitMqPort.ToString());
+        builder.UseSetting("RabbitMq:UserName", RabbitMqUser);
+        builder.UseSetting("RabbitMq:Password", RabbitMqPassword);
+        builder.UseSetting("RabbitMq:VirtualHost", "/");
+        builder.UseSetting("RabbitMq:ExchangeName", "catcafe.events");
+        builder.UseSetting("RabbitMq:ServerQueueName", "catcafe-server.events");
         builder.UseSetting("Jwt:SecretKey", "CatCafeSuperSecretKeyForJwtSigning1234567890!");
+        builder.UseSetting("Jwt:Issuer", "CatCafeServer");
+        builder.UseSetting("Jwt:Audience", "CatCafeClient");
 
-        builder.ConfigureAppConfiguration((context, config) =>
+        builder.ConfigureAppConfiguration((_, config) =>
         {
             config.AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["ConnectionStrings:DefaultConnection"] = "",
+                ["ConnectionStrings:DefaultConnection"] = PostgresConnectionString,
+                ["RabbitMq:HostName"] = RabbitMqHost,
+                ["RabbitMq:Port"] = RabbitMqPort.ToString(),
+                ["RabbitMq:UserName"] = RabbitMqUser,
+                ["RabbitMq:Password"] = RabbitMqPassword,
+                ["RabbitMq:VirtualHost"] = "/",
+                ["RabbitMq:ExchangeName"] = "catcafe.events",
+                ["RabbitMq:ServerQueueName"] = "catcafe-server.events",
                 ["Jwt:SecretKey"] = "CatCafeSuperSecretKeyForJwtSigning1234567890!",
                 ["Jwt:Issuer"] = "CatCafeServer",
                 ["Jwt:Audience"] = "CatCafeClient"
-            });
-        });
-
-        builder.ConfigureServices(services =>
-        {
-
-            var dbContextDescriptors = services.Where(d =>
-                d.ServiceType == typeof(DbContextOptions<CatCafeDbContext>) ||
-                d.ServiceType == typeof(CatCafeDbContext)).ToList();
-
-            foreach (var descriptor in dbContextDescriptors)
-            {
-                services.Remove(descriptor);
-            }
-
-            services.AddDbContext<CatCafeDbContext>((sp, options) =>
-            {
-                var interceptor = sp.GetRequiredService<OutboxSaveChangesInterceptor>();
-                options.UseSqlite(_sqliteConnection);
-                options.AddInterceptors(interceptor);
-                options.ReplaceService<IModelCustomizer, SqliteTestModelCustomizer>();
-            });
-
-            var userRepoDescriptors = services.Where(d => d.ServiceType == typeof(IUserRepository)).ToList();
-            foreach (var descriptor in userRepoDescriptors)
-            {
-                services.Remove(descriptor);
-            }
-            services.AddScoped<IUserRepository, TestUserRepository>();
-
-            var outboxServices = services.Where(d =>
-                d.ImplementationType == typeof(OutboxProcessorBackgroundService)).ToList();
-
-            foreach (var s in outboxServices)
-            {
-                services.Remove(s);
-            }
-
-            var massTransitDescriptors = services.Where(d =>
-                (d.ServiceType.Namespace != null && d.ServiceType.Namespace.StartsWith("MassTransit", StringComparison.OrdinalIgnoreCase)) ||
-                (d.ImplementationType != null && d.ImplementationType.Namespace != null && d.ImplementationType.Namespace.StartsWith("MassTransit", StringComparison.OrdinalIgnoreCase)) ||
-                (d.ServiceType == typeof(Microsoft.Extensions.Hosting.IHostedService) &&
-                 (d.ImplementationType?.FullName?.Contains("MassTransit") == true ||
-                  d.ImplementationFactory?.Method.ReturnType.FullName?.Contains("MassTransit") == true))).ToList();
-
-            foreach (var descriptor in massTransitDescriptors)
-            {
-                services.Remove(descriptor);
-            }
-
-            services.AddMassTransitTestHarness(x =>
-            {
-                x.AddConsumer<CatTrajectoryChangedConsumer>();
-                x.AddConsumer<CatActionChangedConsumer>();
-                x.AddConsumer<CatStateUpdatedConsumer>();
-                x.AddConsumer<CatDiedConsumer>();
-
-                x.UsingInMemory((context, cfg) =>
-                {
-                    cfg.ConfigureEndpoints(context);
-                });
             });
         });
     }
@@ -211,12 +161,23 @@ public class CatCafeWebApplicationFactory : WebApplicationFactory<Program>
         return client;
     }
 
-    protected override void Dispose(bool disposing)
+    public new async Task DisposeAsync()
     {
-        base.Dispose(disposing);
-        if (disposing)
+        if (_publisherBus != null)
         {
-            _sqliteConnection.Dispose();
+            await _publisherBus.StopAsync();
+        }
+
+        await base.DisposeAsync();
+
+        if (_rabbitMqContainer != null)
+        {
+            await _rabbitMqContainer.DisposeAsync();
+        }
+
+        if (_postgresContainer != null)
+        {
+            await _postgresContainer.DisposeAsync();
         }
     }
 }

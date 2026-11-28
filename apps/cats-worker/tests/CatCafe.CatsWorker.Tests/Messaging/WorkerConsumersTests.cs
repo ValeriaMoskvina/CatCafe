@@ -1,193 +1,166 @@
 using CatCafe.CatsWorker.Application.Ports;
-using CatCafe.CatsWorker.Infrastructure.Messaging.Consumers;
+using CatCafe.CatsWorker.Infrastructure;
+using CatCafe.CatsWorker.Tests.Fixtures;
+using CatCafe.Contracts;
 using CatCafe.Contracts.Events;
 using CatCafe.Contracts.Models;
 using MassTransit;
-using MassTransit.Testing;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
 
 namespace CatCafe.CatsWorker.Tests.Messaging;
 
+[Collection("CatsWorkerRabbitMq")]
 public class WorkerConsumersTests
 {
-    [Fact]
-    public async Task CatCreatedConsumer_ConsumesEvent_AndDelegatesToEngine()
+    private readonly CatsWorkerRabbitMqFixture _fixture;
+
+    public WorkerConsumersTests(CatsWorkerRabbitMqFixture fixture)
     {
-        var vitalsEngineMock = new Mock<IVitalsEngine>();
-        await using var provider = new ServiceCollection()
-            .AddSingleton(vitalsEngineMock.Object)
-            .AddMassTransitTestHarness(x =>
+        _fixture = fixture;
+    }
+
+    private ServiceProvider BuildWorkerProvider(IVitalsEngine vitalsEngine, string queueName)
+    {
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                x.AddConsumer<CatCreatedConsumer>();
+                ["RabbitMq:HostName"] = _fixture.HostName,
+                ["RabbitMq:Port"] = _fixture.Port.ToString(),
+                ["RabbitMq:UserName"] = _fixture.UserName,
+                ["RabbitMq:Password"] = _fixture.Password,
+                ["RabbitMq:VirtualHost"] = "/",
+                ["RabbitMq:ExchangeName"] = "catcafe.events",
+                ["RabbitMq:QueueName"] = queueName
             })
-            .BuildServiceProvider(true);
+            .Build();
 
-        var harness = provider.GetRequiredService<ITestHarness>();
-        await harness.Start();
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton(vitalsEngine);
+        services.AddInfrastructure(config);
+        return services.BuildServiceProvider(true);
+    }
 
-        var message = new CatCreatedIntegrationEvent(
-            Guid.NewGuid(),
-            Guid.NewGuid(),
-            Guid.NewGuid(),
-            "Whiskers",
-            "Siam",
-            "Seal Point",
-            "Male",
-            "Playful",
-            new CatCoefficientsDto(1.0f, 1.2f, 1.1f),
-            new PositionDto(10.0f, 10.0f),
-            DateTimeOffset.UtcNow
-        );
-
-        await harness.Bus.Publish(message);
-
-        Assert.True(await harness.Consumed.Any<CatCreatedIntegrationEvent>());
-        var consumerHarness = harness.GetConsumerHarness<CatCreatedConsumer>();
-        Assert.True(await consumerHarness.Consumed.Any<CatCreatedIntegrationEvent>());
-
-        vitalsEngineMock.Verify(x => x.HandleCatCreatedAsync(
-            It.Is<CatCreatedIntegrationEvent>(e => e.CatId == message.CatId),
-            It.IsAny<CancellationToken>()), Times.Once);
+    private static async Task WaitUntilAsync(Func<bool> condition, TimeSpan timeout)
+    {
+        var deadline = DateTime.UtcNow.Add(timeout);
+        while (DateTime.UtcNow < deadline)
+        {
+            if (condition()) return;
+            await Task.Delay(50);
+        }
     }
 
     [Fact]
-    public async Task CatFedConsumer_ConsumesEvent_AndDelegatesToEngine()
+    public async Task CatCreatedConsumer_ConsumesFromRealRabbitMq_AndDelegatesToEngine()
     {
+        CatCreatedIntegrationEvent? captured = null;
         var vitalsEngineMock = new Mock<IVitalsEngine>();
-        await using var provider = new ServiceCollection()
-            .AddSingleton(vitalsEngineMock.Object)
-            .AddMassTransitTestHarness(x =>
-            {
-                x.AddConsumer<CatFedConsumer>();
-            })
-            .BuildServiceProvider(true);
+        vitalsEngineMock
+            .Setup(x => x.HandleCatCreatedAsync(It.IsAny<CatCreatedIntegrationEvent>(), It.IsAny<CancellationToken>()))
+            .Callback<CatCreatedIntegrationEvent, CancellationToken>((e, _) => captured = e)
+            .Returns(Task.CompletedTask);
 
-        var harness = provider.GetRequiredService<ITestHarness>();
-        await harness.Start();
+        await using var provider = BuildWorkerProvider(vitalsEngineMock.Object, $"cats-worker.events.{Guid.NewGuid():N}");
+        var bus = provider.GetRequiredService<IBusControl>();
+        await bus.StartAsync();
 
-        var message = new CatFedIntegrationEvent(
-            Guid.NewGuid(),
-            Guid.NewGuid(),
-            Guid.NewGuid(),
-            DateTimeOffset.UtcNow
-        );
+        try
+        {
+            var message = new CatCreatedIntegrationEvent(
+                Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
+                "Whiskers", "Siamese", "Siamese", "Male", "Friendly",
+                new CatCoefficientsDto(1.0f, 1.2f, 1.1f),
+                new PositionDto(10.0f, 10.0f),
+                DateTimeOffset.UtcNow);
 
-        await harness.Bus.Publish(message);
+            await _fixture.PublishToTopicAsync(message, EventRoutingKeys.CatCreated);
 
-        Assert.True(await harness.Consumed.Any<CatFedIntegrationEvent>());
-        var consumerHarness = harness.GetConsumerHarness<CatFedConsumer>();
-        Assert.True(await consumerHarness.Consumed.Any<CatFedIntegrationEvent>());
-
-        vitalsEngineMock.Verify(x => x.HandleCatFedAsync(
-            It.Is<CatFedIntegrationEvent>(e => e.CatId == message.CatId),
-            It.IsAny<CancellationToken>()), Times.Once);
+            await WaitUntilAsync(() => captured != null, TimeSpan.FromSeconds(10));
+            Assert.NotNull(captured);
+            Assert.Equal(message.CatId, captured!.CatId);
+        }
+        finally
+        {
+            await bus.StopAsync();
+        }
     }
 
     [Fact]
-    public async Task CatPettedConsumer_ConsumesEvent_AndDelegatesToEngine()
+    public async Task CatFedAndPettedConsumers_ConsumeFromRealRabbitMq_AndDelegateToEngine()
     {
+        CatFedIntegrationEvent? capturedFed = null;
+        CatPettedIntegrationEvent? capturedPetted = null;
         var vitalsEngineMock = new Mock<IVitalsEngine>();
-        await using var provider = new ServiceCollection()
-            .AddSingleton(vitalsEngineMock.Object)
-            .AddMassTransitTestHarness(x =>
-            {
-                x.AddConsumer<CatPettedConsumer>();
-            })
-            .BuildServiceProvider(true);
+        vitalsEngineMock
+            .Setup(x => x.HandleCatFedAsync(It.IsAny<CatFedIntegrationEvent>(), It.IsAny<CancellationToken>()))
+            .Callback<CatFedIntegrationEvent, CancellationToken>((e, _) => capturedFed = e)
+            .Returns(Task.CompletedTask);
+        vitalsEngineMock
+            .Setup(x => x.HandleCatPettedAsync(It.IsAny<CatPettedIntegrationEvent>(), It.IsAny<CancellationToken>()))
+            .Callback<CatPettedIntegrationEvent, CancellationToken>((e, _) => capturedPetted = e)
+            .Returns(Task.CompletedTask);
 
-        var harness = provider.GetRequiredService<ITestHarness>();
-        await harness.Start();
+        await using var provider = BuildWorkerProvider(vitalsEngineMock.Object, $"cats-worker.events.{Guid.NewGuid():N}");
+        var bus = provider.GetRequiredService<IBusControl>();
+        await bus.StartAsync();
 
-        var message = new CatPettedIntegrationEvent(
-            Guid.NewGuid(),
-            Guid.NewGuid(),
-            Guid.NewGuid(),
-            DateTimeOffset.UtcNow
-        );
+        try
+        {
+            var fed = new CatFedIntegrationEvent(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), DateTimeOffset.UtcNow);
+            var petted = new CatPettedIntegrationEvent(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), DateTimeOffset.UtcNow);
 
-        await harness.Bus.Publish(message);
+            await _fixture.PublishToTopicAsync(fed, EventRoutingKeys.CatFed);
+            await _fixture.PublishToTopicAsync(petted, EventRoutingKeys.CatPetted);
 
-        Assert.True(await harness.Consumed.Any<CatPettedIntegrationEvent>());
-        var consumerHarness = harness.GetConsumerHarness<CatPettedConsumer>();
-        Assert.True(await consumerHarness.Consumed.Any<CatPettedIntegrationEvent>());
-
-        vitalsEngineMock.Verify(x => x.HandleCatPettedAsync(
-            It.Is<CatPettedIntegrationEvent>(e => e.CatId == message.CatId),
-            It.IsAny<CancellationToken>()), Times.Once);
+            await WaitUntilAsync(() => capturedFed != null && capturedPetted != null, TimeSpan.FromSeconds(10));
+            Assert.Equal(fed.CatId, capturedFed!.CatId);
+            Assert.Equal(petted.CatId, capturedPetted!.CatId);
+        }
+        finally
+        {
+            await bus.StopAsync();
+        }
     }
 
     [Fact]
-    public async Task CatVitalsEffectConsumer_ConsumesEvent_AndDelegatesToEngine()
+    public async Task CatVitalsEffectAndActionChangedConsumers_ConsumeFromRealRabbitMq()
     {
+        CatVitalsEffectIntegrationEvent? capturedEffect = null;
+        CatActionChangedIntegrationEvent? capturedAction = null;
         var vitalsEngineMock = new Mock<IVitalsEngine>();
-        await using var provider = new ServiceCollection()
-            .AddSingleton(vitalsEngineMock.Object)
-            .AddMassTransitTestHarness(x =>
-            {
-                x.AddConsumer<CatVitalsEffectConsumer>();
-            })
-            .BuildServiceProvider(true);
+        vitalsEngineMock
+            .Setup(x => x.HandleVitalsEffectAsync(It.IsAny<CatVitalsEffectIntegrationEvent>(), It.IsAny<CancellationToken>()))
+            .Callback<CatVitalsEffectIntegrationEvent, CancellationToken>((e, _) => capturedEffect = e)
+            .Returns(Task.CompletedTask);
+        vitalsEngineMock
+            .Setup(x => x.HandleActionChangedAsync(It.IsAny<CatActionChangedIntegrationEvent>(), It.IsAny<CancellationToken>()))
+            .Callback<CatActionChangedIntegrationEvent, CancellationToken>((e, _) => capturedAction = e)
+            .Returns(Task.CompletedTask);
 
-        var harness = provider.GetRequiredService<ITestHarness>();
-        await harness.Start();
+        await using var provider = BuildWorkerProvider(vitalsEngineMock.Object, $"cats-worker.events.{Guid.NewGuid():N}");
+        var bus = provider.GetRequiredService<IBusControl>();
+        await bus.StartAsync();
 
-        var message = new CatVitalsEffectIntegrationEvent(
-            Guid.NewGuid(),
-            Guid.NewGuid(),
-            Guid.NewGuid(),
-            "FightDamage",
-            -15,
-            5,
-            -10,
-            DateTimeOffset.UtcNow
-        );
+        try
+        {
+            var effect = new CatVitalsEffectIntegrationEvent(
+                Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "FightDamage", -15, 5, -10, DateTimeOffset.UtcNow);
+            var action = new CatActionChangedIntegrationEvent(
+                Guid.NewGuid(), Guid.NewGuid(), "enc-1", Guid.NewGuid(), Guid.NewGuid(), "Fight", 1, DateTimeOffset.UtcNow);
 
-        await harness.Bus.Publish(message);
+            await _fixture.PublishToTopicAsync(effect, EventRoutingKeys.CatVitalsEffect);
+            await _fixture.PublishToTopicAsync(action, EventRoutingKeys.CatActionChanged);
 
-        Assert.True(await harness.Consumed.Any<CatVitalsEffectIntegrationEvent>());
-        var consumerHarness = harness.GetConsumerHarness<CatVitalsEffectConsumer>();
-        Assert.True(await consumerHarness.Consumed.Any<CatVitalsEffectIntegrationEvent>());
-
-        vitalsEngineMock.Verify(x => x.HandleVitalsEffectAsync(
-            It.Is<CatVitalsEffectIntegrationEvent>(e => e.CatId == message.CatId && e.ActionId == message.ActionId),
-            It.IsAny<CancellationToken>()), Times.Once);
-    }
-
-    [Fact]
-    public async Task CatActionChangedConsumer_ConsumesEvent_AndDelegatesToEngine()
-    {
-        var vitalsEngineMock = new Mock<IVitalsEngine>();
-        await using var provider = new ServiceCollection()
-            .AddSingleton(vitalsEngineMock.Object)
-            .AddMassTransitTestHarness(x =>
-            {
-                x.AddConsumer<CatActionChangedConsumer>();
-            })
-            .BuildServiceProvider(true);
-
-        var harness = provider.GetRequiredService<ITestHarness>();
-        await harness.Start();
-
-        var message = new CatActionChangedIntegrationEvent(
-            Guid.NewGuid(),
-            Guid.NewGuid(),
-            "enc-1",
-            Guid.NewGuid(),
-            Guid.NewGuid(),
-            "Fight",
-            1,
-            DateTimeOffset.UtcNow
-        );
-
-        await harness.Bus.Publish(message);
-
-        Assert.True(await harness.Consumed.Any<CatActionChangedIntegrationEvent>());
-        var consumerHarness = harness.GetConsumerHarness<CatActionChangedConsumer>();
-        Assert.True(await consumerHarness.Consumed.Any<CatActionChangedIntegrationEvent>());
-
-        vitalsEngineMock.Verify(x => x.HandleActionChangedAsync(
-            It.Is<CatActionChangedIntegrationEvent>(e => e.ActionId == message.ActionId && e.Action == "Fight"),
-            It.IsAny<CancellationToken>()), Times.Once);
+            await WaitUntilAsync(() => capturedEffect != null && capturedAction != null, TimeSpan.FromSeconds(10));
+            Assert.Equal(effect.ActionId, capturedEffect!.ActionId);
+            Assert.Equal(action.ActionId, capturedAction!.ActionId);
+        }
+        finally
+        {
+            await bus.StopAsync();
+        }
     }
 }

@@ -71,7 +71,7 @@ services:
     container_name: catcafe-server
     restart: unless-stopped
     ports:
-      - "${SERVER_PORT:-8080}:8080"
+      - "${SERVER_PORT:-8080}:80"
     environment:
       - ASPNETCORE_ENVIRONMENT=Development
       - ConnectionStrings__DefaultConnection=Host=postgres;Port=5432;Database=${POSTGRES_DB:-catcafe};Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgres}
@@ -91,7 +91,7 @@ services:
       postgres:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "curl -f http://localhost:8080/health/ready || exit 1"]
+      test: ["CMD-SHELL", "curl -f http://localhost:80/health/ready || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -125,7 +125,7 @@ services:
       rabbitmq:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "curl -f http://localhost:8080/health/ready || exit 1"]
+      test: ["CMD-SHELL", "curl -f http://localhost:80/health/ready || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -156,7 +156,7 @@ services:
       rabbitmq:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "curl -f http://localhost:8080/health/ready || exit 1"]
+      test: ["CMD-SHELL", "curl -f http://localhost:80/health/ready || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -174,7 +174,7 @@ services:
       context: ..
       dockerfile: apps/frontend/Dockerfile
       args:
-        - VITE_MAX_CATS_PER_USER=${CATS_MAX_ALLOWED_PER_USER:-10}
+        - VITE_MAX_CATS_PER_USER=${CATS_MAX_ALLOWED_PER_USER:-3}
     container_name: catcafe-frontend
     restart: unless-stopped
     ports:

@@ -84,8 +84,9 @@ public class SimulationHostedService : BackgroundService
             candidateUrls.Add(configuredUrl.TrimEnd('/'));
         }
 
-        candidateUrls.Add("http://catcafe-server:8080");
-        candidateUrls.Add("http://server:8080");
+        candidateUrls.Add("http://catcafe-server");
+        candidateUrls.Add("http://server");
+        candidateUrls.Add("http://localhost:80");
         candidateUrls.Add("http://localhost:8080");
 
         var client = _httpClientFactory.CreateClient();
