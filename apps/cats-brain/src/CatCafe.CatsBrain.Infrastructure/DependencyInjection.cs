@@ -55,6 +55,12 @@ public static class DependencyInjection
                     e.SetQueueArgument("x-dead-letter-routing-key", options.QueueName);
                     e.SetQueueArgument("x-delivery-limit", 5);
 
+                    e.UseMessageRetry(r => r.Intervals(
+                        TimeSpan.FromMilliseconds(150),
+                        TimeSpan.FromMilliseconds(350),
+                        TimeSpan.FromMilliseconds(750)));
+                    e.RethrowFaultedMessages();
+
                     e.Bind(options.ExchangeName, s =>
                     {
                         s.ExchangeType = "topic";
