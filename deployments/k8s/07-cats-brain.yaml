@@ -28,8 +28,12 @@ spec:
           image: catcafe-cats-brain:latest
           imagePullPolicy: IfNotPresent
           ports:
-            - containerPort: 8080
+            - containerPort: 80
               name: http
+          securityContext:
+            capabilities:
+              add:
+                - NET_BIND_SERVICE
           envFrom:
             - configMapRef:
                 name: catcafe-config
@@ -47,14 +51,14 @@ spec:
           livenessProbe:
             httpGet:
               path: /health/live
-              port: 8080
+              port: 80
             initialDelaySeconds: 20
             periodSeconds: 10
             timeoutSeconds: 5
           readinessProbe:
             httpGet:
               path: /health/ready
-              port: 8080
+              port: 80
             initialDelaySeconds: 15
             periodSeconds: 5
             timeoutSeconds: 5
@@ -76,8 +80,8 @@ metadata:
 spec:
   type: ClusterIP
   ports:
-    - port: 8080
-      targetPort: 8080
+    - port: 80
+      targetPort: 80
       name: http
   selector:
     app.kubernetes.io/name: catcafe-cats-brain

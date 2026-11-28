@@ -62,7 +62,7 @@ for workload in catcafe-server catcafe-cats-brain catcafe-cats-worker catcafe-fr
 done
 
 for i in $(seq 1 10); do
-    if curl -fsS -X POST http://127.0.0.1/api/v1/cafe/sync-cats >/dev/null 2>&1 || "${K3S_KUBECTL[@]}" -n catcafe exec deployment/catcafe-server -- curl -fsS -X POST http://localhost:8080/api/v1/cafe/sync-cats >/dev/null 2>&1; then
+    if curl -fsS -X POST http://127.0.0.1/api/v1/cafe/sync-cats >/dev/null 2>&1 || "${K3S_KUBECTL[@]}" -n catcafe exec deployment/catcafe-server -- curl -fsS -X POST http://localhost:80/api/v1/cafe/sync-cats >/dev/null 2>&1; then
         echo "==> Cat synchronization completed"
         break
     fi
