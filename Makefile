@@ -41,7 +41,7 @@ server-build:
 	docker build -t server -f apps/server/Dockerfile .
 
 server-run:
-	docker run --network catcafe-net -p $(SERVER_PORT):8080 server
+	docker run --network catcafe-net -p $(SERVER_PORT):80 server
 
 server-stop:
 	docker stop $$(docker ps -q --filter ancestor=server)
