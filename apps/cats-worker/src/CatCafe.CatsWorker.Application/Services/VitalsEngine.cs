@@ -85,7 +85,16 @@ public class VitalsEngine : IVitalsEngine
             ? new CatCoefficients(@event.Coefficients.Tactility, @event.Coefficients.Happiness, @event.Coefficients.Satiety)
             : CatCoefficients.Default;
 
-        var vitals = CatVitals.Create(@event.CatId, coefficients, @event.OccurredOn);
+        var vitals = @event.Health.HasValue && @event.Hunger.HasValue && @event.Happiness.HasValue
+            ? CatVitals.Restore(@event.CatId, coefficients, @event.Health.Value, @event.Hunger.Value, @event.Happiness.Value, @event.OccurredOn)
+            : CatVitals.Create(@event.CatId, coefficients, @event.OccurredOn);
+
+        if (!vitals.IsAlive || (@event.DeathTime.HasValue && @event.DeathTime.Value <= @event.OccurredOn))
+        {
+            _logger.LogInformation("Кот {CatId} ({CatName}) уже мёртв и не будет отслеживаться в VitalsEngine", @event.CatId, @event.Name);
+            return;
+        }
+
         var added = TryAddCat(vitals);
         if (!added)
         {
@@ -168,43 +177,10 @@ public class VitalsEngine : IVitalsEngine
         await FlushVitalsEventsAsync(vitals, @event.OccurredOn, cancellationToken);
     }
 
-    public async Task HandleActionChangedAsync(CatActionChangedIntegrationEvent @event, CancellationToken cancellationToken = default)
+    public Task HandleActionChangedAsync(CatActionChangedIntegrationEvent @event, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(@event);
-
-        if (@event.ActionId != Guid.Empty && !TryRecordActionId(@event.ActionId))
-        {
-            return;
-        }
-
-        if (string.Equals(@event.Action, "Fight", StringComparison.OrdinalIgnoreCase))
-        {
-            if (_cats.TryGetValue(@event.ActorCatId, out var actor) && actor.IsAlive)
-            {
-                actor.ApplyEffect(-10.0, 5.0, -10.0, VitalsEffectReason.FightDamage.ToString(), @event.OccurredOn);
-                await FlushVitalsEventsAsync(actor, @event.OccurredOn, cancellationToken);
-            }
-
-            if (_cats.TryGetValue(@event.TargetCatId, out var target) && target.IsAlive)
-            {
-                target.ApplyEffect(-10.0, 5.0, -10.0, VitalsEffectReason.FightDamage.ToString(), @event.OccurredOn);
-                await FlushVitalsEventsAsync(target, @event.OccurredOn, cancellationToken);
-            }
-        }
-        else if (string.Equals(@event.Action, "Lick", StringComparison.OrdinalIgnoreCase))
-        {
-            if (_cats.TryGetValue(@event.ActorCatId, out var actor) && actor.IsAlive)
-            {
-                actor.ApplyEffect(0.0, 0.0, 10.0, VitalsEffectReason.LickingBoost.ToString(), @event.OccurredOn);
-                await FlushVitalsEventsAsync(actor, @event.OccurredOn, cancellationToken);
-            }
-
-            if (_cats.TryGetValue(@event.TargetCatId, out var target) && target.IsAlive)
-            {
-                target.ApplyEffect(0.0, 0.0, 10.0, VitalsEffectReason.LickingBoost.ToString(), @event.OccurredOn);
-                await FlushVitalsEventsAsync(target, @event.OccurredOn, cancellationToken);
-            }
-        }
+        return Task.CompletedTask;
     }
 
     public async Task TickAsync(TimeSpan deltaTime, DateTimeOffset now, CancellationToken cancellationToken = default)

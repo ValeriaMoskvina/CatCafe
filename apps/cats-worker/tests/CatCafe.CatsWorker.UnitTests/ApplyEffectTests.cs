@@ -8,7 +8,7 @@ namespace CatCafe.CatsWorker.UnitTests;
 public class ApplyEffectTests
 {
     [Fact]
-    public void ApplyEffect_PlayerPet_MultipliesHappinessByTactilityCoefficient()
+    public void ApplyEffect_PlayerPet_AppliesDeltaWithoutDoubleTactilityMultiplication()
     {
         var cat = CatVitals.Create(Guid.NewGuid(), new CatCoefficients(1.5, 1.0, 1.0), DateTimeOffset.UtcNow);
         cat.ApplyEffect(0.0, 0.0, -50.0, "MakeUnhappy", DateTimeOffset.UtcNow);
@@ -16,10 +16,10 @@ public class ApplyEffectTests
 
         cat.ApplyEffect(0.0, 0.0, 10.0, "PlayerPet", DateTimeOffset.UtcNow);
 
-        Assert.Equal(65.0, cat.Happiness, precision: 3);
+        Assert.Equal(60.0, cat.Happiness, precision: 3);
 
         var updatedEvent = Assert.Single(cat.DomainEvents.OfType<CatVitalsUpdatedDomainEvent>());
-        Assert.Equal(65.0, updatedEvent.Happiness);
+        Assert.Equal(60.0, updatedEvent.Happiness);
     }
 
     [Fact]

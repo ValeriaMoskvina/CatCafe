@@ -268,12 +268,7 @@ public class CatAgentTests
         Assert.Contains(cat.DomainEvents, e => e is CatMovementUpdatedDomainEvent);
         Assert.Contains(cat.DomainEvents, e => e is CatActionEndedDomainEvent ended && ended.Action == CatActionType.Walk);
         Assert.Contains(cat.DomainEvents, e => e is CatActionStartedDomainEvent started && started.Action == CatActionType.Pet);
-
-        var vitalsEffect = cat.DomainEvents.OfType<CatVitalsEffectDomainEvent>().Single();
-        Assert.Equal("PlayerPet", vitalsEffect.Reason);
-        Assert.Equal(0.0, vitalsEffect.DeltaHealth);
-        Assert.Equal(0.0, vitalsEffect.DeltaHunger);
-        Assert.Equal(15.0 * 1.4, vitalsEffect.DeltaHappiness, precision: 2);
+        Assert.DoesNotContain(cat.DomainEvents, e => e is CatVitalsEffectDomainEvent);
     }
 
     [Fact]
