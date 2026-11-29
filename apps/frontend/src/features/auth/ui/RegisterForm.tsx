@@ -76,7 +76,8 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({
         message: `Добро пожаловать в кафе, смотритель ${response.username}!`,
       });
       onSuccess?.();
-    } catch {
+    } catch (err) {
+      console.error('Register request failed:', err);
     } finally {
       setIsLoading(false);
     }

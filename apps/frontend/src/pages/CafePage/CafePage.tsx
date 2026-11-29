@@ -32,7 +32,7 @@ export const CafePage: React.FC = () => {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [setCats]);
 
   const handleTabChange = (tab: 'cafe' | 'all-cats' | 'my-cats' | 'about') => {
     if (tab === 'cafe') return;

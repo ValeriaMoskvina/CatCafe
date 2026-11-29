@@ -95,7 +95,8 @@ export const CreateCatModal: React.FC<CreateCatModalProps> = ({
 
       handleClose();
       onSuccess?.();
-    } catch {
+    } catch (err) {
+      console.error('Create cat request failed:', err);
     } finally {
       setIsLoading(false);
     }

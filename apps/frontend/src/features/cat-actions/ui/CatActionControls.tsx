@@ -66,7 +66,8 @@ export const CatActionControls: React.FC = () => {
         title: 'Ням-ням!',
         message: `${selectedCat.name} с аппетитом кушает корм.`,
       });
-    } catch {
+    } catch (err) {
+      console.error('Cat interaction failed:', err);
     } finally {
       setIsFeeding(false);
     }
@@ -84,7 +85,8 @@ export const CatActionControls: React.FC = () => {
         title: 'Мур-р-р!',
         message: `${selectedCat.name} ластится и довольно мурлычет.`,
       });
-    } catch {
+    } catch (err) {
+      console.error('Cat interaction failed:', err);
     } finally {
       setIsPetting(false);
     }
