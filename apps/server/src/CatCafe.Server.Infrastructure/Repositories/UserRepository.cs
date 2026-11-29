@@ -50,7 +50,15 @@ public class UserRepository : IUserRepository
 
     public Task UpdateAsync(User user, CancellationToken cancellationToken = default)
     {
-        _dbContext.Users.Update(user);
+        var entry = _dbContext.Entry(user);
+        if (entry.State == EntityState.Detached)
+        {
+            _dbContext.Users.Attach(user);
+        }
+
+        entry.State = EntityState.Modified;
+        entry.Property(u => u.Version).IsModified = false;
+
         return Task.CompletedTask;
     }
 }

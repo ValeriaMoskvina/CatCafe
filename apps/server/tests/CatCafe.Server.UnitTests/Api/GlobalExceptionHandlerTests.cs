@@ -4,6 +4,7 @@ using FluentValidation;
 using FluentValidation.Results;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Moq;
 
@@ -183,6 +184,51 @@ public class GlobalExceptionHandlerTests
                 Microsoft.Extensions.Logging.LogLevel.Error,
                 It.IsAny<EventId>(),
                 It.Is<It.IsAnyType>((v, t) => v.ToString()!.Contains("Unhandled exception") && v.ToString()!.Contains("UnhandledExceptionOccurred")),
+                exception,
+                It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task TryHandleAsync_WhenDbUpdateConcurrencyException_Returns409ConflictProblemDetails()
+    {
+        var loggerMock = new Mock<ILogger<GlobalExceptionHandler>>();
+        var handler = new GlobalExceptionHandler(_problemDetailsServiceMock.Object, loggerMock.Object);
+
+        var httpContext = new DefaultHttpContext
+        {
+            TraceIdentifier = "trace-concurrency-409"
+        };
+        httpContext.Request.Method = "POST";
+        httpContext.Request.Path = "/api/v1/cats";
+        httpContext.Items["CorrelationId"] = "corr-concurrency-409";
+
+        var exception = new DbUpdateConcurrencyException("Database operation expected to affect 1 row(s), but actually affected 0 row(s).");
+
+        ProblemDetailsContext? capturedContext = null;
+        _problemDetailsServiceMock
+            .Setup(p => p.TryWriteAsync(It.IsAny<ProblemDetailsContext>()))
+            .Callback<ProblemDetailsContext>(ctx => capturedContext = ctx)
+            .Returns(new ValueTask<bool>(true));
+
+        var result = await handler.TryHandleAsync(httpContext, exception, CancellationToken.None);
+
+        result.Should().BeTrue();
+        httpContext.Response.StatusCode.Should().Be(StatusCodes.Status409Conflict);
+
+        capturedContext.Should().NotBeNull();
+        capturedContext!.ProblemDetails.Status.Should().Be(StatusCodes.Status409Conflict);
+        capturedContext.ProblemDetails.Title.Should().Be("Concurrency Conflict");
+        capturedContext.ProblemDetails.Type.Should().Be("https://httpstatuses.com/409");
+        capturedContext.ProblemDetails.Instance.Should().Be("/api/v1/cats");
+        capturedContext.ProblemDetails.Extensions["traceId"].Should().Be("trace-concurrency-409");
+        capturedContext.ProblemDetails.Extensions["correlationId"].Should().Be("corr-concurrency-409");
+
+        loggerMock.Verify(
+            x => x.Log(
+                LogLevel.Warning,
+                It.IsAny<EventId>(),
+                It.Is<It.IsAnyType>((v, t) => v.ToString()!.Contains("ConcurrencyConflictOccurred")),
                 exception,
                 It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
             Times.Once);

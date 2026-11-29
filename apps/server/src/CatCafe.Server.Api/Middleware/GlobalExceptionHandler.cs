@@ -91,16 +91,22 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
             case DbUpdateConcurrencyException:
                 problemDetails.Status = StatusCodes.Status409Conflict;
                 problemDetails.Title = "Concurrency Conflict";
-                problemDetails.Detail = "Ресурс был изменён другим запросом. Повторите попытку.";
+                problemDetails.Detail = "Обнаружен конфликт параллельного обновления данных. Пожалуйста, повторите запрос.";
                 problemDetails.Type = "https://httpstatuses.com/409";
+                problemDetails.Extensions["traceId"] = traceId;
+                if (!string.IsNullOrEmpty(correlationId))
+                {
+                    problemDetails.Extensions["correlationId"] = correlationId;
+                }
 
                 _logger.LogWarning(
                     exception,
-                    "Concurrency conflict on {Method} {Path}. EventName: {EventName}, TraceId: {TraceId}",
+                    "Concurrency conflict on {Method} {Path}. EventName: {EventName}, TraceId: {TraceId}, CorrelationId: {CorrelationId}",
                     httpContext.Request.Method,
                     httpContext.Request.Path,
                     "ConcurrencyConflictOccurred",
-                    traceId);
+                    traceId,
+                    correlationId);
                 break;
 
             default:
