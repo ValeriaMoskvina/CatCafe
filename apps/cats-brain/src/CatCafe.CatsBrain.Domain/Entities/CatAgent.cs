@@ -317,11 +317,11 @@ public class CatAgent
                     _domainEvents.Add(new CatVitalsEffectDomainEvent(Id, "FightDamage", -healthDamage, 5.0, -10.0, now, CurrentActionId));
                     break;
                 case CatActionType.Lick:
-                {
-                    var happinessBonus = 10.0 * Math.Max(0.5, Coefficients.Tactility);
-                    _domainEvents.Add(new CatVitalsEffectDomainEvent(Id, "LickingBoost", 0.0, 0.0, happinessBonus, now, CurrentActionId));
-                    break;
-                }
+                    {
+                        var happinessBonus = 10.0 * Math.Max(0.5, Coefficients.Tactility);
+                        _domainEvents.Add(new CatVitalsEffectDomainEvent(Id, "LickingBoost", 0.0, 0.0, happinessBonus, now, CurrentActionId));
+                        break;
+                    }
             }
         }
         else
