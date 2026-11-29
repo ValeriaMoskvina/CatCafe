@@ -84,17 +84,17 @@ data:
       - job_name: 'catcafe-server'
         metrics_path: '/metrics'
         static_configs:
-          - targets: ['server:8080']
+          - targets: ['server:80']
 
       - job_name: 'cats-brain'
         metrics_path: '/metrics'
         static_configs:
-          - targets: ['cats-brain:8080']
+          - targets: ['cats-brain:80']
 
       - job_name: 'cats-worker'
         metrics_path: '/metrics'
         static_configs:
-          - targets: ['cats-worker:8080']
+          - targets: ['cats-worker:80']
   alert.rules.yml: |
     groups:
       - name: catcafe-alerts
@@ -485,8 +485,8 @@ metadata:
 spec:
   type: ClusterIP
   ports:
-    - port: 8080
-      targetPort: 8080
+    - port: 80
+      targetPort: 80
       name: http
   selector:
     app.kubernetes.io/name: catcafe-server
@@ -499,8 +499,8 @@ metadata:
 spec:
   type: ClusterIP
   ports:
-    - port: 8080
-      targetPort: 8080
+    - port: 80
+      targetPort: 80
       name: http
   selector:
     app.kubernetes.io/name: catcafe-cats-brain
@@ -513,8 +513,8 @@ metadata:
 spec:
   type: ClusterIP
   ports:
-    - port: 8080
-      targetPort: 8080
+    - port: 80
+      targetPort: 80
       name: http
   selector:
     app.kubernetes.io/name: catcafe-cats-worker

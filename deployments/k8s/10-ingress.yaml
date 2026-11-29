@@ -20,28 +20,28 @@ spec:
               service:
                 name: catcafe-server
                 port:
-                  number: 8080
+                  number: 80
           - path: /hubs
             pathType: Prefix
             backend:
               service:
                 name: catcafe-server
                 port:
-                  number: 8080
+                  number: 80
           - path: /swagger
             pathType: Prefix
             backend:
               service:
                 name: catcafe-server
                 port:
-                  number: 8080
+                  number: 80
           - path: /metrics
             pathType: Prefix
             backend:
               service:
                 name: catcafe-server
                 port:
-                  number: 8080
+                  number: 80
           - path: /grafana
             pathType: Prefix
             backend:

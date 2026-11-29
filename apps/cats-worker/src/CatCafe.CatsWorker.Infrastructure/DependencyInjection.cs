@@ -8,6 +8,7 @@ using CatCafe.Contracts.Events;
 using MassTransit;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace CatCafe.CatsWorker.Infrastructure;
 
@@ -19,8 +20,6 @@ public static class DependencyInjection
         services.Configure<RabbitMqOptions>(rabbitSection);
         services.Configure<VitalsEngineOptions>(configuration.GetSection(VitalsEngineOptions.SectionName));
 
-        var rabbitOptions = rabbitSection.Get<RabbitMqOptions>() ?? new RabbitMqOptions();
-
         services.AddMassTransit(busConfig =>
         {
             busConfig.AddConsumer<CatCreatedConsumer>();
@@ -31,6 +30,8 @@ public static class DependencyInjection
 
             busConfig.UsingRabbitMq((context, cfg) =>
             {
+                var rabbitOptions = context.GetRequiredService<IOptions<RabbitMqOptions>>().Value;
+
                 cfg.Host(rabbitOptions.Host, (ushort)rabbitOptions.Port, rabbitOptions.VirtualHost, h =>
                 {
                     h.Username(rabbitOptions.Username);
@@ -44,6 +45,12 @@ public static class DependencyInjection
                     endpoint.SetQueueArgument("x-delivery-limit", 5);
                     endpoint.SetQueueArgument("x-dead-letter-exchange", "catcafe.events.dlx");
                     endpoint.SetQueueArgument("x-dead-letter-routing-key", rabbitOptions.QueueName);
+
+                    endpoint.UseMessageRetry(r => r.Intervals(
+                        TimeSpan.FromMilliseconds(150),
+                        TimeSpan.FromMilliseconds(350),
+                        TimeSpan.FromMilliseconds(750)));
+                    endpoint.RethrowFaultedMessages();
 
                     endpoint.ConfigureConsumeTopology = false;
 
