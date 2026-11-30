@@ -1,7 +1,6 @@
 using System.Text;
 using CatCafe.Contracts;
-using CatCafe.Contracts.Events;
-using CatCafe.Contracts.Models;
+using CatCafe.Server.Api.Common;
 using CatCafe.Server.Api.Filters;
 using CatCafe.Server.Api.Logging;
 using CatCafe.Server.Api.Middleware;
@@ -318,23 +317,7 @@ app.Lifetime.ApplicationStarted.Register(() =>
                     logger.LogInformation("Startup: republishing CatCreatedIntegrationEvent for {Count} alive cats to RabbitMQ...", aliveCats.Count);
                     foreach (var cat in aliveCats)
                     {
-                        var integrationEvent = new CatCreatedIntegrationEvent(
-                            EventId: Guid.NewGuid(),
-                            CatId: cat.Id,
-                            OwnerId: cat.OwnerId,
-                            Name: cat.Name,
-                            Breed: cat.Breed.ToString(),
-                            CoatColor: cat.Color.ToString(),
-                            Gender: cat.Gender.ToString(),
-                            Character: cat.Character.Type.ToString(),
-                            Coefficients: new CatCoefficientsDto(
-                                cat.Coefficients.Tactility,
-                                cat.Coefficients.Happiness,
-                                cat.Coefficients.Satiety),
-                            InitialPosition: new PositionDto(
-                                cat.CurrentPosition.X,
-                                cat.CurrentPosition.Y),
-                            OccurredOn: cat.Birthday);
+                        var integrationEvent = CatSyncEventFactory.Create(cat);
 
                         await publishEndpoint.Publish(integrationEvent, ctx => ctx.SetRoutingKey(EventRoutingKeys.CatCreated), stoppingToken);
                     }

@@ -1,6 +1,4 @@
 using CatCafe.Contracts;
-using CatCafe.Contracts.Events;
-using CatCafe.Contracts.Models;
 using CatCafe.Server.Api.Common;
 using CatCafe.Server.Application.Cafe.DTOs;
 using CatCafe.Server.Application.Cafe.Services;
@@ -68,23 +66,7 @@ public class CafeController : ControllerBase
 
         foreach (var cat in aliveCats)
         {
-            var integrationEvent = new CatCreatedIntegrationEvent(
-                EventId: Guid.NewGuid(),
-                CatId: cat.Id,
-                OwnerId: cat.OwnerId,
-                Name: cat.Name,
-                Breed: cat.Breed.ToString(),
-                CoatColor: cat.Color.ToString(),
-                Gender: cat.Gender.ToString(),
-                Character: cat.Character.Type.ToString(),
-                Coefficients: new CatCoefficientsDto(
-                    cat.Coefficients.Tactility,
-                    cat.Coefficients.Happiness,
-                    cat.Coefficients.Satiety),
-                InitialPosition: new PositionDto(
-                    cat.CurrentPosition.X,
-                    cat.CurrentPosition.Y),
-                OccurredOn: cat.Birthday);
+            var integrationEvent = CatSyncEventFactory.Create(cat);
 
             await publishEndpoint.Publish(integrationEvent, ctx => ctx.SetRoutingKey(EventRoutingKeys.CatCreated), cancellationToken);
         }
