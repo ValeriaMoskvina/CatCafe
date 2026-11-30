@@ -24,6 +24,9 @@ jobs:
       - name: Restore dependencies
         run: dotnet restore CatCafe.sln
 
+      - name: Verify Formatting
+        run: dotnet format CatCafe.sln --verify-no-changes --no-restore
+
       - name: Build
         run: dotnet build CatCafe.sln --no-restore -c Release
 
@@ -31,4 +34,4 @@ jobs:
         run: pwsh tests/verify-observability-infra.ps1
 
       - name: Run Complete Test Suite
-        run: dotnet test CatCafe.sln --no-build -c Release
+        run: dotnet test CatCafe.sln --no-build -c Release -m:1

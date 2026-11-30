@@ -28,6 +28,10 @@ jobs:
         working-directory: apps/frontend
         run: npm ci
 
+      - name: Lint frontend
+        working-directory: apps/frontend
+        run: npm run lint
+
       - name: Build frontend
         working-directory: apps/frontend
         run: npm run build

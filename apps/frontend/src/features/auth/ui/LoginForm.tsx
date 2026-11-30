@@ -54,7 +54,8 @@ export const LoginForm: React.FC<LoginFormProps> = ({
         message: `Добро пожаловать в кафе, ${response.username}!`,
       });
       onSuccess?.();
-    } catch {
+    } catch (err) {
+      console.error('Login request failed:', err);
     } finally {
       setIsLoading(false);
     }

@@ -189,7 +189,7 @@ public class SimulationEngine : ISimulationEngine, IDisposable
                 vitalsEffect.ActionId
             ), cancellationToken);
         }
-        
+
         foreach (var domainEvent in domainEvents)
         {
             switch (domainEvent)

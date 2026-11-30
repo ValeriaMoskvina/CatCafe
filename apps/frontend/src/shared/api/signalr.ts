@@ -79,7 +79,7 @@ export function getSignalRConnection(): signalR.HubConnection {
       }
 
       if (catId && movement) {
-        const traceParent = movement.traceParent || (movement as any).TraceParent;
+        const traceParent = movement.traceParent || (movement as { TraceParent?: string }).TraceParent;
         if (traceParent) {
           console.info(`[SignalR] CatMoved received for cat ${catId} with traceParent: ${traceParent}`);
         }
@@ -93,8 +93,8 @@ export function getSignalRConnection(): signalR.HubConnection {
     (catIdOrDto: string | { catId?: string; actorCatId?: string; targetCatId?: string; action?: CatAction }, action?: CatAction) => {
       if (typeof catIdOrDto === 'string' && action) {
         useCatStore.getState().setAction(catIdOrDto, action);
-      } else if (typeof catIdOrDto === 'object') {
-        const dto = catIdOrDto as any;
+      } else if (typeof catIdOrDto === 'object' && catIdOrDto !== null) {
+        const dto = catIdOrDto;
         const actorId = dto.actorCatId || dto.catId;
         const targetId = dto.targetCatId;
         const act = (dto.action || action) as CatAction;
