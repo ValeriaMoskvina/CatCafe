@@ -51,8 +51,11 @@ public class FakeUserRepository : IUserRepository
         return Task.CompletedTask;
     }
 
+    public int UpdateCalls { get; private set; }
+
     public Task UpdateAsync(User user, CancellationToken cancellationToken = default)
     {
+        UpdateCalls++;
         return Task.CompletedTask;
     }
 }
@@ -228,6 +231,7 @@ public class ApplicationServicesTests
         Assert.True(c2.IsSuccess);
         Assert.True(c3.IsFailure);
         Assert.Equal(UserErrors.CatLimitExceeded, c3.Error);
+        Assert.Equal(2, _userRepo.UpdateCalls);
     }
 
     [Fact]

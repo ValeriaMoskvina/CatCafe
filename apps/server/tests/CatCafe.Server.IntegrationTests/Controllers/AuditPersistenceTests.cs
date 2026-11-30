@@ -245,8 +245,11 @@ public class AuditPersistenceTests
 
         catInDb.Should().NotBeNull();
         catInDb!.Movement.MovementVersion.Should().Be(10);
-        catInDb.CurrentPosition.X.Should().Be(25);
-        catInDb.CurrentPosition.Y.Should().Be(25);
+        catInDb.Movement.StartPosition.X.Should().Be(0);
+        catInDb.Movement.StartPosition.Y.Should().Be(0);
+        catInDb.Movement.TargetPosition.X.Should().Be(25);
+        catInDb.Movement.TargetPosition.Y.Should().Be(25);
+        catInDb.Movement.Speed.Should().Be(3.0f);
     }
 
     [Fact]

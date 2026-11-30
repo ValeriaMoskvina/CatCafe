@@ -58,11 +58,6 @@ public class CatService : ICatService
         }
 
         var maxCatsAllowed = GetMaxCatsAllowed();
-        if (!user.CanAddCat(maxCatsAllowed))
-        {
-            return Result.Failure<CatDto>(UserErrors.CatLimitExceeded);
-        }
-
         var character = CatCharacter.FromType(request.Character);
         var coefficients = request.Character switch
         {
