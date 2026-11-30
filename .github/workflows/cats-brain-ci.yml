@@ -27,6 +27,9 @@ jobs:
       - name: Restore dependencies
         run: dotnet restore apps/cats-brain/CatCafe.CatsBrain.sln
 
+      - name: Verify Formatting
+        run: dotnet format apps/cats-brain/CatCafe.CatsBrain.sln --verify-no-changes --no-restore
+
       - name: Build
         run: dotnet build apps/cats-brain/CatCafe.CatsBrain.sln --no-restore -c Release
 

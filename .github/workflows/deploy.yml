@@ -27,6 +27,31 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+          cache-dependency-path: apps/frontend/package-lock.json
+
+      - name: Restore, Lint and Build .NET Solution
+        run: |
+          dotnet restore CatCafe.sln
+          dotnet format CatCafe.sln --verify-no-changes --no-restore
+          dotnet build CatCafe.sln --no-restore -c Release
+
+      - name: Install, Lint and Build Frontend
+        working-directory: apps/frontend
+        run: |
+          npm ci
+          npm run lint
+          npm run build
+
       - name: Validate Docker Compose Configuration
         run: docker compose -f deployments/docker-compose.yml config
 
