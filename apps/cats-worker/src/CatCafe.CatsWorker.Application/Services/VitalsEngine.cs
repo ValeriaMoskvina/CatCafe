@@ -85,8 +85,9 @@ public class VitalsEngine : IVitalsEngine
             ? new CatCoefficients(@event.Coefficients.Tactility, @event.Coefficients.Happiness, @event.Coefficients.Satiety)
             : CatCoefficients.Default;
 
-        var vitals = @event.Health.HasValue && @event.Hunger.HasValue && @event.Happiness.HasValue
-            ? CatVitals.Restore(@event.CatId, coefficients, @event.Health.Value, @event.Hunger.Value, @event.Happiness.Value, @event.OccurredOn)
+        var isRestored = @event.Health.HasValue && @event.Hunger.HasValue && @event.Happiness.HasValue;
+        var vitals = isRestored
+            ? CatVitals.Restore(@event.CatId, coefficients, @event.Health!.Value, @event.Hunger!.Value, @event.Happiness!.Value, @event.OccurredOn)
             : CatVitals.Create(@event.CatId, coefficients, @event.OccurredOn);
 
         if (!vitals.IsAlive || (@event.DeathTime.HasValue && @event.DeathTime.Value <= @event.OccurredOn))
@@ -103,6 +104,11 @@ public class VitalsEngine : IVitalsEngine
         }
 
         _logger.LogInformation("Кот {CatId} ({CatName}) успешно зарегистрирован в VitalsEngine", @event.CatId, @event.Name);
+
+        if (isRestored)
+        {
+            return;
+        }
 
         var deathTime = vitals.CalculateDeathTime(
             @event.OccurredOn,

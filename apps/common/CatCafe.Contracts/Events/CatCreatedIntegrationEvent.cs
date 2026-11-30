@@ -14,7 +14,7 @@ public sealed record CatCreatedIntegrationEvent(
     CatCoefficientsDto Coefficients,
     PositionDto InitialPosition,
     DateTimeOffset OccurredOn,
-    double? Health = null,
-    double? Hunger = null,
-    double? Happiness = null,
+    int? Health = null,
+    int? Hunger = null,
+    int? Happiness = null,
     DateTimeOffset? DeathTime = null) : IIntegrationEvent;
