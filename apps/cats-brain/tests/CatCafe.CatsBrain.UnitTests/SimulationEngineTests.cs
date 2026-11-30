@@ -85,7 +85,7 @@ public class SimulationEngineTests
         await engine.HandleUserPetAsync(petEvent);
 
         Assert.Contains(publisher.PublishedActionsStarted, a => a.CatId == catId && a.Action == CatActionType.Pet);
-        Assert.Contains(publisher.PublishedVitalsEffects, v => v.CatId == catId && v.Reason == "PlayerPet");
+        Assert.DoesNotContain(publisher.PublishedVitalsEffects, v => v.CatId == catId && v.Reason == "PlayerPet");
     }
 
     [Fact]

@@ -183,9 +183,6 @@ public class CatAgent
             ActionExpiresAt = now + duration;
 
             _domainEvents.Add(new CatActionStartedDomainEvent(Id, CatActionType.Pet, null, duration.TotalSeconds, now, CurrentActionId));
-
-            var happinessDelta = 15.0 * Math.Max(0.5, Coefficients.Tactility);
-            _domainEvents.Add(new CatVitalsEffectDomainEvent(Id, "PlayerPet", 0.0, 0.0, happinessDelta, now, CurrentActionId));
         }
         else
         {
@@ -317,11 +314,11 @@ public class CatAgent
                     _domainEvents.Add(new CatVitalsEffectDomainEvent(Id, "FightDamage", -healthDamage, 5.0, -10.0, now, CurrentActionId));
                     break;
                 case CatActionType.Lick:
-                {
-                    var happinessBonus = 10.0 * Math.Max(0.5, Coefficients.Tactility);
-                    _domainEvents.Add(new CatVitalsEffectDomainEvent(Id, "LickingBoost", 0.0, 0.0, happinessBonus, now, CurrentActionId));
-                    break;
-                }
+                    {
+                        var happinessBonus = 10.0 * Math.Max(0.5, Coefficients.Tactility);
+                        _domainEvents.Add(new CatVitalsEffectDomainEvent(Id, "LickingBoost", 0.0, 0.0, happinessBonus, now, CurrentActionId));
+                        break;
+                    }
             }
         }
         else

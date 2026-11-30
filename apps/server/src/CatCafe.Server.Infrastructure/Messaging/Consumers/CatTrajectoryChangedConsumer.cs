@@ -46,8 +46,16 @@ public class CatTrajectoryChangedConsumer(
                 return;
             }
 
+            var startPosition = new Position(message.StartPosition.X, message.StartPosition.Y);
             var targetPosition = new Position(message.TargetPosition.X, message.TargetPosition.Y);
-            cat.UpdateMovement(targetPosition, actionType, message.MovementVersion);
+            var movement = new CatMovement(
+                message.MovementVersion,
+                actionType,
+                startPosition,
+                targetPosition,
+                message.Speed,
+                message.StartedAt);
+            cat.UpdateMovement(movement);
             await catRepository.UpdateAsync(cat, context.CancellationToken);
 
             try

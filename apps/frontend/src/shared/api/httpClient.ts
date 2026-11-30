@@ -169,7 +169,7 @@ export async function request<T>(endpoint: string, options: RequestOptions = {},
   const contentType = response.headers.get('content-type') || '';
   const isJson = contentType.includes('application/json') || contentType.includes('application/problem+json');
 
-  let responseData: unknown = null;
+  let responseData: unknown;
   if (isJson) {
     try {
       responseData = await response.json();
