@@ -317,12 +317,12 @@ public class VitalsEngineTests
 
         var actor = _engine.Cats.First(c => c.Id == actorId);
         var target = _engine.Cats.First(c => c.Id == targetId);
-        Assert.Equal(90.0, actor.Health);
-        Assert.Equal(90.0, target.Health);
+        Assert.Equal(100.0, actor.Health);
+        Assert.Equal(100.0, target.Health);
 
         await _engine.HandleActionChangedAsync(fightEvent);
-        Assert.Equal(90.0, actor.Health);
-        Assert.Equal(90.0, target.Health);
+        Assert.Equal(100.0, actor.Health);
+        Assert.Equal(100.0, target.Health);
     }
 
     [Fact]
@@ -381,8 +381,8 @@ public class VitalsEngineTests
 
         var actor = _engine.Cats.First(c => c.Id == actorId);
         var target = _engine.Cats.First(c => c.Id == targetId);
-        Assert.Equal(80.0, actor.Happiness);
-        Assert.Equal(80.0, target.Happiness);
+        Assert.Equal(70.0, actor.Happiness);
+        Assert.Equal(70.0, target.Happiness);
     }
 
     [Fact]
@@ -475,9 +475,9 @@ public class VitalsEngineTests
         await _engine.HandleActionChangedAsync(fightAction);
 
         var actor = _engine.Cats.First(c => c.Id == actorId);
-        Assert.Equal(90.0, actor.Health);
+        Assert.Equal(100.0, actor.Health);
 
-        var duplicateVitalsEffect = new CatVitalsEffectIntegrationEvent(
+        var vitalsEffect = new CatVitalsEffectIntegrationEvent(
             Guid.NewGuid(),
             actorId,
             actionId,
@@ -487,9 +487,11 @@ public class VitalsEngineTests
             0,
             now
         );
-        await _engine.HandleVitalsEffectAsync(duplicateVitalsEffect);
+        await _engine.HandleVitalsEffectAsync(vitalsEffect);
+        Assert.Equal(80.0, actor.Health);
 
-        Assert.Equal(90.0, actor.Health);
+        await _engine.HandleVitalsEffectAsync(vitalsEffect);
+        Assert.Equal(80.0, actor.Health);
     }
 
     [Fact]
