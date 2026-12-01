@@ -334,7 +334,11 @@ app.Lifetime.ApplicationStarted.Register(() =>
                             InitialPosition: new PositionDto(
                                 cat.CurrentPosition.X,
                                 cat.CurrentPosition.Y),
-                            OccurredOn: cat.Birthday);
+                            OccurredOn: cat.Birthday,
+                            Health: cat.State.Health,
+                            Hunger: cat.State.Hunger,
+                            Happiness: cat.State.Happiness,
+                            DeathTime: cat.State.DeathTime);
 
                         await publishEndpoint.Publish(integrationEvent, ctx => ctx.SetRoutingKey(EventRoutingKeys.CatCreated), stoppingToken);
                     }

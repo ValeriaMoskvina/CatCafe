@@ -88,6 +88,7 @@ public class VitalsHostedService : BackgroundService
         candidateUrls.Add("http://server");
         candidateUrls.Add("http://localhost");
 
+        var internalApiKey = _configuration["InternalAuth:ApiKey"];
         var client = _httpClientFactory.CreateClient();
         client.Timeout = TimeSpan.FromSeconds(5);
 
@@ -104,7 +105,13 @@ public class VitalsHostedService : BackgroundService
                 var syncUri = new Uri($"{baseUrl}/api/v1/cafe/sync-cats");
                 try
                 {
-                    using var response = await client.PostAsync(syncUri, content: null, stoppingToken);
+                    using var request = new HttpRequestMessage(HttpMethod.Post, syncUri);
+                    if (!string.IsNullOrWhiteSpace(internalApiKey))
+                    {
+                        request.Headers.Add("X-Internal-Api-Key", internalApiKey);
+                    }
+
+                    using var response = await client.SendAsync(request, stoppingToken);
                     if (response.IsSuccessStatusCode)
                     {
                         _logger.LogInformation("Successfully requested sync-cats from {SyncUri}", syncUri);
