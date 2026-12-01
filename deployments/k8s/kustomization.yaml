@@ -20,3 +20,6 @@ resources:
   - 14-prometheus.yaml
   - 15-postgres-exporter.yaml
   - 16-grafana.yaml
+  - 17-elasticsearch.yaml
+  - 18-kibana.yaml
+  - 19-fluent-bit.yaml
