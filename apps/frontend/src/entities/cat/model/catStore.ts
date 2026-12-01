@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { CafeMapDto } from '../api/catApi';
 import { CatAction, CatDto, CatMovement, CatState } from './types';
 
 export interface VisualEffect {
@@ -10,12 +11,14 @@ export interface VisualEffect {
 
 interface CatStoreState {
   cats: Record<string, CatDto>;
+  cafeMap: CafeMapDto | null;
   selectedCatId: string | null;
   effects: VisualEffect[];
   isLoading: boolean;
   error: string | null;
 
   setCats: (cats: CatDto[]) => void;
+  setCafeMap: (cafeMap: CafeMapDto) => void;
   upsertCat: (cat: CatDto) => void;
   updateMovement: (catId: string, movement: CatMovement) => void;
   updateState: (catId: string, state: Partial<CatState>) => void;
@@ -30,6 +33,7 @@ interface CatStoreState {
 
 export const useCatStore = create<CatStoreState>((set) => ({
   cats: {},
+  cafeMap: null,
   selectedCatId: null,
   effects: [],
   isLoading: false,
@@ -42,6 +46,8 @@ export const useCatStore = create<CatStoreState>((set) => ({
     });
     set({ cats: catsMap, error: null });
   },
+
+  setCafeMap: (cafeMap) => set({ cafeMap }),
 
   upsertCat: (cat) => {
     set((state) => ({

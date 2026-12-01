@@ -1,6 +1,7 @@
 import React, { useRef, useEffect, useState, useCallback } from 'react';
 import { useCatStore } from '@entities/cat';
 import { calculateCurrentCatPosition, isCatFacingLeft } from '@entities/cat/lib/lerp';
+import { APP_CONFIG } from '@shared/config';
 import { Vector2D } from '@shared/lib';
 import { drawRoomBackground } from './render/drawRoomBackground';
 import { drawRoomZones } from './render/drawRoomZones';
@@ -21,7 +22,9 @@ export const CafeViewport: React.FC = () => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
 
-  const { cats, selectedCatId, selectCat, effects, cleanupExpiredEffects } = useCatStore();
+  const { cats, cafeMap, selectedCatId, selectCat, effects, cleanupExpiredEffects } = useCatStore();
+  const mapWidth = cafeMap?.width && cafeMap.width > 0 ? cafeMap.width : APP_CONFIG.MAP_WIDTH;
+  const mapHeight = cafeMap?.height && cafeMap.height > 0 ? cafeMap.height : APP_CONFIG.MAP_HEIGHT;
 
   const [hoveredCatId, setHoveredCatId] = useState<string | null>(null);
   const [showNames, setShowNames] = useState(true);
@@ -56,12 +59,12 @@ export const CafeViewport: React.FC = () => {
   }, [canvasSize]);
 
   const toCanvasX = useCallback(
-    (vx: number, width: number) => (vx / 100) * width,
-    []
+    (vx: number, width: number) => (vx / mapWidth) * width,
+    [mapWidth]
   );
   const toCanvasY = useCallback(
-    (vy: number, height: number) => (vy / 100) * height,
-    []
+    (vy: number, height: number) => (vy / mapHeight) * height,
+    [mapHeight]
   );
 
   useEffect(() => {

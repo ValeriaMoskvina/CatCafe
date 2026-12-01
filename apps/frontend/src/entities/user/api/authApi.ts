@@ -1,8 +1,12 @@
 import { request } from '@shared/api/httpClient';
-import { AuthResponse, LoginDto, RegisterDto } from '../model/types';
+import { AuthResponse, LoginDto, RegisterDto, User } from '../model/types';
 import { APP_CONFIG } from '@shared/config';
 
 export const authApi = {
+  getMe: (): Promise<User> => {
+    return request<User>(`${APP_CONFIG.API_BASE_URL}/users/me`);
+  },
+
   register: (dto: RegisterDto): Promise<AuthResponse> => {
     return request<AuthResponse>(`${APP_CONFIG.API_BASE_URL}/auth/register`, {
       method: 'POST',

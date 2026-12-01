@@ -3,25 +3,44 @@ import { useNavigate } from 'react-router-dom';
 import { Header, CafeViewport, CatInspector, PlayerHUD } from '@widgets';
 import { CreateCatModal } from '@features/create-cat';
 import { useCatStore, catApi } from '@entities/cat';
+import { authApi, useUserStore } from '@entities/user';
 import { startSignalR } from '@shared/api/signalr';
 import styles from './CafePage.module.css';
 
 export const CafePage: React.FC = () => {
   const navigate = useNavigate();
-  const { setCats, selectedCatId } = useCatStore();
+  const { setCats, setCafeMap, selectedCatId } = useCatStore();
+  const { isAuthenticated, setCurrentUser } = useUserStore();
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
 
   useEffect(() => {
     let isMounted = true;
 
     async function initCafe() {
-      try {
-        const fetchedCats = await catApi.getCats();
-        if (isMounted && fetchedCats) {
-          setCats(fetchedCats);
-        }
-      } catch (err) {
-        console.error('Failed to fetch initial cats:', err);
+      const [catsResult, mapResult, userResult] = await Promise.allSettled([
+        catApi.getCats(),
+        catApi.getCafeMap(),
+        isAuthenticated ? authApi.getMe() : Promise.resolve(null),
+      ]);
+
+      if (!isMounted) return;
+
+      if (catsResult.status === 'fulfilled' && catsResult.value) {
+        setCats(catsResult.value);
+      } else if (catsResult.status === 'rejected') {
+        console.error('Failed to fetch initial cats:', catsResult.reason);
+      }
+
+      if (mapResult.status === 'fulfilled' && mapResult.value) {
+        setCafeMap(mapResult.value);
+      } else if (mapResult.status === 'rejected') {
+        console.error('Failed to fetch cafe map:', mapResult.reason);
+      }
+
+      if (userResult.status === 'fulfilled' && userResult.value) {
+        setCurrentUser(userResult.value);
+      } else if (userResult.status === 'rejected') {
+        console.error('Failed to fetch current user:', userResult.reason);
       }
 
       startSignalR();
@@ -32,7 +51,7 @@ export const CafePage: React.FC = () => {
     return () => {
       isMounted = false;
     };
-  }, [setCats]);
+  }, [isAuthenticated, setCats, setCafeMap, setCurrentUser]);
 
   const handleTabChange = (tab: 'cafe' | 'all-cats' | 'my-cats' | 'about') => {
     if (tab === 'cafe') return;
