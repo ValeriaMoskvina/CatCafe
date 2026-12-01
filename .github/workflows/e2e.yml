@@ -5,6 +5,12 @@ on:
     branches:
       - main
       - 'feature/**'
+      - 'bugfix/**'
+      - 'fix/**'
+      - 'refactor/**'
+      - 'ci/**'
+      - 'test/**'
+      - 'chore/**'
   pull_request:
     branches:
       - main
