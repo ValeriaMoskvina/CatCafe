@@ -1,0 +1,123 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: fluent-bit
+  namespace: catcafe
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: catcafe-fluent-bit-read
+rules:
+  - apiGroups: [""]
+    resources:
+      - namespaces
+      - pods
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: catcafe-fluent-bit-read
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: catcafe-fluent-bit-read
+subjects:
+  - kind: ServiceAccount
+    name: fluent-bit
+    namespace: catcafe
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: fluent-bit-config
+  namespace: catcafe
+data:
+  fluent-bit.conf: |
+    [SERVICE]
+        Flush              2
+        Log_Level          info
+        Daemon             off
+        Parsers_File       parsers.conf
+
+    [INPUT]
+        Name               tail
+        Tag                kube.*
+        Path               /var/log/containers/*_catcafe_*.log
+        Parser             cri
+        DB                 /fluent-bit/state/flb_catcafe.db
+        Mem_Buf_Limit      32MB
+        Skip_Long_Lines    On
+        Refresh_Interval   5
+
+    [FILTER]
+        Name               kubernetes
+        Match              kube.*
+        Kube_URL           https://kubernetes.default.svc:443
+        Kube_CA_File       /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+        Kube_Token_File    /var/run/secrets/kubernetes.io/serviceaccount/token
+        Kube_Tag_Prefix    kube.var.log.containers.
+        Merge_Log          On
+        Keep_Log           Off
+        Annotations        Off
+        Labels             On
+
+    [OUTPUT]
+        Name               es
+        Match              kube.*
+        Host               elasticsearch
+        Port               9200
+        Logstash_Format    On
+        Logstash_Prefix    catcafe-logs
+        Suppress_Type_Name On
+        Replace_Dots       On
+        Retry_Limit        False
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: fluent-bit
+  namespace: catcafe
+  labels:
+    app.kubernetes.io/name: fluent-bit
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: fluent-bit
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: fluent-bit
+    spec:
+      serviceAccountName: fluent-bit
+      terminationGracePeriodSeconds: 10
+      containers:
+        - name: fluent-bit
+          image: fluent/fluent-bit:3.2.2
+          imagePullPolicy: IfNotPresent
+          volumeMounts:
+            - name: varlog
+              mountPath: /var/log
+              readOnly: true
+            - name: state
+              mountPath: /fluent-bit/state
+            - name: config
+              mountPath: /fluent-bit/etc/fluent-bit.conf
+              subPath: fluent-bit.conf
+          resources:
+            requests:
+              cpu: "50m"
+              memory: 64Mi
+            limits:
+              cpu: "200m"
+              memory: 192Mi
+      volumes:
+        - name: varlog
+          hostPath:
+            path: /var/log
+        - name: state
+          emptyDir: {}
+        - name: config
+          configMap:
+            name: fluent-bit-config
