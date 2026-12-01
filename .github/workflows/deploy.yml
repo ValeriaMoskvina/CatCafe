@@ -97,6 +97,9 @@ jobs:
           docker pull prom/prometheus:v2.52.0
           docker pull prometheuscommunity/postgres-exporter:v0.15.0
           docker pull grafana/grafana:10.4.2
+          docker pull elasticsearch:8.16.1
+          docker pull kibana:8.16.1
+          docker pull fluent/fluent-bit:3.2.2
           docker build -t catcafe-server:latest -f apps/server/Dockerfile .
           docker build -t catcafe-cats-brain:latest -f apps/cats-brain/Dockerfile .
           docker build -t catcafe-cats-worker:latest -f apps/cats-worker/Dockerfile .
@@ -129,6 +132,9 @@ jobs:
             prom/prometheus:v2.52.0 \
             prometheuscommunity/postgres-exporter:v0.15.0 \
             grafana/grafana:10.4.2 \
+            elasticsearch:8.16.1 \
+            kibana:8.16.1 \
+            fluent/fluent-bit:3.2.2 \
             catcafe-server:latest \
             catcafe-cats-brain:latest \
             catcafe-cats-worker:latest \
@@ -188,7 +194,7 @@ jobs:
             "$RUNNER_TEMP/catcafe-bundle.tar.gz" "$TARGET:~/CatCafeAPI/bundle.tar.gz"
           ssh "${SSH_OPTS[@]}" "$TARGET" 'cd "$HOME/CatCafeAPI" && tar -xzf bundle.tar.gz && rm -f bundle.tar.gz && bash deployments/k3s/remote-deploy.sh'
           ssh "${SSH_OPTS[@]}" "$TARGET" '
-            for endpoint in "/" "/api/v1/cafe/map" "/metrics" "/grafana/" "/jaeger/" "/prometheus/"; do
+            for endpoint in "/" "/api/v1/cafe/map" "/metrics" "/grafana/" "/jaeger/" "/prometheus/" "/kibana/api/status"; do
               success=0
               for attempt in $(seq 1 15); do
                 if curl -fsS "http://127.0.0.1$endpoint" >/dev/null 2>&1; then

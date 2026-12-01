@@ -57,9 +57,10 @@ if [ "$existing_deploy" -eq 1 ]; then
     "${K3S_KUBECTL[@]}" -n catcafe rollout restart deployment/catcafe-server || true
 fi
 
-for workload in catcafe-server catcafe-cats-brain catcafe-cats-worker catcafe-frontend otel-collector jaeger prometheus postgres-exporter grafana; do
-    "${K3S_KUBECTL[@]}" -n catcafe rollout status "deployment/$workload" --timeout=180s
+for workload in catcafe-server catcafe-cats-brain catcafe-cats-worker catcafe-frontend otel-collector jaeger prometheus postgres-exporter grafana elasticsearch kibana; do
+    "${K3S_KUBECTL[@]}" -n catcafe rollout status "deployment/$workload" --timeout=240s
 done
+"${K3S_KUBECTL[@]}" -n catcafe rollout status daemonset/fluent-bit --timeout=180s
 
 internal_api_key=$("${K3S_KUBECTL[@]}" -n catcafe get secret catcafe-secrets -o jsonpath='{.data.InternalAuth__ApiKey}' | base64 -d || true)
 sync_headers=()
