@@ -81,6 +81,7 @@ services:
       - RabbitMq__Password=${RABBITMQ_DEFAULT_PASS:-catcafe_pass}
       - RabbitMq__ExchangeName=catcafe.events
       - Jwt__AccessTokenLifetimeMinutes=60
+      - InternalAuth__ApiKey=${INTERNAL_API_KEY:-catcafe_internal_sync_key}
       - FeatureManagement__IncreasedCatLimit=${FEATURE_INCREASED_CAT_LIMIT:-false}
       - FeatureManagement__IncreasedMaxCatsPerUser=${FEATURE_INCREASED_MAX_CATS_PER_USER:-10}
       - Cats__MaxAllowedPerUser=${CATS_MAX_ALLOWED_PER_USER:-3}
@@ -118,6 +119,7 @@ services:
       - RabbitMq__Password=${RABBITMQ_DEFAULT_PASS:-catcafe_pass}
       - RabbitMq__ExchangeName=catcafe.events
       - ServerApi__BaseUrl=http://server
+      - InternalAuth__ApiKey=${INTERNAL_API_KEY:-catcafe_internal_sync_key}
       - FeatureManagement__RandomFightDamage=${FEATURE_RANDOM_FIGHT_DAMAGE:-false}
       - FeatureManagement__FastCatSpeed=${FEATURE_FAST_CAT_SPEED:-false}
       - FeatureManagement__FastCatSpeedMultiplier=${FEATURE_FAST_CAT_SPEED_MULTIPLIER:-2.0}
@@ -153,6 +155,7 @@ services:
       - RabbitMq__Password=${RABBITMQ_DEFAULT_PASS:-catcafe_pass}
       - RabbitMq__ExchangeName=catcafe.events
       - ServerApi__BaseUrl=http://server
+      - InternalAuth__ApiKey=${INTERNAL_API_KEY:-catcafe_internal_sync_key}
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4317
     depends_on:
       rabbitmq:
