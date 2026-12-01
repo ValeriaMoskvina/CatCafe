@@ -9,4 +9,5 @@ data:
   RabbitMq__ExchangeName: "catcafe.events"
   ASPNETCORE_ENVIRONMENT: "Production"
   DOTNET_ENVIRONMENT: "Production"
+  ServerApi__BaseUrl: "http://catcafe-server"
   OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector:4317"

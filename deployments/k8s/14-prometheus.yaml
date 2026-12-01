@@ -40,7 +40,7 @@ spec:
             - "--storage.tsdb.path=/prometheus"
             - "--web.enable-lifecycle"
             - "--web.route-prefix=/prometheus"
-            - "--web.external-url=http://89.169.134.177/prometheus/"
+            - "--web.external-url=/prometheus/"
           ports:
             - containerPort: 9090
               name: http

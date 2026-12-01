@@ -117,6 +117,7 @@ services:
       - RabbitMq__UserName=${RABBITMQ_DEFAULT_USER:-catcafe}
       - RabbitMq__Password=${RABBITMQ_DEFAULT_PASS:-catcafe_pass}
       - RabbitMq__ExchangeName=catcafe.events
+      - ServerApi__BaseUrl=http://server
       - FeatureManagement__RandomFightDamage=${FEATURE_RANDOM_FIGHT_DAMAGE:-false}
       - FeatureManagement__FastCatSpeed=${FEATURE_FAST_CAT_SPEED:-false}
       - FeatureManagement__FastCatSpeedMultiplier=${FEATURE_FAST_CAT_SPEED_MULTIPLIER:-2.0}
@@ -151,6 +152,7 @@ services:
       - RabbitMq__UserName=${RABBITMQ_DEFAULT_USER:-catcafe}
       - RabbitMq__Password=${RABBITMQ_DEFAULT_PASS:-catcafe_pass}
       - RabbitMq__ExchangeName=catcafe.events
+      - ServerApi__BaseUrl=http://server
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4317
     depends_on:
       rabbitmq:
