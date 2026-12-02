@@ -61,8 +61,10 @@ for workload in catcafe-server catcafe-cats-brain catcafe-cats-worker catcafe-fr
     "${K3S_KUBECTL[@]}" -n catcafe rollout status "deployment/$workload" --timeout=180s
 done
 
+sync_key=$("${K3S_KUBECTL[@]}" -n catcafe get secret catcafe-secrets -o jsonpath='{.data.InternalApi__SyncKey}' | base64 -d)
+
 for i in $(seq 1 10); do
-    if curl -fsS -X POST http://127.0.0.1/api/v1/cafe/sync-cats >/dev/null 2>&1 || "${K3S_KUBECTL[@]}" -n catcafe exec deployment/catcafe-server -- curl -fsS -X POST http://localhost:80/api/v1/cafe/sync-cats >/dev/null 2>&1; then
+    if curl -fsS -X POST -H "X-Internal-Api-Key: $sync_key" http://127.0.0.1/api/v1/cafe/sync-cats >/dev/null 2>&1 || "${K3S_KUBECTL[@]}" -n catcafe exec deployment/catcafe-server -- curl -fsS -X POST -H "X-Internal-Api-Key: $sync_key" http://localhost:80/api/v1/cafe/sync-cats >/dev/null 2>&1; then
         echo "==> Cat synchronization completed"
         break
     fi

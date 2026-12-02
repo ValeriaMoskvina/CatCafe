@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using CatCafe.CatsBrain.Application.Ports;
 using CatCafe.CatsBrain.Host.Configuration;
+using CatCafe.Contracts;
 using CatCafe.Contracts.Observability;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
@@ -92,6 +93,12 @@ public class SimulationHostedService : BackgroundService
         var client = _httpClientFactory.CreateClient();
         client.Timeout = TimeSpan.FromSeconds(5);
 
+        var syncKey = _configuration[InternalApiDefaults.SyncKeyConfigurationKey];
+        if (string.IsNullOrWhiteSpace(syncKey))
+        {
+            _logger.LogWarning("{ConfigKey} is not configured; sync-cats request will be rejected by the server.", InternalApiDefaults.SyncKeyConfigurationKey);
+        }
+
         const int maxAttempts = 15;
         for (var attempt = 1; attempt <= maxAttempts && !stoppingToken.IsCancellationRequested; attempt++)
         {
@@ -102,7 +109,13 @@ public class SimulationHostedService : BackgroundService
                 try
                 {
                     var endpoint = $"{baseUrl}/api/v1/cafe/sync-cats";
-                    var response = await client.PostAsync(endpoint, null, stoppingToken);
+                    using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
+                    if (!string.IsNullOrWhiteSpace(syncKey))
+                    {
+                        request.Headers.Add(InternalApiDefaults.HeaderName, syncKey);
+                    }
+
+                    using var response = await client.SendAsync(request, stoppingToken);
                     if (response.IsSuccessStatusCode)
                     {
                         _logger.LogInformation("Successfully requested cat synchronization from {Endpoint}", endpoint);

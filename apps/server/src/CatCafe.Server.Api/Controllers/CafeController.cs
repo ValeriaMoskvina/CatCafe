@@ -1,5 +1,6 @@
 using CatCafe.Contracts;
 using CatCafe.Server.Api.Common;
+using CatCafe.Server.Api.Filters;
 using CatCafe.Server.Application.Cafe.DTOs;
 using CatCafe.Server.Application.Cafe.Services;
 using CatCafe.Server.Application.Cats.DTOs;
@@ -53,7 +54,9 @@ public class CafeController : ControllerBase
     }
 
     [HttpPost("sync-cats")]
+    [InternalApiKey]
     [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public async Task<IActionResult> SyncCatsAsync(
         [FromServices] CatCafeDbContext dbContext,
         [FromServices] IPublishEndpoint publishEndpoint,

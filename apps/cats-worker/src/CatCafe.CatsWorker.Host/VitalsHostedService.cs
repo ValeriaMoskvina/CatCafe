@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using CatCafe.CatsWorker.Application.Ports;
+using CatCafe.Contracts;
 using CatCafe.Contracts.Observability;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
@@ -81,7 +82,19 @@ public class VitalsHostedService : BackgroundService
         try
         {
             using var client = _httpClientFactory.CreateClient();
-            using var response = await client.PostAsync(syncUri, content: null, stoppingToken);
+            using var request = new HttpRequestMessage(HttpMethod.Post, syncUri);
+
+            var syncKey = _configuration[InternalApiDefaults.SyncKeyConfigurationKey];
+            if (string.IsNullOrWhiteSpace(syncKey))
+            {
+                _logger.LogWarning("{ConfigKey} is not configured; sync-cats request will be rejected by the server.", InternalApiDefaults.SyncKeyConfigurationKey);
+            }
+            else
+            {
+                request.Headers.Add(InternalApiDefaults.HeaderName, syncKey);
+            }
+
+            using var response = await client.SendAsync(request, stoppingToken);
 
             if (response.IsSuccessStatusCode)
             {

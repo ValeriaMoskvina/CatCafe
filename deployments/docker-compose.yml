@@ -84,6 +84,7 @@ services:
       - FeatureManagement__IncreasedCatLimit=${FEATURE_INCREASED_CAT_LIMIT:-false}
       - FeatureManagement__IncreasedMaxCatsPerUser=${FEATURE_INCREASED_MAX_CATS_PER_USER:-10}
       - Cats__MaxAllowedPerUser=${CATS_MAX_ALLOWED_PER_USER:-3}
+      - InternalApi__SyncKey=${INTERNAL_API_SYNC_KEY:?Set INTERNAL_API_SYNC_KEY in .env}
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4317
     depends_on:
       rabbitmq:
@@ -120,6 +121,7 @@ services:
       - FeatureManagement__RandomFightDamage=${FEATURE_RANDOM_FIGHT_DAMAGE:-false}
       - FeatureManagement__FastCatSpeed=${FEATURE_FAST_CAT_SPEED:-false}
       - FeatureManagement__FastCatSpeedMultiplier=${FEATURE_FAST_CAT_SPEED_MULTIPLIER:-2.0}
+      - InternalApi__SyncKey=${INTERNAL_API_SYNC_KEY:?Set INTERNAL_API_SYNC_KEY in .env}
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4317
     depends_on:
       rabbitmq:
@@ -146,6 +148,7 @@ services:
     restart: unless-stopped
     environment:
       - DOTNET_ENVIRONMENT=Development
+      - InternalApi__SyncKey=${INTERNAL_API_SYNC_KEY:?Set INTERNAL_API_SYNC_KEY in .env}
       - RabbitMq__HostName=rabbitmq
       - RabbitMq__Port=5672
       - RabbitMq__UserName=${RABBITMQ_DEFAULT_USER:-catcafe}

@@ -48,6 +48,11 @@ spec:
                 secretKeyRef:
                   name: catcafe-secrets
                   key: RABBITMQ_DEFAULT_PASS
+            - name: InternalApi__SyncKey
+              valueFrom:
+                secretKeyRef:
+                  name: catcafe-secrets
+                  key: InternalApi__SyncKey
           livenessProbe:
             httpGet:
               path: /health/live

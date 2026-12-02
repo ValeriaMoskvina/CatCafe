@@ -88,6 +88,7 @@ jobs:
           GRAFANA_ADMIN_USER: ${{ secrets.GRAFANA_ADMIN_USER }}
           GRAFANA_ADMIN_PASSWORD: ${{ secrets.GRAFANA_ADMIN_PASSWORD }}
           JWT_SECRET_KEY: ${{ secrets.JWT_SECRET_KEY }}
+          INTERNAL_API_SYNC_KEY: ${{ secrets.INTERNAL_API_SYNC_KEY }}
         run: |
           docker pull postgres:16-alpine
           docker pull rabbitmq:3.13-management-alpine
@@ -113,6 +114,7 @@ jobs:
             --from-literal=GRAFANA_ADMIN_PASSWORD="${GRAFANA_ADMIN_PASSWORD:-admin}" \
             --from-literal=ConnectionStrings__DefaultConnection="Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}" \
             --from-literal=Jwt__SecretKey="${JWT_SECRET_KEY}" \
+            --from-literal=InternalApi__SyncKey="${INTERNAL_API_SYNC_KEY}" \
             --dry-run=client -o yaml > "$RUNNER_TEMP/bundle/deployments/k8s/01-secrets.yaml"
           RMQ_HASH=$(python3 -c 'import base64, hashlib, os, sys; salt = os.urandom(4); print(base64.b64encode(salt + hashlib.sha256(salt + sys.argv[1].encode("utf-8")).digest()).decode("utf-8"))' "$RABBITMQ_DEFAULT_PASS")
           sed -i "s/__RABBITMQ_USER__/$RABBITMQ_DEFAULT_USER/g" "$RUNNER_TEMP/bundle/deployments/k8s/04-rabbitmq.yaml"

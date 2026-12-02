@@ -65,6 +65,11 @@ spec:
                 secretKeyRef:
                   name: catcafe-secrets
                   key: Jwt__SecretKey
+            - name: InternalApi__SyncKey
+              valueFrom:
+                secretKeyRef:
+                  name: catcafe-secrets
+                  key: InternalApi__SyncKey
           livenessProbe:
             httpGet:
               path: /health/live
