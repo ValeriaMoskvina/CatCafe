@@ -1,8 +1,8 @@
-# CatCafe MVP specification
+# Спецификация MVP для CatCafe
 
-## Cafe visitors and cat interactions
+## Взаимодействие посетителей кафе с кошками
 
-- Cafe visitors may view the public cafe map and active cats.
-- Only the authenticated owner of a cat may feed or pet that cat.
-- Attempting to feed or pet another user's cat returns `403 Forbidden` with error code `Cat.NotOwner`.
-- Feed and pet interactions also require the cat to be alive and respect the interaction cooldown.
+- Посетители кафе могут просматривать общедоступную карту кафе и список кошек, находящихся в нём в данный момент.
+- Кормить кошку или гладить её может только её владелец, прошедший аутентификацию.
+- При попытке покормить или погладить кошку, принадлежащую другому пользователю, возвращается ответ `403 Forbidden` с кодом ошибки `Cat.NotOwner`.
+- Для выполнения действий «покормить» или «погладить» также необходимо, чтобы кошка была жива; кроме того, должен соблюдаться установленный интервал (кулдаун) между взаимодействиями.
