@@ -76,7 +76,10 @@ public class SimulationHostedService : BackgroundService
 
     private async Task RequestCatSyncAsync(CancellationToken stoppingToken)
     {
-        var configuredUrl = _configuration["ServerApi:BaseUrl"] ?? _configuration["CatCafe:ServerUrl"];
+        var configuredUrl = _configuration["ServerApi:BaseUrl"]
+            ?? _configuration["Server:BaseUrl"]
+            ?? _configuration["ServerUrl"]
+            ?? _configuration["CatCafe:ServerUrl"];
         var candidateUrls = new List<string>();
 
         if (!string.IsNullOrWhiteSpace(configuredUrl))
@@ -86,9 +89,9 @@ public class SimulationHostedService : BackgroundService
 
         candidateUrls.Add("http://catcafe-server");
         candidateUrls.Add("http://server");
-        candidateUrls.Add("http://localhost:80");
-        candidateUrls.Add("http://localhost:8080");
+        candidateUrls.Add("http://localhost");
 
+        var internalApiKey = _configuration["InternalAuth:ApiKey"];
         var client = _httpClientFactory.CreateClient();
         client.Timeout = TimeSpan.FromSeconds(5);
 
@@ -102,7 +105,13 @@ public class SimulationHostedService : BackgroundService
                 try
                 {
                     var endpoint = $"{baseUrl}/api/v1/cafe/sync-cats";
-                    var response = await client.PostAsync(endpoint, null, stoppingToken);
+                    using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
+                    if (!string.IsNullOrWhiteSpace(internalApiKey))
+                    {
+                        request.Headers.Add("X-Internal-Api-Key", internalApiKey);
+                    }
+
+                    var response = await client.SendAsync(request, stoppingToken);
                     if (response.IsSuccessStatusCode)
                     {
                         _logger.LogInformation("Successfully requested cat synchronization from {Endpoint}", endpoint);

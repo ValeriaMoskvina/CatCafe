@@ -31,15 +31,12 @@ public class ObservabilityInfrastructureTests
 
         var content = File.ReadAllText(prometheusConfigPath);
 
-        // RabbitMQ exporter
         content.Should().Contain("job_name: 'rabbitmq'");
         content.Should().Contain("rabbitmq:15692");
 
-        // Postgres exporter
         content.Should().Contain("job_name: 'postgres'");
         content.Should().Contain("postgres-exporter:9187");
 
-        // Application services
         content.Should().Contain("job_name: 'catcafe-server'");
         content.Should().Contain("server:80");
         content.Should().Contain("job_name: 'cats-brain'");
@@ -47,7 +44,6 @@ public class ObservabilityInfrastructureTests
         content.Should().Contain("job_name: 'cats-worker'");
         content.Should().Contain("cats-worker:80");
 
-        // Alert rules
         content.Should().Contain("rule_files:");
         content.Should().Contain("alert.rules.yml");
     }
@@ -61,7 +57,6 @@ public class ObservabilityInfrastructureTests
 
         var content = File.ReadAllText(alertRulesPath);
 
-        // Required alert rules from specification
         content.Should().Contain("alert: HighHttp5xxRate");
         content.Should().Contain("alert: HighHttpLatencyP95");
         content.Should().Contain("alert: RabbitMqQueueBacklog");
@@ -79,21 +74,17 @@ public class ObservabilityInfrastructureTests
 
         var content = File.ReadAllText(dockerComposePath);
 
-        // Postgres exporter service
         content.Should().Contain("catcafe-postgres-exporter");
         content.Should().Contain("postgres-exporter");
         content.Should().Contain(":9187");
         content.Should().Contain("DATA_SOURCE_NAME");
 
-        // RabbitMQ Prometheus port
         content.Should().Contain("15692:15692");
 
-        // Grafana service
         content.Should().Contain("catcafe-grafana");
         content.Should().Contain("grafana/grafana");
         content.Should().Contain(":3000");
 
-        // Prometheus alert rules mount
         content.Should().Contain("alert.rules.yml:/etc/prometheus/alert.rules.yml:ro");
     }
 

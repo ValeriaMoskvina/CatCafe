@@ -7,6 +7,10 @@ using CatCafe.Contracts;
 using CatCafe.Contracts.Events;
 using CatCafe.Contracts.Models;
 using CatCafe.E2E.Tests.Fixtures;
+using CatCafe.Server.Application.Common.Interfaces;
+using CatCafe.Server.Domain.Cats.Repositories;
+using CatCafe.Server.Domain.Common;
+using CatCafe.Server.Infrastructure;
 using FluentAssertions;
 using MassTransit;
 using Microsoft.Extensions.Configuration;
@@ -91,6 +95,31 @@ public sealed class RabbitMqRetryAndDeadLetterTests
         try
         {
             await publisherBus.Publish(message, ctx => ctx.SetRoutingKey(EventRoutingKeys.CatCreated));
+        }
+        finally
+        {
+            await publisherBus.StopAsync();
+        }
+    }
+
+    private async Task PublishCatDiedToTopicAsync(CatDiedIntegrationEvent message)
+    {
+        var publisherBus = Bus.Factory.CreateUsingRabbitMq(cfg =>
+        {
+            cfg.Host(_env.RabbitMqHost, (ushort)_env.RabbitMqPort, "/", h =>
+            {
+                h.Username(_env.RabbitMqUser);
+                h.Password(_env.RabbitMqPassword);
+            });
+
+            cfg.Message<CatDiedIntegrationEvent>(m => m.SetEntityName("catcafe.events"));
+            cfg.Publish<CatDiedIntegrationEvent>(p => p.ExchangeType = "topic");
+        });
+
+        await publisherBus.StartAsync();
+        try
+        {
+            await publisherBus.Publish(message, ctx => ctx.SetRoutingKey(EventRoutingKeys.CatDied));
         }
         finally
         {
@@ -231,6 +260,72 @@ public sealed class RabbitMqRetryAndDeadLetterTests
 
             var dlqResult = await WaitForDeadLetterMessageAsync($"{queueName}.dlq", TimeSpan.FromSeconds(30));
             dlqResult.Should().NotBeNull("poison message must arrive in RabbitMQ DLQ via catcafe.events.dlx");
+
+            var body = Encoding.UTF8.GetString(dlqResult!.Body.ToArray());
+            body.Should().Contain(catId.ToString());
+            attempts.Should().BeGreaterThanOrEqualTo(4);
+        }
+        finally
+        {
+            await bus.StopAsync();
+        }
+    }
+
+    [Fact]
+    public async Task ServerPoisonMessage_CatDied_WhenRetriesAndDeliveryLimitExhausted_RoutesToDeadLetterQueue()
+    {
+        var queueName = $"catcafe-server.poison.{Guid.NewGuid():N}";
+        await DeclareDlqBindingAsync(queueName);
+
+        var attempts = 0;
+        var catRepoMock = new Mock<ICatRepository>();
+        catRepoMock
+            .Setup(r => r.GetByIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .Callback(() => Interlocked.Increment(ref attempts))
+            .ThrowsAsync(new InvalidOperationException("Simulated server consumer persistence failure"));
+
+        var unitOfWorkMock = new Mock<IUnitOfWork>();
+        var broadcasterMock = new Mock<ICatEventsBroadcaster>();
+
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:DefaultConnection"] = _env.PostgresConnectionString,
+                ["RabbitMq:HostName"] = _env.RabbitMqHost,
+                ["RabbitMq:Port"] = _env.RabbitMqPort.ToString(),
+                ["RabbitMq:UserName"] = _env.RabbitMqUser,
+                ["RabbitMq:Password"] = _env.RabbitMqPassword,
+                ["RabbitMq:VirtualHost"] = "/",
+                ["RabbitMq:ExchangeName"] = "catcafe.events",
+                ["RabbitMq:ServerQueueName"] = queueName
+            })
+            .Build();
+
+        var services = new ServiceCollection();
+        services.AddLogging();
+        CatCafe.Server.Infrastructure.DependencyInjection.AddInfrastructure(services, config, _env.PostgresConnectionString);
+        services.AddScoped(_ => catRepoMock.Object);
+        services.AddScoped(_ => unitOfWorkMock.Object);
+        services.AddScoped(_ => broadcasterMock.Object);
+
+        await using var provider = services.BuildServiceProvider(true);
+        var bus = provider.GetRequiredService<IBusControl>();
+        await bus.StartAsync();
+
+        try
+        {
+            var catId = Guid.NewGuid();
+            var evt = new CatDiedIntegrationEvent(
+                Guid.NewGuid(),
+                catId,
+                DateTimeOffset.UtcNow,
+                "Starvation",
+                DateTimeOffset.UtcNow);
+
+            await PublishCatDiedToTopicAsync(evt);
+
+            var dlqResult = await WaitForDeadLetterMessageAsync($"{queueName}.dlq", TimeSpan.FromSeconds(30));
+            dlqResult.Should().NotBeNull("server poison message must arrive in RabbitMQ DLQ via catcafe.events.dlx");
 
             var body = Encoding.UTF8.GetString(dlqResult!.Body.ToArray());
             body.Should().Contain(catId.ToString());

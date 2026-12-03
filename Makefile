@@ -41,7 +41,7 @@ server-build:
 	docker build -t server -f apps/server/Dockerfile .
 
 server-run:
-	docker run --network catcafe-net -p $(SERVER_PORT):80 server
+	docker run --network catcafe-net --env-file .env -p $(or $(SERVER_PORT),8080):80 server
 
 server-stop:
 	docker stop $$(docker ps -q --filter ancestor=server)
@@ -53,7 +53,7 @@ frontend-build:
 	docker build --build-arg VITE_MAX_CATS_PER_USER=$(or $(CATS_MAX_ALLOWED_PER_USER),3) -t frontend -f apps/frontend/Dockerfile .
 
 frontend-run:
-	docker run --network catcafe-net -p $(FRONTEND_PORT):80 frontend
+	docker run --network catcafe-net --env-file .env -p $(or $(FRONTEND_PORT),3000):80 frontend
 
 frontend-stop:
 	docker stop $$(docker ps -q --filter ancestor=frontend)
@@ -65,7 +65,7 @@ cats-worker-build:
 	docker build -t cats-worker -f apps/cats-worker/Dockerfile .
 
 cats-worker-run:
-	docker run --network catcafe-net cats-worker
+	docker run --network catcafe-net --env-file .env -e ServerApi__BaseUrl=http://server cats-worker
 
 cats-worker-stop:
 	docker stop $$(docker ps -q --filter ancestor=cats-worker)
@@ -77,7 +77,7 @@ cats-brain-build:
 	docker build -t cats-brain -f apps/cats-brain/Dockerfile .
 
 cats-brain-run:
-	docker run --network catcafe-net cats-brain
+	docker run --network catcafe-net --env-file .env -e ServerApi__BaseUrl=http://server cats-brain
 
 cats-brain-stop:
 	docker stop $$(docker ps -q --filter ancestor=cats-brain)
@@ -108,7 +108,7 @@ k8s-up:
 	kubectl apply -k deployments/k8s/.rendered
 
 k8s-down:
-	kubectl delete -k deployments/k8s --ignore-not-found
+	@if [ -d deployments/k8s/.rendered ]; then kubectl delete -k deployments/k8s/.rendered --ignore-not-found; else kubectl delete -k deployments/k8s --ignore-not-found; fi
 
 k8s-status:
 	kubectl -n catcafe get pods,svc,ingress,pvc

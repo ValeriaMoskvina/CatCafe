@@ -14,9 +14,11 @@ services:
       - ./rabbitmq/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
       - ./rabbitmq/definitions.json:/etc/rabbitmq/definitions.json:ro
       - ./rabbitmq/enabled_plugins:/etc/rabbitmq/enabled_plugins:ro
+      - ./rabbitmq/catcafe-entrypoint.sh:/usr/local/bin/catcafe-entrypoint.sh:ro
       - rabbitmq-data:/var/lib/rabbitmq
+    entrypoint: ["/bin/sh", "/usr/local/bin/catcafe-entrypoint.sh"]
     healthcheck:
-      test: ["CMD-SHELL", "rabbitmq-diagnostics -q ping"]
+      test: ["CMD-SHELL", "rabbitmq-diagnostics -q ping && rabbitmqctl authenticate_user \"$${RABBITMQ_DEFAULT_USER}\" \"$${RABBITMQ_DEFAULT_PASS}\" >/dev/null"]
       interval: 10s
       timeout: 10s
       retries: 10
@@ -73,14 +75,16 @@ services:
     ports:
       - "${SERVER_PORT:-8080}:80"
     environment:
-      - ASPNETCORE_ENVIRONMENT=Development
+      - ASPNETCORE_ENVIRONMENT=${ASPNETCORE_ENVIRONMENT:-Development}
       - ConnectionStrings__DefaultConnection=Host=postgres;Port=5432;Database=${POSTGRES_DB:-catcafe};Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgres}
       - RabbitMq__HostName=rabbitmq
       - RabbitMq__Port=5672
       - RabbitMq__UserName=${RABBITMQ_DEFAULT_USER:-catcafe}
       - RabbitMq__Password=${RABBITMQ_DEFAULT_PASS:-catcafe_pass}
       - RabbitMq__ExchangeName=catcafe.events
+      - Jwt__SecretKey=${JWT_SECRET_KEY:-CatCafeLocalDevJwtSigningKey1234567890!}
       - Jwt__AccessTokenLifetimeMinutes=60
+      - InternalAuth__ApiKey=${INTERNAL_API_KEY:-catcafe_internal_sync_key}
       - FeatureManagement__IncreasedCatLimit=${FEATURE_INCREASED_CAT_LIMIT:-false}
       - FeatureManagement__IncreasedMaxCatsPerUser=${FEATURE_INCREASED_MAX_CATS_PER_USER:-10}
       - Cats__MaxAllowedPerUser=${CATS_MAX_ALLOWED_PER_USER:-3}
@@ -111,12 +115,14 @@ services:
     container_name: catcafe-cats-brain
     restart: unless-stopped
     environment:
-      - DOTNET_ENVIRONMENT=Development
+      - DOTNET_ENVIRONMENT=${DOTNET_ENVIRONMENT:-Development}
       - RabbitMq__HostName=rabbitmq
       - RabbitMq__Port=5672
       - RabbitMq__UserName=${RABBITMQ_DEFAULT_USER:-catcafe}
       - RabbitMq__Password=${RABBITMQ_DEFAULT_PASS:-catcafe_pass}
       - RabbitMq__ExchangeName=catcafe.events
+      - ServerApi__BaseUrl=http://server
+      - InternalAuth__ApiKey=${INTERNAL_API_KEY:-catcafe_internal_sync_key}
       - FeatureManagement__RandomFightDamage=${FEATURE_RANDOM_FIGHT_DAMAGE:-false}
       - FeatureManagement__FastCatSpeed=${FEATURE_FAST_CAT_SPEED:-false}
       - FeatureManagement__FastCatSpeedMultiplier=${FEATURE_FAST_CAT_SPEED_MULTIPLIER:-2.0}
@@ -145,12 +151,14 @@ services:
     container_name: catcafe-cats-worker
     restart: unless-stopped
     environment:
-      - DOTNET_ENVIRONMENT=Development
+      - DOTNET_ENVIRONMENT=${DOTNET_ENVIRONMENT:-Development}
       - RabbitMq__HostName=rabbitmq
       - RabbitMq__Port=5672
       - RabbitMq__UserName=${RABBITMQ_DEFAULT_USER:-catcafe}
       - RabbitMq__Password=${RABBITMQ_DEFAULT_PASS:-catcafe_pass}
       - RabbitMq__ExchangeName=catcafe.events
+      - ServerApi__BaseUrl=http://server
+      - InternalAuth__ApiKey=${INTERNAL_API_KEY:-catcafe_internal_sync_key}
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4317
     depends_on:
       rabbitmq:

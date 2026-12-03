@@ -25,29 +25,23 @@ public class CatCafeJsonFormatter : ITextFormatter
         {
             writer.WriteStartObject();
 
-            // @timestamp (ISO 8601 UTC)
             writer.WriteString("@timestamp", logEvent.Timestamp.UtcDateTime.ToString("O"));
 
-            // log.level & level
             writer.WriteString("log.level", logEvent.Level.ToString());
             writer.WriteString("level", logEvent.Level.ToString());
 
-            // service & service.name
             writer.WriteString("service.name", _serviceName);
             writer.WriteString("service", _serviceName);
             writer.WriteString("service.version", _serviceVersion);
             writer.WriteString("service.environment", _environment);
             writer.WriteString("environment", _environment);
 
-            // event.name & event
             string eventName = GetEventName(logEvent);
             writer.WriteString("event.name", eventName);
             writer.WriteString("event", eventName);
 
-            // message
             writer.WriteString("message", logEvent.RenderMessage());
 
-            // Trace Context: trace.id, traceId, span.id, spanId
             var activity = Activity.Current;
             string? traceId = null;
             string? spanId = null;
@@ -84,7 +78,6 @@ public class CatCafeJsonFormatter : ITextFormatter
                 writer.WriteNull("spanId");
             }
 
-            // Correlation ID: correlation.id, correlationId
             string? correlationId = GetCorrelationId(logEvent, activity);
             if (!string.IsNullOrEmpty(correlationId))
             {
@@ -97,7 +90,6 @@ public class CatCafeJsonFormatter : ITextFormatter
                 writer.WriteNull("correlationId");
             }
 
-            // Exception details
             if (logEvent.Exception != null)
             {
                 writer.WriteString("error.type", logEvent.Exception.GetType().FullName);
@@ -105,7 +97,6 @@ public class CatCafeJsonFormatter : ITextFormatter
                 writer.WriteString("error.stack_trace", logEvent.Exception.ToString());
             }
 
-            // Metadata / structured properties
             writer.WriteStartObject("metadata");
             foreach (var property in logEvent.Properties)
             {

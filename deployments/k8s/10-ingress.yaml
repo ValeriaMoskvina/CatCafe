@@ -63,6 +63,13 @@ spec:
                 name: prometheus
                 port:
                   number: 9090
+          - path: /kibana
+            pathType: Prefix
+            backend:
+              service:
+                name: kibana
+                port:
+                  number: 5601
           - path: /
             pathType: Prefix
             backend:
