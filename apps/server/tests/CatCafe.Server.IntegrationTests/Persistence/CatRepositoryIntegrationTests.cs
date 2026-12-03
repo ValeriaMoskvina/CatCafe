@@ -50,9 +50,9 @@ public class CatRepositoryIntegrationTests : IAsyncLifetime
     private static User CreateUser() =>
         new(Guid.NewGuid(), "TestOwner", $"owner_{Guid.NewGuid():N}@catcafe.local", "hash123");
 
-    private static Cat CreateCat(Guid ownerId, string name, int health, DateTimeOffset deathTime) =>
+    private static Cat CreateCat(Guid ownerId, string name, int health, DateTimeOffset deathTime, Guid? id = null) =>
         new(
-            Guid.NewGuid(),
+            id ?? Guid.NewGuid(),
             ownerId,
             name,
             Gender.Male,
@@ -105,5 +105,39 @@ public class CatRepositoryIntegrationTests : IAsyncLifetime
 
         var allActive = await _repository.GetActiveCatsAsync();
         allActive.Should().HaveCount(5);
+    }
+
+    [Fact]
+    public async Task GetActiveCatsAsync_FiltersDeathTimeBeforeApplyingPagination()
+    {
+        var owner = CreateUser();
+        await _dbContext.Users.AddAsync(owner);
+        await _dbContext.SaveChangesAsync();
+
+        var cats = new[]
+        {
+            CreateCat(owner.Id, "Alive_1", 100, default, Guid.Parse("00000000-0000-0000-0000-000000000001")),
+            CreateCat(owner.Id, "Dead_1", 100, DateTimeOffset.UtcNow.AddHours(-1), Guid.Parse("00000000-0000-0000-0000-000000000002")),
+            CreateCat(owner.Id, "Alive_2", 100, default, Guid.Parse("00000000-0000-0000-0000-000000000003")),
+            CreateCat(owner.Id, "Alive_3", 100, default, Guid.Parse("00000000-0000-0000-0000-000000000004")),
+            CreateCat(owner.Id, "Dead_2", 100, DateTimeOffset.UtcNow.AddHours(-1), Guid.Parse("00000000-0000-0000-0000-000000000005")),
+            CreateCat(owner.Id, "Alive_4", 100, default, Guid.Parse("00000000-0000-0000-0000-000000000006"))
+        };
+
+        foreach (var cat in cats)
+        {
+            await _repository.AddAsync(cat);
+        }
+        await _dbContext.SaveChangesAsync();
+
+        var secondCatPage = await _repository.GetActiveCatsAsync(limit: 2, offset: 1);
+        secondCatPage.Should().HaveCount(2);
+        secondCatPage.Select(cat => cat.Id).Should().Equal(cats[2].Id, cats[3].Id);
+
+        var firstFullPage = await _repository.GetActiveCatsAsync(limit: 2, offset: 0);
+        var secondFullPage = await _repository.GetActiveCatsAsync(limit: 2, offset: 2);
+        firstFullPage.Should().HaveCount(2);
+        secondFullPage.Should().HaveCount(2);
+        firstFullPage.Select(cat => cat.Id).Should().NotIntersectWith(secondFullPage.Select(cat => cat.Id));
     }
 }
