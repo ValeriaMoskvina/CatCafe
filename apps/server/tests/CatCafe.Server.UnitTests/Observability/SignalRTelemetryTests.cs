@@ -131,7 +131,6 @@ public class SignalRTelemetryTests
         var groupManagerMock = new Mock<IGroupManager>();
         hub.Groups = groupManagerMock.Object;
 
-        // Test OnConnectedAsync
         await hub.OnConnectedAsync();
 
         loggerMock.Verify(
@@ -143,15 +142,12 @@ public class SignalRTelemetryTests
                 It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
             Times.AtLeastOnce);
 
-        // Test JoinCafe
         await hub.JoinCafe();
         groupManagerMock.Verify(g => g.AddToGroupAsync("conn-123", CafeHub.CafeRoomGroupName, default), Times.Once);
 
-        // Test LeaveCafe
         await hub.LeaveCafe();
         groupManagerMock.Verify(g => g.RemoveFromGroupAsync("conn-123", CafeHub.CafeRoomGroupName, default), Times.Once);
 
-        // Test OnDisconnectedAsync
         await hub.OnDisconnectedAsync(null);
 
         loggerMock.Verify(
