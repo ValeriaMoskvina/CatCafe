@@ -128,13 +128,26 @@ public class CatTests
     }
 
     [Fact]
-    public void Interaction_WhenNotOwner_ReturnsForbidden()
+    public void Feed_WhenNotOwner_ReturnsForbidden()
     {
 
         var cat = CreateTestCat();
         var strangerId = Guid.NewGuid();
 
         var result = cat.Feed(strangerId);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(ErrorType.Forbidden, result.Error.Type);
+        Assert.Equal(CatErrors.NotOwner.Code, result.Error.Code);
+    }
+
+    [Fact]
+    public void Pet_WhenNotOwner_ReturnsForbidden()
+    {
+        var cat = CreateTestCat();
+        var strangerId = Guid.NewGuid();
+
+        var result = cat.Pet(strangerId);
 
         Assert.True(result.IsFailure);
         Assert.Equal(ErrorType.Forbidden, result.Error.Type);

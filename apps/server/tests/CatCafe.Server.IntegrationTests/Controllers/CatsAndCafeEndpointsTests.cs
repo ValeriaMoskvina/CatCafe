@@ -255,6 +255,21 @@ public class CatsAndCafeEndpointsTests
     }
 
     [Fact]
+    public async Task PetCat_ByNonOwner_Returns403Forbidden()
+    {
+        var (ownerClient, _) = await CreateAuthenticatedClientAsync();
+        var cat = await CreateCatAsync(ownerClient, "GuestPetCat");
+        var (guestClient, _) = await CreateAuthenticatedClientAsync();
+
+        var response = await guestClient.PostAsync($"/api/v1/cats/{cat.Id}/pet", null);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        var problem = await response.Content.ReadFromJsonAsync<Microsoft.AspNetCore.Mvc.ProblemDetails>();
+        problem.Should().NotBeNull();
+        problem!.Title.Should().Be("Cat.NotOwner");
+    }
+
+    [Fact]
     public async Task CreateCat_ConcurrentRequestsAtLimit_NeverExceedsThreeCatsInPostgres()
     {
         var (client1, auth) = await CreateAuthenticatedClientAsync();
