@@ -57,14 +57,19 @@ if [ "$existing_deploy" -eq 1 ]; then
     "${K3S_KUBECTL[@]}" -n catcafe rollout restart deployment/catcafe-server || true
 fi
 
-for workload in catcafe-server catcafe-cats-brain catcafe-cats-worker catcafe-frontend otel-collector jaeger prometheus postgres-exporter grafana; do
-    "${K3S_KUBECTL[@]}" -n catcafe rollout status "deployment/$workload" --timeout=180s
+for workload in catcafe-server catcafe-cats-brain catcafe-cats-worker catcafe-frontend otel-collector jaeger prometheus postgres-exporter grafana elasticsearch kibana; do
+    "${K3S_KUBECTL[@]}" -n catcafe rollout status "deployment/$workload" --timeout=240s
 done
+"${K3S_KUBECTL[@]}" -n catcafe rollout status daemonset/fluent-bit --timeout=180s
 
-sync_key=$("${K3S_KUBECTL[@]}" -n catcafe get secret catcafe-secrets -o jsonpath='{.data.InternalApi__SyncKey}' | base64 -d)
+internal_api_key=$("${K3S_KUBECTL[@]}" -n catcafe get secret catcafe-secrets -o jsonpath='{.data.InternalAuth__ApiKey}' | base64 -d || true)
+sync_headers=()
+if [ -n "$internal_api_key" ]; then
+    sync_headers=(-H "X-Internal-Api-Key: $internal_api_key")
+fi
 
 for i in $(seq 1 10); do
-    if curl -fsS -X POST -H "X-Internal-Api-Key: $sync_key" http://127.0.0.1/api/v1/cafe/sync-cats >/dev/null 2>&1 || "${K3S_KUBECTL[@]}" -n catcafe exec deployment/catcafe-server -- curl -fsS -X POST -H "X-Internal-Api-Key: $sync_key" http://localhost:80/api/v1/cafe/sync-cats >/dev/null 2>&1; then
+    if curl -fsS "${sync_headers[@]}" -X POST http://127.0.0.1/api/v1/cafe/sync-cats >/dev/null 2>&1 || "${K3S_KUBECTL[@]}" -n catcafe exec deployment/catcafe-server -- curl -fsS "${sync_headers[@]}" -X POST http://localhost:80/api/v1/cafe/sync-cats >/dev/null 2>&1; then
         echo "==> Cat synchronization completed"
         break
     fi

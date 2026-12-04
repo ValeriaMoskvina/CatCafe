@@ -311,4 +311,22 @@ public class CatsAndCafeEndpointsTests
         cats.Should().NotBeNull();
         cats!.Should().HaveCount(3);
     }
+
+    [Fact]
+    public async Task SyncCats_RequiresValidInternalApiKey()
+    {
+        var anonymousClient = _factory.CreateClient();
+        var missingKeyResponse = await anonymousClient.PostAsync("/api/v1/cafe/sync-cats", null);
+        missingKeyResponse.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+
+        using var wrongKeyRequest = new HttpRequestMessage(HttpMethod.Post, "/api/v1/cafe/sync-cats");
+        wrongKeyRequest.Headers.Add("X-Internal-Api-Key", "wrong-key");
+        var wrongKeyResponse = await anonymousClient.SendAsync(wrongKeyRequest);
+        wrongKeyResponse.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+
+        using var validKeyRequest = new HttpRequestMessage(HttpMethod.Post, "/api/v1/cafe/sync-cats");
+        validKeyRequest.Headers.Add("X-Internal-Api-Key", "test-internal-sync-key");
+        var validResponse = await anonymousClient.SendAsync(validKeyRequest);
+        validResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
 }

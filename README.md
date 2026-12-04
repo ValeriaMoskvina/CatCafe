@@ -170,6 +170,8 @@ cp .env.example .env
 | `SERVER_PORT` / `FRONTEND_PORT` | `8080` / `3000` | Порты API и веб-интерфейса на хосте |
 | `POSTGRES_DB` / `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_PORT` | `catcafe` / `postgres` / `postgres` / `5432` | Параметры подключения к PostgreSQL (если порт `5432` занят на хосте, укажите, например, `5433`) |
 | `RABBITMQ_DEFAULT_USER` / `RABBITMQ_DEFAULT_PASS` | `catcafe` / `catcafe_pass` | Учётные данные RabbitMQ |
+| `INTERNAL_API_KEY` | `catcafe_internal_sync_key` | Сервисный ключ для внутреннего эндпоинта `POST /api/v1/cafe/sync-cats` (`X-Internal-Api-Key`) |
+| `JWT_SECRET_KEY` | `CatCafeLocalDev...` | Секрет подписи JWT Access Token (в K8s генерируется/берётся из CI Secrets) |
 | `CATS_MAX_ALLOWED_PER_USER` | `3` | Базовый лимит живых котов на одного пользователя |
 | `FEATURE_INCREASED_CAT_LIMIT` / `FEATURE_INCREASED_MAX_CATS_PER_USER` | `false` / `10` | Feature-флаг увеличенного лимита котов на сервере |
 | `FEATURE_RANDOM_FIGHT_DAMAGE` | `false` | Случайный урон в драках (`5..30` вместо фиксированного `20`) в `cats-brain` |
@@ -277,7 +279,7 @@ make test          # Запуск всех тестов .NET-решения
 
 ### Обработка ошибок, Retry, DLQ и Poison-сообщений
 1. **На стороне публикации (Transactional Outbox в `server`):** доменное событие сохраняется в одной транзакции БД с бизнес-сущностью. При ошибке публикации в RabbitMQ `OutboxProcessorBackgroundService` переводит запись в статус `Failed`, назначает экспоненциальный backoff `2^attempts` секунд (`2s, 4s, 8s, 16s`) и после `MaxRetryAttempts = 5` переводит сообщение в статус `DeadLetter` с сохранением текста ошибки в колонке `error`.
-2. **На стороне потребления (RabbitMQ Quorum Queues):** при необработанном исключении в consumer-е сообщение возвращается в кворумную очередь со счётчиком доставок `x-delivery-count`. После 5 неудачных попыток (`x-delivery-limit: 5`) poison-сообщение автоматически маршрутизируется через `catcafe.events.dlx` в изолированную очередь `*.dlq`, не блокируя обработку остальных событий.
+2. **На стороне потребления (MassTransit Retry + RabbitMQ Quorum Queues):** на всех трёх приёмных очередях (`catcafe-server.events`, `cats-brain.events`, `cats-worker.events`) сконфигурирован локальный retry-конвейер MassTransit (`UseMessageRetry`: интервалы `150ms`, `350ms`, `750ms`) и `RethrowFaultedMessages()`. Кратковременные сбои устраняются локальными повторами без потери сообщения; если ошибка сохраняется после серии локальных попыток, сообщение возвращается брокеру (`x-delivery-count`) и по достижении квоты `x-delivery-limit: 5` маршрутизируется через `catcafe.events.dlx` в изолированную очередь `*.dlq`, не блокируя обработку остальных событий.
 
 ---
 
@@ -406,7 +408,7 @@ erDiagram
 ### 7.1 Структурированное логирование (Serilog → JSON stdout & ELK)
 - Все три микросервиса (`catcafe-server`, `catcafe-cats-brain`, `catcafe-cats-worker`) используют **Serilog** с кастомным JSON-форматтером `CatCafeJsonFormatter`, выводящим однострочный JSON в `stdout`.
 - Каждая запись обогащается полями `timestamp`, `level`, `service`, `version`, `environment`, `message`, `traceId`, `spanId` и `correlationId` (извлекается или генерируется в `CorrelationIdMiddleware` через заголовок `X-Correlation-ID` и пробрасывается в `Activity.Baggage`).
-- В `deployments/docker-compose.yml` развёрнуты **Elasticsearch 8.16.1** (`:9200`) и **Kibana 8.16.1** (`:5601`) для индексации и анализа JSON-логов по `correlationId` и `traceId`.
+- В `deployments/docker-compose.yml` развёрнуты **Elasticsearch 8.16.1** (`:9200`) и **Kibana 8.16.1** (`:5601`), а в Kubernetes (`deployments/k8s/17-elasticsearch.yaml`, `18-kibana.yaml`, `19-fluent-bit.yaml`) дополнительно запускается DaemonSet **Fluent Bit** (`Parser cri`, `Merge_Log On`, `Suppress_Type_Name On`), собирающий JSON-логи контейнеров из `/var/log/containers/*_catcafe_*.log` в Elasticsearch и доступный через Ingress `/kibana`.
 
 ### 7.2 Метрики (Prometheus + Grafana)
 Каждый микросервис публикует эндпоинт `/metrics` (`prometheus-net`), а Prometheus (`deployments/observability/prometheus.yml` и `deployments/k8s/11-observability-config.yaml`) опрашивает каждые 5 секунд 7 групп целей: `catcafe-server`, `cats-brain`, `cats-worker`, `rabbitmq (:15692)`, `postgres-exporter (:9187)`, `otel-collector (:8889)` и `prometheus (:9090)`.
@@ -453,26 +455,28 @@ sequenceDiagram
 
 ## 8. Тестирование
 
-Тестовый контур включает **8 проектов (384 автоматических теста)**:
+Тестовый контур включает **8 проектов (405 автоматических тестов)**:
 
 | Проект | Количество тестов | Область проверки |
 |---|---:|---|
-| `CatCafe.Server.UnitTests` | 161 | Доменная логика `Cat`/`User`, валидаторы FluentValidation, `CatService`, `UserService`, `OutboxProcessor` (lease, backoff, `DeadLetter`), `RabbitMqPublisher`, middleware корреляции/метрик/ошибок, JSON-логгер |
-| `CatCafe.Server.IntegrationTests` | 38 | Интеграционные тесты REST endpoints (`WebApplicationFactory`), JWT/CORS/Refresh-ротация, идемпотентность, `/metrics`, регистрация OpenTelemetry |
+| `CatCafe.Server.UnitTests` | 166 | Доменная логика `Cat`/`User`, валидаторы FluentValidation, `CatService`, `UserService`, `OutboxProcessor` (lease, backoff, `DeadLetter`), `RabbitMqPublisher`, middleware корреляции/метрик/ошибок, JSON-логгер |
+| `CatCafe.Server.IntegrationTests` | 55 | Интеграционные тесты REST endpoints (`WebApplicationFactory` + реальный **PostgreSQL** и **RabbitMQ**), конкурентность `xmin`, `OutboxProcessor` (`FOR UPDATE SKIP LOCKED`), защита `/api/v1/cafe/sync-cats`, JWT/CORS/Refresh-ротация, `/metrics`, регистрация OpenTelemetry |
 | `CatCafe.CatsBrain.UnitTests` | 104 | Поведение `CatAgent`, расчёт траекторий, встречи `Fight`/`Lick`, feature-флаги скорости и урона, `SimulationEngine` |
-| `CatCafe.CatsBrain.Tests` | 10 | Интеграция consumers и публикации событий `CatsBrain` |
+| `CatCafe.CatsBrain.Tests` | 7 | Интеграция consumers и публикации событий `CatsBrain` |
 | `CatCafe.CatsWorker.UnitTests` | 33 | Математическая модель `CatVitals`, деградация голода/счастья, причины смерти, прогноз `DeathTime` |
-| `CatCafe.CatsWorker.Tests` | 17 | Обработчики `VitalsEngine`, идемпотентность по `ActionId`, очистка умерших котов |
+| `CatCafe.CatsWorker.Tests` | 16 | Обработчики `VitalsEngine`, идемпотентность по `ActionId`, очистка умерших котов |
 | `CatCafe.Contracts.Tests` | 11 | Совместимость JSON-сериализации контрактов и маршрутных ключей |
-| `CatCafe.E2E.Tests` | 10 | Сквозная маршрутизация событий между consumers `Server`/`Brain`/`Worker` (`MassTransitTestHarness`) и проверка конфигураций наблюдаемости |
+| `CatCafe.E2E.Tests` | 13 | Сквозные сценарии против реальных контейнеров **PostgreSQL** и **RabbitMQ** (REST → Outbox → RabbitMQ → Worker/Brain → SignalR, `UseMessageRetry` и маршрутизация poison-сообщений `CatsWorker`/`Server` в `*.events.dlq`) и проверка конфигураций наблюдаемости |
 
-Запуск всех тестов и инфраструктурных проверок:
+Запуск всех тестов, линтеров и инфраструктурных проверок:
 
 ```bash
-# Все unit, integration, contract и cross-service тесты .NET
+# Проверка форматирования и все unit, integration, contract и E2E тесты .NET
+dotnet format CatCafe.sln --verify-no-changes
 dotnet test CatCafe.sln
 
-# Проверка сборки и типов фронтенда
+# Проверка ESLint, типов и сборки фронтенда
+npm --prefix apps/frontend run lint
 npm --prefix apps/frontend run build
 
 # Проверка конфигураций Docker Compose, Prometheus, RabbitMQ и OTel Collector
@@ -484,15 +488,15 @@ pwsh tests/verify-observability-infra.ps1
 ## 9. Деплой в Kubernetes / Яндекс Облако и CI/CD
 
 ### Пайплайны GitHub Actions (`.github/workflows/`)
-- **`server-ci.yml`, `cats-worker-ci.yml`, `cats-brain-ci.yml`, `frontend-ci.yml`** — сборка (`Release`), прогон тестов и проверка сборки Docker-образа соответствующего сервиса на каждый `push` и `pull_request`.
-- **`e2e.yml`** — прогон межсервисных и инфраструктурных тестов `CatCafe.E2E.Tests` и скрипта `verify-observability-infra.ps1`.
+- **`server-ci.yml`, `cats-worker-ci.yml`, `cats-brain-ci.yml`, `frontend-ci.yml`** — форматирование / ESLint (`dotnet format --verify-no-changes`, `npm run lint`), сборка (`Release`), прогон тестов и проверка сборки Docker-образа соответствующего сервиса на каждый `push` и `pull_request`.
+- **`e2e.yml`** — проверка форматирования, сквозной прогон тестов `CatCafe.sln` (включая `CatCafe.E2E.Tests` против реальных контейнеров PostgreSQL и RabbitMQ) и скрипта `verify-observability-infra.ps1`.
 - **`deploy.yml` (`Deploy and Infrastructure Validation`)**:
-  1. **`validate-infrastructure`** (выполняется на каждый PR и push в `main`): валидирует `docker compose config`, рендерит `kubectl kustomize deployments/k8s`, запускает `verify-observability-infra.ps1` и собирает все 4 контейнера микросервисов.
+  1. **`validate-infrastructure`** (выполняется на каждый PR и push в `main`): запускает `dotnet format --verify-no-changes`, `dotnet build -c Release`, полный прогон `dotnet test CatCafe.sln`, `npm run lint && npm run build`, валидирует `docker compose config`, рендерит `kubectl kustomize deployments/k8s`, запускает `verify-observability-infra.ps1` и собирает все 4 контейнера микросервисов.
   2. **`deploy-to-k3s`** (автоматический CD при push в `main` или ручном запуске `workflow_dispatch`):
-     - собирает образы приложений и подтягивает инфраструктурные образы (`postgres`, `rabbitmq`, `otel-collector`, `jaeger`, `prometheus`, `postgres-exporter`, `grafana`);
-     - динамически формирует Kubernetes Secret `catcafe-secrets` (`01-secrets.yaml`) и SHA-256 хэш пароля RabbitMQ из **GitHub Actions Secrets** (`POSTGRES_*`, `RABBITMQ_*`, `GRAFANA_*`), не храня секреты в репозитории;
+     - собирает и пушит образы приложений в **GitHub Container Registry (`ghcr.io`)**, а также подтягивает инфраструктурные образы (`postgres`, `rabbitmq`, `otel-collector`, `jaeger`, `prometheus`, `postgres-exporter`, `grafana`, `elasticsearch`, `kibana`, `fluent-bit`);
+     - динамически формирует Kubernetes Secret `catcafe-secrets` (`01-secrets.yaml`, включая `InternalAuth__ApiKey` и `Jwt__SecretKey`) и SHA-256 хэш пароля RabbitMQ из **GitHub Actions Secrets**, не храня секреты в репозитории;
      - упаковывает манифесты, скрипты `deployments/k3s/*` и архив образов в `catcafe-bundle.tar.gz`, доставляет его по SSH на ВМ в **Яндекс Облаке** и запускает `deployments/k3s/remote-deploy.sh`;
-     - на ВМ при необходимости автоматически устанавливается `k3s` (`install-k3s.sh`), образы импортируются в `containerd` (`k3s ctr -n k8s.io images import`), применяется `kubectl apply -k deployments/k8s`, ожидается готовность всех 11 `Deployment` в namespace `catcafe` и выполняется автоматическая HTTP smoke-проверка маршрутов `/`, `/api/v1/cafe/map`, `/metrics`, `/grafana/`, `/jaeger/`, `/prometheus/`.
+     - на ВМ при необходимости автоматически устанавливается `k3s` (`install-k3s.sh`), образы импортируются в `containerd` (`k3s ctr -n k8s.io images import`), применяется `kubectl apply -k deployments/k8s`, ожидается готовность всех `Deployment` и `DaemonSet` (`fluent-bit`) в namespace `catcafe` и выполняется HTTP smoke-проверка маршрутов `/`, `/api/v1/cafe/map`, `/metrics`, `/grafana/`, `/jaeger/`, `/prometheus/`, `/kibana/api/status`.
 
 ### Локальное развёртывание в Kubernetes (`minikube` / Docker Desktop K8s)
 

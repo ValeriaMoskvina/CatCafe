@@ -132,6 +132,7 @@ public class CatCafeWebApplicationFactory : WebApplicationFactory<Program>, IAsy
         builder.UseSetting("Jwt:SecretKey", "CatCafeSuperSecretKeyForJwtSigning1234567890!");
         builder.UseSetting("Jwt:Issuer", "CatCafeServer");
         builder.UseSetting("Jwt:Audience", "CatCafeClient");
+        builder.UseSetting("InternalAuth:ApiKey", "test-internal-sync-key");
 
         builder.ConfigureAppConfiguration((_, config) =>
         {
@@ -147,7 +148,8 @@ public class CatCafeWebApplicationFactory : WebApplicationFactory<Program>, IAsy
                 ["RabbitMq:ServerQueueName"] = "catcafe-server.events",
                 ["Jwt:SecretKey"] = "CatCafeSuperSecretKeyForJwtSigning1234567890!",
                 ["Jwt:Issuer"] = "CatCafeServer",
-                ["Jwt:Audience"] = "CatCafeClient"
+                ["Jwt:Audience"] = "CatCafeClient",
+                ["InternalAuth:ApiKey"] = "test-internal-sync-key"
             });
         });
     }

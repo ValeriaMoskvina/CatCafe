@@ -48,13 +48,13 @@ if [ -z "${JWT_SECRET_KEY:-}" ]; then
     fi
 fi
 
-if [ -z "${INTERNAL_API_SYNC_KEY:-}" ]; then
+if [ -z "${INTERNAL_API_KEY:-}" ]; then
     if command -v openssl >/dev/null 2>&1; then
-        INTERNAL_API_SYNC_KEY="$(openssl rand -hex 32)"
+        INTERNAL_API_KEY="$(openssl rand -hex 24)"
     elif command -v python3 >/dev/null 2>&1; then
-        INTERNAL_API_SYNC_KEY="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+        INTERNAL_API_KEY="$(python3 -c 'import secrets; print(secrets.token_hex(24))')"
     else
-        echo "INTERNAL_API_SYNC_KEY is not set and neither openssl nor python3 is available to generate a local key." >&2
+        echo "INTERNAL_API_KEY is not set and neither openssl nor python3 is available to generate a local secret." >&2
         exit 1
     fi
 fi
@@ -80,11 +80,17 @@ compute_rabbitmq_hash() {
 
 RMQ_HASH="$(compute_rabbitmq_hash "$RABBITMQ_DEFAULT_PASS")"
 
+KUBECTL_BIN="${KUBECTL_BIN:-$(command -v kubectl || command -v kubectl.exe || true)}"
+if [ -z "$KUBECTL_BIN" ]; then
+    echo "kubectl is required to generate 01-secrets.yaml." >&2
+    exit 1
+fi
+
 rm -rf "$OUT_DIR"
 mkdir -p "$OUT_DIR"
 cp "$SCRIPT_DIR"/*.yaml "$OUT_DIR"/
 
-kubectl create secret generic catcafe-secrets \
+"$KUBECTL_BIN" create secret generic catcafe-secrets \
     --namespace=catcafe \
     --from-literal=POSTGRES_USER="$POSTGRES_USER" \
     --from-literal=POSTGRES_PASSWORD="$POSTGRES_PASSWORD" \
@@ -95,7 +101,7 @@ kubectl create secret generic catcafe-secrets \
     --from-literal=GRAFANA_ADMIN_PASSWORD="$GRAFANA_ADMIN_PASSWORD" \
     --from-literal="ConnectionStrings__DefaultConnection=Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}" \
     --from-literal="Jwt__SecretKey=${JWT_SECRET_KEY}" \
-    --from-literal="InternalApi__SyncKey=${INTERNAL_API_SYNC_KEY}" \
+    --from-literal="InternalAuth__ApiKey=${INTERNAL_API_KEY}" \
     --dry-run=client -o yaml > "$OUT_DIR/01-secrets.yaml"
 
 if command -v python3 >/dev/null 2>&1; then

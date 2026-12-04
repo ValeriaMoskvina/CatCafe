@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using CatCafe.Server.Infrastructure.Messaging;
 using CatCafe.Server.Infrastructure.Persistence;
 using CatCafe.Server.Infrastructure.Persistence.Outbox;
@@ -385,5 +386,81 @@ public class OutboxProcessorIntegrationTests : IAsyncLifetime
         updated.IsDeadLetter.Should().BeFalse();
         updated.LeasedBy.Should().BeNull();
         updated.ProcessedOnUtc.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task ProcessBatchAsync_WhenConcurrentWorkersClaimWithSkipLocked_PublishesEachMessageExactlyOnce()
+    {
+        var ids = Enumerable.Range(0, 9).Select(_ => Guid.NewGuid()).ToList();
+        await using (var setupDb = new CatCafeDbContext(_dbOptions))
+        {
+            foreach (var (id, index) in ids.Select((id, index) => (id, index)))
+            {
+                setupDb.OutboxMessages.Add(new OutboxMessage
+                {
+                    Id = id,
+                    Type = "CatCreatedDomainEvent",
+                    Content = $"{{\"seq\":{index}}}",
+                    OccurredOnUtc = DateTimeOffset.UtcNow.AddMilliseconds(index),
+                    Status = OutboxStatus.Pending,
+                    Attempts = 0
+                });
+            }
+            await setupDb.SaveChangesAsync();
+        }
+
+        var publishedPayloads = new ConcurrentBag<string>();
+        var publisherMock = new Mock<IRabbitMqPublisher>();
+        publisherMock
+            .Setup(p => p.PublishAsync(
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<string?>(),
+                It.IsAny<string?>(),
+                It.IsAny<string?>(),
+                It.IsAny<CancellationToken>()))
+            .Callback<string, string, string?, string?, string?, CancellationToken>((_, content, _, _, _, _) =>
+            {
+                publishedPayloads.Add(content);
+            })
+            .Returns(async () => await Task.Delay(25));
+
+        async Task RunWorkerAsync(string workerId)
+        {
+            var processor = new OutboxProcessorBackgroundService(
+                new Mock<IServiceScopeFactory>().Object,
+                NullLogger<OutboxProcessorBackgroundService>.Instance,
+                workerId)
+            {
+                BatchSize = 3
+            };
+
+            while (true)
+            {
+                await using var db = new CatCafeDbContext(_dbOptions);
+                var processed = await processor.ProcessBatchAsync(db, publisherMock.Object);
+                if (processed == 0)
+                {
+                    break;
+                }
+            }
+        }
+
+        await Task.WhenAll(
+            RunWorkerAsync("worker-concurrent-1"),
+            RunWorkerAsync("worker-concurrent-2"),
+            RunWorkerAsync("worker-concurrent-3"));
+
+        publishedPayloads.Should().HaveCount(ids.Count);
+        publishedPayloads.Distinct().Should().HaveCount(ids.Count);
+
+        await using var verifyDb = new CatCafeDbContext(_dbOptions);
+        var statuses = await verifyDb.OutboxMessages
+            .AsNoTracking()
+            .Where(m => ids.Contains(m.Id))
+            .Select(m => m.Status)
+            .ToListAsync();
+
+        statuses.Should().AllBeEquivalentTo(OutboxStatus.Completed);
     }
 }

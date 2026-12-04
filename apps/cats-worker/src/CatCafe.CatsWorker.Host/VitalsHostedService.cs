@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using CatCafe.CatsWorker.Application.Ports;
-using CatCafe.Contracts;
 using CatCafe.Contracts.Observability;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
@@ -33,7 +32,7 @@ public class VitalsHostedService : BackgroundService
     {
         _logger.LogInformation("Vitals degradation timer started with interval {IntervalMs} ms", TickInterval.TotalMilliseconds);
 
-        await RequestSyncCatsAsync(stoppingToken);
+        _ = Task.Run(() => RequestSyncCatsAsync(stoppingToken), stoppingToken);
 
         using var timer = new PeriodicTimer(TickInterval);
         var lastTickTime = DateTimeOffset.UtcNow;
@@ -74,44 +73,73 @@ public class VitalsHostedService : BackgroundService
 
     private async Task RequestSyncCatsAsync(CancellationToken stoppingToken)
     {
-        var serverUrl = _configuration["Server:BaseUrl"]
+        var configuredUrl = _configuration["ServerApi:BaseUrl"]
+            ?? _configuration["Server:BaseUrl"]
             ?? _configuration["ServerUrl"]
-            ?? "http://localhost:8080";
-        var syncUri = new Uri($"{serverUrl.TrimEnd('/')}/api/v1/cafe/sync-cats");
+            ?? _configuration["CatCafe:ServerUrl"];
 
-        try
+        var candidateUrls = new List<string>();
+        if (!string.IsNullOrWhiteSpace(configuredUrl))
         {
-            using var client = _httpClientFactory.CreateClient();
-            using var request = new HttpRequestMessage(HttpMethod.Post, syncUri);
+            candidateUrls.Add(configuredUrl.TrimEnd('/'));
+        }
 
-            var syncKey = _configuration[InternalApiDefaults.SyncKeyConfigurationKey];
-            if (string.IsNullOrWhiteSpace(syncKey))
+        candidateUrls.Add("http://catcafe-server");
+        candidateUrls.Add("http://server");
+        candidateUrls.Add("http://localhost");
+
+        var internalApiKey = _configuration["InternalAuth:ApiKey"];
+        var client = _httpClientFactory.CreateClient();
+        client.Timeout = TimeSpan.FromSeconds(5);
+
+        const int maxAttempts = 15;
+        for (var attempt = 1; attempt <= maxAttempts && !stoppingToken.IsCancellationRequested; attempt++)
+        {
+            foreach (var baseUrl in candidateUrls.Distinct(StringComparer.OrdinalIgnoreCase))
             {
-                _logger.LogWarning("{ConfigKey} is not configured; sync-cats request will be rejected by the server.", InternalApiDefaults.SyncKeyConfigurationKey);
-            }
-            else
-            {
-                request.Headers.Add(InternalApiDefaults.HeaderName, syncKey);
+                if (stoppingToken.IsCancellationRequested)
+                {
+                    return;
+                }
+
+                var syncUri = new Uri($"{baseUrl}/api/v1/cafe/sync-cats");
+                try
+                {
+                    using var request = new HttpRequestMessage(HttpMethod.Post, syncUri);
+                    if (!string.IsNullOrWhiteSpace(internalApiKey))
+                    {
+                        request.Headers.Add("X-Internal-Api-Key", internalApiKey);
+                    }
+
+                    using var response = await client.SendAsync(request, stoppingToken);
+                    if (response.IsSuccessStatusCode)
+                    {
+                        _logger.LogInformation("Successfully requested sync-cats from {SyncUri}", syncUri);
+                        return;
+                    }
+
+                    _logger.LogWarning("sync-cats request to {SyncUri} returned status {StatusCode}", syncUri, response.StatusCode);
+                }
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                {
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogDebug(ex, "Failed to reach sync-cats endpoint {SyncUri} on attempt {Attempt}", syncUri, attempt);
+                }
             }
 
-            using var response = await client.SendAsync(request, stoppingToken);
-
-            if (response.IsSuccessStatusCode)
+            try
             {
-                _logger.LogInformation("Successfully requested sync-cats from {SyncUri}", syncUri);
+                await Task.Delay(TimeSpan.FromSeconds(3), stoppingToken);
             }
-            else
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
-                _logger.LogWarning("sync-cats request to {SyncUri} returned status {StatusCode}", syncUri, response.StatusCode);
+                return;
             }
         }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-        {
-            // Остановка сервиса при завершении приложения.
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Failed to request sync-cats from {SyncUri} on startup", syncUri);
-        }
+
+        _logger.LogWarning("Failed to request sync-cats from server after {MaxAttempts} attempts", maxAttempts);
     }
 }
