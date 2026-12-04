@@ -506,3 +506,5 @@ deployments/k8s/.rendered/
 
 # design
 /apps/frontend/design/
+/CatCafeAPI_Audit_Report.md
+/CatCafeAPI_Team_Plan.md
