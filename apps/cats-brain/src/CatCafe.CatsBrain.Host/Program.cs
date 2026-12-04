@@ -2,10 +2,13 @@ using CatCafe.CatsBrain.Application;
 using CatCafe.CatsBrain.Application.Configuration;
 using CatCafe.CatsBrain.Host;
 using CatCafe.CatsBrain.Host.Configuration;
+using CatCafe.CatsBrain.Host.HealthChecks;
 using CatCafe.CatsBrain.Host.Logging;
 using CatCafe.CatsBrain.Infrastructure;
+using CatCafe.CatsBrain.Infrastructure.Configuration;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using OpenTelemetry.Resources;
@@ -77,13 +80,30 @@ builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddHostedService<SimulationHostedService>();
 builder.Services.AddHttpClient();
-builder.Services.AddHealthChecks();
+
+var healthChecksBuilder = builder.Services.AddHealthChecks();
+var rabbitMqOptions = builder.Configuration
+    .GetSection(RabbitMqOptions.SectionName)
+    .Get<RabbitMqOptions>() ?? new RabbitMqOptions();
+
+builder.Services.AddSingleton(_ => new RabbitMqHealthCheckConnectionProvider(
+    rabbitMqOptions.Host,
+    rabbitMqOptions.Port,
+    rabbitMqOptions.VirtualHost,
+    rabbitMqOptions.Username,
+    rabbitMqOptions.Password));
+
+healthChecksBuilder.AddRabbitMQ(
+    sp => sp.GetRequiredService<RabbitMqHealthCheckConnectionProvider>().GetConnectionAsync(),
+    name: "rabbitmq",
+    tags: new[] { "ready" },
+    timeout: TimeSpan.FromSeconds(5));
 
 var app = builder.Build();
 
 app.MapHealthChecks("/health/live", new HealthCheckOptions
 {
-    Predicate = check => check.Tags.Contains("live")
+    Predicate = _ => false
 });
 app.MapHealthChecks("/health/ready", new HealthCheckOptions
 {
