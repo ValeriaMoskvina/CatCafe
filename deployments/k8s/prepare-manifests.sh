@@ -80,11 +80,17 @@ compute_rabbitmq_hash() {
 
 RMQ_HASH="$(compute_rabbitmq_hash "$RABBITMQ_DEFAULT_PASS")"
 
+KUBECTL_BIN="${KUBECTL_BIN:-$(command -v kubectl || command -v kubectl.exe || true)}"
+if [ -z "$KUBECTL_BIN" ]; then
+    echo "kubectl is required to generate 01-secrets.yaml." >&2
+    exit 1
+fi
+
 rm -rf "$OUT_DIR"
 mkdir -p "$OUT_DIR"
 cp "$SCRIPT_DIR"/*.yaml "$OUT_DIR"/
 
-kubectl create secret generic catcafe-secrets \
+"$KUBECTL_BIN" create secret generic catcafe-secrets \
     --namespace=catcafe \
     --from-literal=POSTGRES_USER="$POSTGRES_USER" \
     --from-literal=POSTGRES_PASSWORD="$POSTGRES_PASSWORD" \
