@@ -132,21 +132,11 @@ public sealed class CrossServiceMessagingEndToEndTests
             -40,
             DateTimeOffset.UtcNow));
 
-        for (var attempt = 0; attempt < 3; attempt++)
-        {
-            try
-            {
-                using var scope = _env.ServerFactory.Services.CreateScope();
-                var db = scope.ServiceProvider.GetRequiredService<CatCafeDbContext>();
-                var dbCat = await db.Cats.FirstAsync(c => c.Id == cat.Id);
-                dbCat.UpdateState(new CatStateSnapshot(100, 80, 60));
-                await db.SaveChangesAsync();
-                break;
-            }
-            catch (DbUpdateConcurrencyException) when (attempt < 2)
-            {
-            }
-        }
+        await WaitUntilAsync(
+            () => stateEvents.Any(s => s.CatId == cat.Id && s.State.Hunger >= 50),
+            TimeSpan.FromSeconds(15));
+
+        stateEvents.Clear();
 
         var feedResponse = await client.PostAsync($"/api/v1/cats/{cat.Id}/feed", null);
         feedResponse.StatusCode.Should().Be(HttpStatusCode.OK);
