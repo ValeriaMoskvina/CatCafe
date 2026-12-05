@@ -156,6 +156,11 @@ public class CatCafeWebApplicationFactory : WebApplicationFactory<Program>, IAsy
 
         builder.ConfigureServices(services =>
         {
+            services.Configure<MassTransitHostOptions>(options =>
+            {
+                options.WaitUntilStarted = true;
+            });
+
             services.Configure<HealthCheckServiceOptions>(options =>
             {
                 var externalChecks = options.Registrations
