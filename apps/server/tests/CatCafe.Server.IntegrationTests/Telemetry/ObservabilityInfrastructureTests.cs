@@ -86,6 +86,38 @@ public class ObservabilityInfrastructureTests
         content.Should().Contain(":3000");
 
         content.Should().Contain("alert.rules.yml:/etc/prometheus/alert.rules.yml:ro");
+
+        // Fluent Bit log shipper service & fluentd driver
+        content.Should().Contain("catcafe-fluent-bit");
+        content.Should().Contain("fluent-bit.conf:/fluent-bit/etc/fluent-bit.conf:ro");
+        content.Should().Contain("driver: fluentd");
+        content.Should().Contain("tag: \"catcafe.server\"");
+        content.Should().Contain("tag: \"catcafe.cats-brain\"");
+        content.Should().Contain("tag: \"catcafe.cats-worker\"");
+    }
+
+    [Fact]
+    public void FluentBitConfig_ShouldParseJsonAndShipToElasticsearch()
+    {
+        var repoRoot = FindRepoRoot();
+        var fluentBitPath = Path.Combine(repoRoot, "deployments", "observability", "fluent-bit.conf");
+        var parsersPath = Path.Combine(repoRoot, "deployments", "observability", "parsers.conf");
+
+        File.Exists(fluentBitPath).Should().BeTrue("fluent-bit.conf should exist");
+        File.Exists(parsersPath).Should().BeTrue("parsers.conf should exist");
+
+        var fluentBitContent = File.ReadAllText(fluentBitPath);
+        fluentBitContent.Should().Contain("Port            24224");
+        fluentBitContent.Should().Contain("Parser          catcafe_json");
+        fluentBitContent.Should().Contain("Host            elasticsearch");
+        fluentBitContent.Should().Contain("Logstash_Prefix catcafe-logs");
+        fluentBitContent.Should().Contain("Suppress_Type_Name On");
+        fluentBitContent.Should().Contain("Replace_Dots    On");
+
+        var parsersContent = File.ReadAllText(parsersPath);
+        parsersContent.Should().Contain("Name        catcafe_json");
+        parsersContent.Should().Contain("Format      json");
+        parsersContent.Should().Contain("Time_Key    @timestamp");
     }
 
     [Fact]
