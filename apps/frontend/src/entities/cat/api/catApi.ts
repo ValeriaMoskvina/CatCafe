@@ -9,8 +9,10 @@ export interface CafeFoodBowl {
 }
 
 export interface CafeMapDto {
+  id?: string;
   width: number;
   height: number;
+  entrancePosition?: Vector2D;
   foodBowls?: CafeFoodBowl[];
 }
 

@@ -50,4 +50,35 @@ public class CatVitalsCreationTests
 
         Assert.Throws<ArgumentOutOfRangeException>(() => CatVitals.Create(catId, coefficients, now));
     }
+
+    [Fact]
+    public void Restore_WithValidVitals_ClampsAndInitializesCorrectly()
+    {
+        var catId = Guid.NewGuid();
+        var coefficients = CatCoefficients.Default;
+        var now = DateTimeOffset.UtcNow;
+
+        var cat = CatVitals.Restore(catId, coefficients, 120.0, -5.0, 42.0, now);
+
+        Assert.Equal(100.0, cat.Health);
+        Assert.Equal(0.0, cat.Hunger);
+        Assert.Equal(42.0, cat.Happiness);
+        Assert.True(cat.IsAlive);
+        Assert.Null(cat.DeathReason);
+        Assert.Null(cat.DiedAt);
+    }
+
+    [Fact]
+    public void Restore_WithZeroHealth_MarksCatDead()
+    {
+        var catId = Guid.NewGuid();
+        var now = DateTimeOffset.UtcNow;
+
+        var cat = CatVitals.Restore(catId, CatCoefficients.Default, 0.0, 80.0, 10.0, now);
+
+        Assert.Equal(0.0, cat.Health);
+        Assert.False(cat.IsAlive);
+        Assert.Equal(Domain.Enums.DeathReason.Starvation, cat.DeathReason);
+        Assert.Equal(now, cat.DiedAt);
+    }
 }

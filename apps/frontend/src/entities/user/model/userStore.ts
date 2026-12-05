@@ -7,6 +7,7 @@ interface UserState {
   refreshToken: string | null;
   isAuthenticated: boolean;
   setSession: (response: AuthResponse) => void;
+  setCurrentUser: (user: User) => void;
   setTokens: (accessToken: string, refreshToken?: string) => void;
   logout: () => void;
   initSessionFromStorage: () => void;
@@ -60,6 +61,16 @@ export const useUserStore = create<UserState>((set) => ({
       currentUser: { id: response.userId, username: response.username, email: response.email },
       isAuthenticated: true,
     });
+  },
+
+  setCurrentUser: (user: User) => {
+    localStorage.setItem('user_id', user.id);
+    localStorage.setItem('user_name', user.username);
+    if (user.email) {
+      localStorage.setItem('user_email', user.email);
+    }
+
+    set({ currentUser: user });
   },
 
   setTokens: (accessToken: string, refreshToken?: string) => {

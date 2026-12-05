@@ -92,4 +92,68 @@ public class HandleCatCreatedTests
 
         Assert.Equal(1, engine.TrackedCatsCount);
     }
+
+    [Fact]
+    public async Task HandleCatCreatedAsync_WithRestoredVitals_RestoresStatsWithoutReset()
+    {
+        var engine = new VitalsEngine(new DummyCatVitalsPublisher(), NullLogger<VitalsEngine>.Instance);
+        var catId = Guid.NewGuid();
+        var now = DateTimeOffset.UtcNow;
+        var @event = new CatCreatedIntegrationEvent(
+            Guid.NewGuid(),
+            catId,
+            Guid.NewGuid(),
+            "Снежок",
+            "Сиамский",
+            "Белый",
+            "Кот",
+            "Спокойный",
+            new CatCoefficientsDto(1.0f, 1.0f, 1.0f),
+            new PositionDto(10f, 10f),
+            now,
+            Health: 75,
+            Hunger: 40,
+            Happiness: 60,
+            DeathTime: now.AddMinutes(30)
+        );
+
+        await engine.HandleCatCreatedAsync(@event);
+
+        Assert.Equal(1, engine.TrackedCatsCount);
+        Assert.True(engine.TryGetCat(catId, out var vitals));
+        Assert.NotNull(vitals);
+        Assert.Equal(75.0, vitals.Health);
+        Assert.Equal(40.0, vitals.Hunger);
+        Assert.Equal(60.0, vitals.Happiness);
+    }
+
+    [Fact]
+    public async Task HandleCatCreatedAsync_WithAlreadyDeadCat_DoesNotTrackCat()
+    {
+        var engine = new VitalsEngine(new DummyCatVitalsPublisher(), NullLogger<VitalsEngine>.Instance);
+        var catId = Guid.NewGuid();
+        var now = DateTimeOffset.UtcNow;
+        var @event = new CatCreatedIntegrationEvent(
+            Guid.NewGuid(),
+            catId,
+            Guid.NewGuid(),
+            "Призрак",
+            "Дворовый",
+            "Чёрный",
+            "Кот",
+            "Спокойный",
+            new CatCoefficientsDto(1.0f, 1.0f, 1.0f),
+            new PositionDto(10f, 10f),
+            now,
+            Health: 0,
+            Hunger: 100,
+            Happiness: 0,
+            DeathTime: now.AddMinutes(-5)
+        );
+
+        await engine.HandleCatCreatedAsync(@event);
+
+        Assert.Equal(0, engine.TrackedCatsCount);
+        Assert.False(engine.TryGetCat(catId, out _));
+    }
 }
