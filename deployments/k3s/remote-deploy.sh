@@ -12,6 +12,8 @@ on_error() {
     "${K3S_KUBECTL[@]}" -n catcafe logs deployment/catcafe-server --tail=100 || true
     "${K3S_KUBECTL[@]}" -n catcafe logs deployment/postgres --tail=100 || true
     "${K3S_KUBECTL[@]}" -n catcafe logs deployment/rabbitmq --tail=100 || true
+    "${K3S_KUBECTL[@]}" -n catcafe logs deployment/kibana --tail=50 || true
+    "${K3S_KUBECTL[@]}" -n catcafe logs deployment/elasticsearch --tail=50 || true
 }
 trap on_error ERR
 
