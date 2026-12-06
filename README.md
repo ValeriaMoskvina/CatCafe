@@ -133,7 +133,7 @@ CatCafeAPI/
 ├── deployments/
 │   ├── docker-compose.yml      # Полный локальный стек (приложения + БД + брокер + мониторинг + ELK)
 │   ├── grafana/                # Provisioning datasources и JSON-дашбордов Grafana
-│   ├── observability/          # Конфигурации OTel Collector, Prometheus и правил алертов
+│   ├── observability/          # Конфигурации OTel Collector, Prometheus, Fluent Bit и правил алертов
 │   ├── rabbitmq/               # rabbitmq.conf, enabled_plugins, definitions.json (топология и DLQ)
 │   ├── k8s/                    # Манифесты Kubernetes (00..16-*.yaml + kustomization.yaml)
 │   └── k3s/                    # Скрипты автоматического развёртывания в k3s (Яндекс Облако)
@@ -410,7 +410,7 @@ erDiagram
 ### 7.1 Структурированное логирование (Serilog → JSON stdout & ELK)
 - Все три микросервиса (`catcafe-server`, `catcafe-cats-brain`, `catcafe-cats-worker`) используют **Serilog** с кастомным JSON-форматтером `CatCafeJsonFormatter`, выводящим однострочный JSON в `stdout`.
 - Каждая запись обогащается полями `timestamp`, `level`, `service`, `version`, `environment`, `message`, `traceId`, `spanId` и `correlationId` (извлекается или генерируется в `CorrelationIdMiddleware` через заголовок `X-Correlation-ID` и пробрасывается в `Activity.Baggage`).
-- В `deployments/docker-compose.yml` развёрнуты **Elasticsearch 8.16.1** (`:9200`) и **Kibana 8.16.1** (`:5601`), а в Kubernetes (`deployments/k8s/17-elasticsearch.yaml`, `18-kibana.yaml`, `19-fluent-bit.yaml`) дополнительно запускается DaemonSet **Fluent Bit** (`Parser cri`, `Merge_Log On`, `Suppress_Type_Name On`), собирающий JSON-логи контейнеров из `/var/log/containers/*_catcafe_*.log` в Elasticsearch и доступный через Ingress `/kibana`.
+- В `deployments/docker-compose.yml` развёрнуты **Elasticsearch 8.16.1** (`:9200`), **Kibana 8.16.1** (`:5601`) и **Fluent Bit** (`deployments/observability/fluent-bit.conf`), собирающий JSON-логи контейнеров с тегом `catcafe/*` в индекс `catcafe-logs-*`; в Kubernetes (`deployments/k8s/17-elasticsearch.yaml`, `18-kibana.yaml`, `19-fluent-bit.yaml`) дополнительно запускается DaemonSet **Fluent Bit** (`Parser cri`, `Merge_Log On`, `Suppress_Type_Name On`), собирающий JSON-логи контейнеров из `/var/log/containers/*_catcafe_*.log` в Elasticsearch и доступный через Ingress `/kibana`.
 
 ### 7.2 Метрики (Prometheus + Grafana)
 Каждый микросервис публикует эндпоинт `/metrics` (`prometheus-net`), а Prometheus (`deployments/observability/prometheus.yml` и `deployments/k8s/11-observability-config.yaml`) опрашивает каждые 5 секунд 7 групп целей: `catcafe-server`, `cats-brain`, `cats-worker`, `rabbitmq (:15692)`, `postgres-exporter (:9187)`, `otel-collector (:8889)` и `prometheus (:9090)`.
