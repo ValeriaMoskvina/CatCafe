@@ -1,8 +1,16 @@
+x-logging: &catcafe-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+    tag: "catcafe/{{.Name}}"
+
 services:
   rabbitmq:
     image: rabbitmq:3.13-management-alpine
     container_name: catcafe-rabbitmq
     restart: unless-stopped
+    logging: *catcafe-logging
     ports:
       - "5672:5672"
       - "15672:15672"
@@ -30,6 +38,7 @@ services:
     image: postgres:16-alpine
     container_name: catcafe-postgres
     restart: unless-stopped
+    logging: *catcafe-logging
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-catcafe}
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
@@ -72,6 +81,7 @@ services:
       dockerfile: apps/server/Dockerfile
     container_name: catcafe-server
     restart: unless-stopped
+    logging: *catcafe-logging
     ports:
       - "${SERVER_PORT:-8080}:80"
     environment:
@@ -114,6 +124,7 @@ services:
       dockerfile: apps/cats-brain/Dockerfile
     container_name: catcafe-cats-brain
     restart: unless-stopped
+    logging: *catcafe-logging
     environment:
       - DOTNET_ENVIRONMENT=${DOTNET_ENVIRONMENT:-Development}
       - RabbitMq__HostName=rabbitmq
@@ -150,6 +161,7 @@ services:
       dockerfile: apps/cats-worker/Dockerfile
     container_name: catcafe-cats-worker
     restart: unless-stopped
+    logging: *catcafe-logging
     environment:
       - DOTNET_ENVIRONMENT=${DOTNET_ENVIRONMENT:-Development}
       - RabbitMq__HostName=rabbitmq
@@ -185,6 +197,7 @@ services:
         - VITE_MAX_CATS_PER_USER=${CATS_MAX_ALLOWED_PER_USER:-3}
     container_name: catcafe-frontend
     restart: unless-stopped
+    logging: *catcafe-logging
     ports:
       - "${FRONTEND_PORT:-3000}:80"
     depends_on:
@@ -336,6 +349,26 @@ services:
     networks:
       - catcafe-net
 
+  fluent-bit:
+    image: fluent/fluent-bit:3.2.2
+    container_name: catcafe-fluent-bit
+    restart: unless-stopped
+    user: "0:0"
+    volumes:
+      - ./observability/fluent-bit.conf:/fluent-bit/etc/fluent-bit.conf:ro
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - fluent-bit-state:/fluent-bit/state
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          cpus: '0.2'
+          memory: 192M
+    networks:
+      - catcafe-net
+
 networks:
   catcafe-net:
     driver: bridge
@@ -346,3 +379,4 @@ volumes:
   prometheus-data:
   elasticsearch-data:
   grafana-data:
+  fluent-bit-state:
