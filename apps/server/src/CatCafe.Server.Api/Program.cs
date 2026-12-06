@@ -275,6 +275,24 @@ builder.Services.AddInfrastructure(builder.Configuration);
 var app = builder.Build();
 
 app.UseMiddleware<CorrelationIdMiddleware>();
+app.UseSerilogRequestLogging(options =>
+{
+    options.GetLevel = (httpContext, _, ex) =>
+    {
+        if (ex != null || httpContext.Response.StatusCode >= 500)
+        {
+            return LogEventLevel.Error;
+        }
+
+        var path = httpContext.Request.Path;
+        if (path.StartsWithSegments("/health") || path.StartsWithSegments("/metrics"))
+        {
+            return LogEventLevel.Debug;
+        }
+
+        return LogEventLevel.Information;
+    };
+});
 app.UseMiddleware<HttpMetricsMiddleware>();
 app.UseExceptionHandler();
 app.UseStatusCodePages();

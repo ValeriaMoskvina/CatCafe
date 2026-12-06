@@ -187,15 +187,13 @@ public class OutboxProcessorBackgroundService : BackgroundService
                 for (var i = 0; i < messages.Count; i++)
                 {
                     var message = messages[i];
-                    ActivityLink[] links = !string.IsNullOrEmpty(message.TraceParent) && ActivityContext.TryParse(message.TraceParent, message.TraceState, out var parentContext)
-                        ? [new ActivityLink(parentContext)]
-                        : [];
+                    var hasParentContext = !string.IsNullOrEmpty(message.TraceParent)
+                        && ActivityContext.TryParse(message.TraceParent, message.TraceState, out var parentContext);
 
                     using var activity = OutboxSource.StartActivity(
                         $"Outbox.Publish {message.Type}",
                         ActivityKind.Producer,
-                        default(ActivityContext),
-                        links: links);
+                        hasParentContext ? parentContext : default(ActivityContext));
 
                     if (activity != null)
                     {
@@ -206,8 +204,13 @@ public class OutboxProcessorBackgroundService : BackgroundService
                         if (!string.IsNullOrEmpty(message.CorrelationId))
                         {
                             activity.SetTag("correlation_id", message.CorrelationId);
+                            activity.SetBaggage("correlation_id", message.CorrelationId);
                         }
                     }
+
+                    using var correlationScope = !string.IsNullOrEmpty(message.CorrelationId)
+                        ? _logger.BeginScope(new Dictionary<string, object> { ["CorrelationId"] = message.CorrelationId })
+                        : null;
 
                     try
                     {
