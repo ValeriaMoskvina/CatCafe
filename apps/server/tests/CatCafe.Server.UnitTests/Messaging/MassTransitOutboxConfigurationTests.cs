@@ -6,6 +6,7 @@ using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace CatCafe.Server.UnitTests.Messaging;
 
@@ -55,5 +56,26 @@ public class MassTransitOutboxConfigurationTests
         serviceProvider.GetService<CatStateUpdatedConsumer>().Should().NotBeNull();
         serviceProvider.GetService<CatDiedConsumer>().Should().NotBeNull();
         serviceProvider.GetService<IBusControl>().Should().NotBeNull();
+    }
+
+    [Fact]
+    public void AddInfrastructure_WhenRabbitMqCredentialsMissing_FailsOptionsValidation()
+    {
+        var services = new ServiceCollection();
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:DefaultConnection"] = "Host=localhost;Database=catcafe_di_test;Username=postgres;Password=postgres",
+                ["RabbitMq:HostName"] = "localhost"
+            })
+            .Build();
+
+        services.AddLogging();
+        services.AddInfrastructure(configuration);
+
+        using var serviceProvider = services.BuildServiceProvider();
+        var act = () => serviceProvider.GetRequiredService<IOptions<CatCafe.Server.Infrastructure.Configuration.RabbitMqOptions>>().Value;
+
+        act.Should().Throw<OptionsValidationException>();
     }
 }

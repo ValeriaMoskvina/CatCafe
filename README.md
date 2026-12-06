@@ -178,6 +178,8 @@ cp .env.example .env
 | `FEATURE_FAST_CAT_SPEED` / `FEATURE_FAST_CAT_SPEED_MULTIPLIER` | `false` / `2.0` | Множитель скорости передвижения котов в `cats-brain` |
 | `PROMETHEUS_PORT` / `GRAFANA_PORT` / `JAEGER_UI_PORT` / `KIBANA_PORT` | `9090` / `3001` / `16686` / `5601` | Порты панелей наблюдаемости |
 
+> Секреты (`ConnectionStrings__DefaultConnection`, `RabbitMq__UserName`, `RabbitMq__Password`, `Jwt__SecretKey` ≥ 32 байт, `InternalAuth__ApiKey`) не хранятся в `appsettings.json` / `appsettings.Development.json` и проверяются на старте сервисов. При запуске через Docker Compose они передаются автоматически из `.env`; при локальном запуске через `dotnet run` задайте их через переменные окружения или `dotnet user-secrets`.
+
 ### Шаг 2. Запуск всего стека
 
 С использованием `docker compose`:
