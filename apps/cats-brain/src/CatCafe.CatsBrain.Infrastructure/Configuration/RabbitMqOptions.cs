@@ -16,7 +16,7 @@ public class RabbitMqOptions
 
     public int Port { get; init; } = 5672;
 
-    public string Username { get; init; } = "catcafe";
+    public string Username { get; init; } = string.Empty;
 
     public string UserName
     {
@@ -24,7 +24,7 @@ public class RabbitMqOptions
         init => Username = value;
     }
 
-    public string Password { get; init; } = "catcafe_pass";
+    public string Password { get; init; } = string.Empty;
 
     public string ExchangeName { get; init; } = "catcafe.events";
 

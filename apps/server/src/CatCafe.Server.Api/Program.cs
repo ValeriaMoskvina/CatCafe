@@ -128,11 +128,9 @@ builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationSc
             configuredKey = configuration["Jwt:Key"];
         }
 
-        var jwtKey = !string.IsNullOrWhiteSpace(configuredKey)
+        var jwtKey = !string.IsNullOrWhiteSpace(configuredKey) && Encoding.UTF8.GetByteCount(configuredKey) >= 32
             ? configuredKey
-            : (environment.IsDevelopment()
-                ? "CatCafeSuperSecretKeyForJwtSigning1234567890!"
-                : throw new InvalidOperationException("Ключ JWT не сконфигурирован в настройках окружения."));
+            : throw new InvalidOperationException("Ключ JWT (Jwt:SecretKey) не сконфигурирован в настройках окружения или короче 32 байт.");
 
         var jwtIssuer = configuration["Jwt:Issuer"] ?? "CatCafeServer";
         var jwtAudience = configuration["Jwt:Audience"] ?? "CatCafeClient";
@@ -239,6 +237,12 @@ builder.Services.Configure<CatOptions>(builder.Configuration.GetSection(CatOptio
 builder.Services.Configure<FeatureFlagsOptions>(builder.Configuration.GetSection(FeatureFlagsOptions.SectionName));
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
+
+var startupJwtKey = builder.Configuration["Jwt:SecretKey"] ?? builder.Configuration["Jwt:Key"];
+if (string.IsNullOrWhiteSpace(startupJwtKey) || Encoding.UTF8.GetByteCount(startupJwtKey) < 32)
+{
+    throw new InvalidOperationException("Ключ JWT (Jwt:SecretKey) не сконфигурирован в настройках окружения или короче 32 байт.");
+}
 
 var app = builder.Build();
 

@@ -12,15 +12,20 @@ public class TokenService : ITokenService
     private readonly string _audience;
     private readonly int _accessTokenLifetimeMinutes;
 
-    public TokenService(IConfiguration? configuration = null)
+    public TokenService(IConfiguration configuration)
     {
-        var secret = configuration?["Jwt:SecretKey"]
-                  ?? configuration?["Jwt:Key"]
-                  ?? "CatCafeSuperSecretKeyForJwtSigning1234567890!";
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        var secret = configuration["Jwt:SecretKey"] ?? configuration["Jwt:Key"];
+        if (string.IsNullOrWhiteSpace(secret) || Encoding.UTF8.GetByteCount(secret) < 32)
+        {
+            throw new InvalidOperationException("Ключ JWT (Jwt:SecretKey) не сконфигурирован в настройках окружения или короче 32 байт.");
+        }
+
         _secretKey = Encoding.UTF8.GetBytes(secret);
-        _issuer = configuration?["Jwt:Issuer"] ?? "CatCafeServer";
-        _audience = configuration?["Jwt:Audience"] ?? "CatCafeClient";
-        _accessTokenLifetimeMinutes = int.TryParse(configuration?["Jwt:AccessTokenLifetimeMinutes"], out var minutes)
+        _issuer = configuration["Jwt:Issuer"] ?? "CatCafeServer";
+        _audience = configuration["Jwt:Audience"] ?? "CatCafeClient";
+        _accessTokenLifetimeMinutes = int.TryParse(configuration["Jwt:AccessTokenLifetimeMinutes"], out var minutes)
             ? minutes
             : 60;
     }

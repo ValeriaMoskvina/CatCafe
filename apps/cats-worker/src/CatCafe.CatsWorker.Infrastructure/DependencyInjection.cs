@@ -17,7 +17,12 @@ public static class DependencyInjection
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
         var rabbitSection = configuration.GetSection(RabbitMqOptions.SectionName);
-        services.Configure<RabbitMqOptions>(rabbitSection);
+        services.AddOptions<RabbitMqOptions>()
+            .Bind(rabbitSection)
+            .Validate(
+                o => !string.IsNullOrWhiteSpace(o.Username) && !string.IsNullOrWhiteSpace(o.Password),
+                "RabbitMq:UserName and RabbitMq:Password must be configured.")
+            .ValidateOnStart();
         services.Configure<VitalsEngineOptions>(configuration.GetSection(VitalsEngineOptions.SectionName));
 
         services.AddMassTransit(busConfig =>
