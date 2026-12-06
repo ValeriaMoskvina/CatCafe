@@ -8,6 +8,7 @@ $repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot ".."))
 $composePath = [System.IO.Path]::Combine($repoRoot, "deployments", "docker-compose.yml")
 $promPath = [System.IO.Path]::Combine($repoRoot, "deployments", "observability", "prometheus.yml")
 $otelPath = [System.IO.Path]::Combine($repoRoot, "deployments", "observability", "otel-collector-config.yml")
+$fluentBitPath = [System.IO.Path]::Combine($repoRoot, "deployments", "observability", "fluent-bit.conf")
 $rmqConfPath = [System.IO.Path]::Combine($repoRoot, "deployments", "rabbitmq", "rabbitmq.conf")
 $rmqPluginsPath = [System.IO.Path]::Combine($repoRoot, "deployments", "rabbitmq", "enabled_plugins")
 
@@ -25,6 +26,7 @@ function Assert-Check($name, $condition, $details) {
 Assert-Check "docker-compose.yml exists" (Test-Path $composePath) "File not found: $composePath"
 Assert-Check "prometheus.yml exists" (Test-Path $promPath) "File not found: $promPath"
 Assert-Check "otel-collector-config.yml exists" (Test-Path $otelPath) "File not found: $otelPath"
+Assert-Check "fluent-bit.conf exists" (Test-Path $fluentBitPath) "File not found: $fluentBitPath"
 Assert-Check "rabbitmq.conf exists" (Test-Path $rmqConfPath) "File not found: $rmqConfPath"
 Assert-Check "enabled_plugins exists" (Test-Path $rmqPluginsPath) "File not found: $rmqPluginsPath"
 
@@ -44,6 +46,10 @@ Assert-Check "otel-collector has OTLP gRPC receiver (4317)" ($otelConfig -match 
 Assert-Check "otel-collector has OTLP HTTP receiver (4318)" ($otelConfig -match "0\.0\.0\.0:4318") "Missing OTLP HTTP endpoint"
 Assert-Check "otel-collector has Jaeger exporter (jaeger:4317)" ($otelConfig -match "jaeger:4317") "Missing Jaeger exporter endpoint"
 Assert-Check "otel-collector has Prometheus exporter (8889)" ($otelConfig -match "0\.0\.0\.0:8889") "Missing Prometheus exporter endpoint"
+
+$fluentBitConfig = Get-Content $fluentBitPath -Raw
+Assert-Check "fluent-bit.conf targets elasticsearch:9200" ($fluentBitConfig -match "Host\s+elasticsearch" -and $fluentBitConfig -match "Port\s+9200") "Missing elasticsearch:9200 output"
+Assert-Check "fluent-bit.conf writes to catcafe-logs index prefix" ($fluentBitConfig -match "Logstash_Prefix\s+catcafe-logs") "Missing Logstash_Prefix catcafe-logs"
 
 try {
     $tempOut = [System.IO.Path]::GetTempFileName()
@@ -74,6 +80,7 @@ try {
     Assert-Check "Compose exposes Elasticsearch on :9200" ($composeOutput -match "9200") "Elasticsearch port 9200 missing"
     Assert-Check "Compose has kibana service" ($composeOutput -match "catcafe-kibana") "kibana container missing"
     Assert-Check "Compose exposes Kibana on :5601" ($composeOutput -match "5601") "Kibana port 5601 missing"
+    Assert-Check "Compose has fluent-bit service" ($composeOutput -match "catcafe-fluent-bit") "fluent-bit container missing"
     Assert-Check "Compose exposes RabbitMQ prometheus port :15692" ($composeOutput -match "15692") "RabbitMQ port 15692 missing"
     Assert-Check "Compose defines prometheus-data volume" ($composeOutput -match "prometheus-data") "prometheus-data volume missing"
     Assert-Check "Compose defines elasticsearch-data volume" ($composeOutput -match "elasticsearch-data") "elasticsearch-data volume missing"
