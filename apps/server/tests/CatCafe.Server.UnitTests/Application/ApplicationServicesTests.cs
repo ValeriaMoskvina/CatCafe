@@ -17,6 +17,7 @@ using CatCafe.Server.Domain.Maps.Repositories;
 using CatCafe.Server.Domain.Users;
 using CatCafe.Server.Domain.Users.Errors;
 using CatCafe.Server.Domain.Users.Repositories;
+using Microsoft.Extensions.Configuration;
 
 namespace CatCafe.Server.UnitTests.Application;
 
@@ -134,7 +135,13 @@ public class ApplicationServicesTests
     private readonly FakeMapRepository _mapRepo = new();
     private readonly FakeUnitOfWork _uow = new();
     private readonly IPasswordHasher _hasher = new PasswordHasher();
-    private readonly ITokenService _tokenService = new TokenService();
+    private readonly ITokenService _tokenService = new TokenService(
+        new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Jwt:SecretKey"] = "UnitTestJwtSigningSecretKeyMinimum32Bytes!"
+            })
+            .Build());
     private readonly ICatCreationDomainService _catCreationService = new CatCreationDomainService();
 
     [Fact]

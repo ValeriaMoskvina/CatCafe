@@ -6,6 +6,7 @@ using CatCafe.Server.Domain.Users;
 using CatCafe.Server.Domain.Users.Errors;
 using CatCafe.Server.Domain.Users.Repositories;
 using FluentAssertions;
+using Microsoft.Extensions.Configuration;
 using Xunit;
 
 namespace CatCafe.Server.UnitTests.Application;
@@ -53,7 +54,13 @@ public class RefreshTokenServiceTests
     private readonly FakeRefreshTokenRepository _refreshTokenRepo = new();
     private readonly FakeUnitOfWork _uow = new();
     private readonly IPasswordHasher _hasher = new PasswordHasher();
-    private readonly ITokenService _tokenService = new TokenService();
+    private readonly ITokenService _tokenService = new TokenService(
+        new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Jwt:SecretKey"] = "UnitTestJwtSigningSecretKeyMinimum32Bytes!"
+            })
+            .Build());
 
     private UserService CreateService() =>
         new(_userRepo, _uow, _hasher, _tokenService, _refreshTokenRepo);
@@ -168,5 +175,24 @@ public class RefreshTokenServiceTests
         var refreshResult = await service.RefreshTokenAsync(rawToken);
         refreshResult.IsFailure.Should().BeTrue();
         refreshResult.Error.Code.Should().Be(UserErrors.InvalidRefreshToken.Code);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("too-short-secret")]
+    public void TokenService_WhenSecretMissingOrTooShort_ThrowsInvalidOperationException(string? secret)
+    {
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Jwt:SecretKey"] = secret
+            })
+            .Build();
+
+        var act = () => new TokenService(config);
+
+        act.Should().Throw<InvalidOperationException>();
     }
 }

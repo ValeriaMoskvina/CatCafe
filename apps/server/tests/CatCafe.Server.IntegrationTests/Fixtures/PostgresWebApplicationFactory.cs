@@ -67,6 +67,8 @@ public sealed class PostgresWebApplicationFactory : WebApplicationFactory<Progra
         builder.UseSetting("Jwt:SecretKey", "CatCafeSuperSecretKeyForJwtSigning1234567890!");
         builder.UseSetting("Jwt:Issuer", "CatCafeServer");
         builder.UseSetting("Jwt:Audience", "CatCafeClient");
+        builder.UseSetting("RabbitMq:UserName", "test_rmq");
+        builder.UseSetting("RabbitMq:Password", "test_rmq");
 
         builder.ConfigureAppConfiguration((_, config) =>
         {
@@ -75,7 +77,9 @@ public sealed class PostgresWebApplicationFactory : WebApplicationFactory<Progra
                 ["ConnectionStrings:DefaultConnection"] = _connectionString,
                 ["Jwt:SecretKey"] = "CatCafeSuperSecretKeyForJwtSigning1234567890!",
                 ["Jwt:Issuer"] = "CatCafeServer",
-                ["Jwt:Audience"] = "CatCafeClient"
+                ["Jwt:Audience"] = "CatCafeClient",
+                ["RabbitMq:UserName"] = "test_rmq",
+                ["RabbitMq:Password"] = "test_rmq"
             });
         });
 
