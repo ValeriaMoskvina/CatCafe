@@ -113,9 +113,14 @@ if [ "$existing_deploy" -eq 1 ]; then
             "${K3S_KUBECTL[@]}" -n catcafe exec deployment/postgres -- env PGPASSWORD="$pg_auth_pass" psql -v ON_ERROR_STOP=1 -U "$pg_auth_user" -d "$pg_db" -c "REASSIGN OWNED BY \"$old_pg_user\" TO \"$pg_user\";" >/dev/null 2>&1 || true
         fi
 
+        if [ "$pg_user" != "postgres" ]; then
+            "${K3S_KUBECTL[@]}" -n catcafe exec deployment/postgres -- env PGPASSWORD="$pg_auth_pass" psql -v ON_ERROR_STOP=1 -U "$pg_auth_user" -d postgres -c "ALTER ROLE postgres WITH PASSWORD '$pg_pass';" >/dev/null 2>&1 || true
+        fi
+
         "${K3S_KUBECTL[@]}" -n catcafe exec deployment/postgres -- env PGPASSWORD="$pg_pass" psql -v ON_ERROR_STOP=1 -U "$pg_user" -d "$pg_db" -c "SELECT 1;" >/dev/null
     fi
 
+    "${K3S_KUBECTL[@]}" -n catcafe exec deployment/rabbitmq -- rabbitmqctl await_startup >/dev/null
     "${K3S_KUBECTL[@]}" -n catcafe exec deployment/rabbitmq -- rabbitmqctl change_password "$rmq_user" "$rmq_pass" >/dev/null 2>&1 || true
     "${K3S_KUBECTL[@]}" -n catcafe exec deployment/rabbitmq -- rabbitmqctl authenticate_user "$rmq_user" "$rmq_pass" >/dev/null
     if [ -n "$old_rmq_user" ] && [ "$old_rmq_user" != "$rmq_user" ]; then

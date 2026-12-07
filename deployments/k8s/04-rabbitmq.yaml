@@ -308,7 +308,7 @@ spec:
               command:
                 - rabbitmq-diagnostics
                 - -q
-                - ping
+                - check_running
             initialDelaySeconds: 15
             periodSeconds: 5
             timeoutSeconds: 5
