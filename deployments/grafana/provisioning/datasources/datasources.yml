@@ -16,6 +16,7 @@ datasources:
 
   - name: Elasticsearch
     type: elasticsearch
+    uid: P31C819B24CF3C3C7
     access: proxy
     url: http://elasticsearch:9200
     jsonData:
