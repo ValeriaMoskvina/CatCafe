@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using RabbitMQ.Client;
 using Testcontainers.PostgreSql;
 using Testcontainers.RabbitMq;
@@ -150,6 +151,26 @@ public class CatCafeWebApplicationFactory : WebApplicationFactory<Program>, IAsy
                 ["Jwt:Issuer"] = "CatCafeServer",
                 ["Jwt:Audience"] = "CatCafeClient",
                 ["InternalAuth:ApiKey"] = "test-internal-sync-key"
+            });
+        });
+
+        builder.ConfigureServices(services =>
+        {
+            services.Configure<MassTransitHostOptions>(options =>
+            {
+                options.WaitUntilStarted = true;
+            });
+
+            services.Configure<HealthCheckServiceOptions>(options =>
+            {
+                var externalChecks = options.Registrations
+                    .Where(r => r.Name is "postgresql" or "rabbitmq")
+                    .ToList();
+
+                foreach (var check in externalChecks)
+                {
+                    options.Registrations.Remove(check);
+                }
             });
         });
     }

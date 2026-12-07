@@ -2,6 +2,7 @@ using System.Text;
 using CatCafe.Contracts;
 using CatCafe.Server.Api.Common;
 using CatCafe.Server.Api.Filters;
+using CatCafe.Server.Api.HealthChecks;
 using CatCafe.Server.Api.Logging;
 using CatCafe.Server.Api.Middleware;
 using CatCafe.Server.Application;
@@ -14,6 +15,7 @@ using CatCafe.Server.Infrastructure.Persistence;
 using CatCafe.Server.Infrastructure.Persistence.Outbox;
 using MassTransit;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
@@ -96,7 +98,36 @@ builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddProblemDetails();
 builder.Services.AddSignalR();
-builder.Services.AddHealthChecks();
+
+var healthChecksBuilder = builder.Services.AddHealthChecks();
+var dbConnectionString = builder.Configuration.GetConnectionString("DefaultConnection")
+    ?? builder.Configuration.GetConnectionString("Postgres");
+
+if (!string.IsNullOrWhiteSpace(dbConnectionString))
+{
+    healthChecksBuilder.AddNpgSql(
+        dbConnectionString,
+        name: "postgresql",
+        tags: new[] { "ready" },
+        timeout: TimeSpan.FromSeconds(5));
+}
+
+var rabbitMqOptions = builder.Configuration
+    .GetSection(RabbitMqOptions.SectionName)
+    .Get<RabbitMqOptions>() ?? new RabbitMqOptions();
+
+builder.Services.AddSingleton(_ => new RabbitMqHealthCheckConnectionProvider(
+    rabbitMqOptions.HostName,
+    rabbitMqOptions.Port,
+    rabbitMqOptions.VirtualHost,
+    rabbitMqOptions.UserName,
+    rabbitMqOptions.Password));
+
+healthChecksBuilder.AddRabbitMQ(
+    sp => sp.GetRequiredService<RabbitMqHealthCheckConnectionProvider>().GetConnectionAsync(),
+    name: "rabbitmq",
+    tags: new[] { "ready" },
+    timeout: TimeSpan.FromSeconds(5));
 
 var corsOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
     ?? new[] { "http://localhost:3000", "http://localhost:5173", "http://127.0.0.1:3000", "http://127.0.0.1:5173" };
@@ -247,6 +278,24 @@ if (string.IsNullOrWhiteSpace(startupJwtKey) || Encoding.UTF8.GetByteCount(start
 var app = builder.Build();
 
 app.UseMiddleware<CorrelationIdMiddleware>();
+app.UseSerilogRequestLogging(options =>
+{
+    options.GetLevel = (httpContext, _, ex) =>
+    {
+        if (ex != null || httpContext.Response.StatusCode >= 500)
+        {
+            return LogEventLevel.Error;
+        }
+
+        var path = httpContext.Request.Path;
+        if (path.StartsWithSegments("/health") || path.StartsWithSegments("/metrics"))
+        {
+            return LogEventLevel.Debug;
+        }
+
+        return LogEventLevel.Information;
+    };
+});
 app.UseMiddleware<HttpMetricsMiddleware>();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
@@ -280,11 +329,11 @@ app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
 
-app.MapHealthChecks("/health/live", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
+app.MapHealthChecks("/health/live", new HealthCheckOptions
 {
-    Predicate = check => check.Tags.Contains("live")
+    Predicate = _ => false
 });
-app.MapHealthChecks("/health/ready", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
+app.MapHealthChecks("/health/ready", new HealthCheckOptions
 {
     Predicate = check => check.Tags.Contains("ready")
 });
