@@ -36,17 +36,96 @@ if ! "${K3S_KUBECTL[@]}" -n catcafe get deployment catcafe-server >/dev/null 2>&
     existing_deploy=0
 fi
 
+old_pg_user=""
+old_pg_pass=""
+old_pg_db=""
+old_rmq_user=""
+old_grafana_user=""
+if [ "$existing_deploy" -eq 1 ]; then
+    old_pg_user=$("${K3S_KUBECTL[@]}" -n catcafe get secret catcafe-secrets -o jsonpath='{.data.POSTGRES_USER}' 2>/dev/null | base64 -d || true)
+    old_pg_pass=$("${K3S_KUBECTL[@]}" -n catcafe get secret catcafe-secrets -o jsonpath='{.data.POSTGRES_PASSWORD}' 2>/dev/null | base64 -d || true)
+    old_pg_db=$("${K3S_KUBECTL[@]}" -n catcafe get secret catcafe-secrets -o jsonpath='{.data.POSTGRES_DB}' 2>/dev/null | base64 -d || true)
+    old_rmq_user=$("${K3S_KUBECTL[@]}" -n catcafe get secret catcafe-secrets -o jsonpath='{.data.RABBITMQ_DEFAULT_USER}' 2>/dev/null | base64 -d || true)
+    old_grafana_user=$("${K3S_KUBECTL[@]}" -n catcafe get secret catcafe-secrets -o jsonpath='{.data.GRAFANA_ADMIN_USER}' 2>/dev/null | base64 -d || true)
+fi
+
 "${K3S_KUBECTL[@]}" apply -k "$DEPLOY_DIR/deployments/k8s"
+
+if [ "$existing_deploy" -eq 1 ]; then
+    "${K3S_KUBECTL[@]}" -n catcafe rollout restart deployment/postgres deployment/rabbitmq || true
+fi
 
 echo "==> [3/3] Waiting for workloads to become ready..."
 for workload in postgres rabbitmq; do
     "${K3S_KUBECTL[@]}" -n catcafe rollout status "deployment/$workload" --timeout=180s
 done
 
+pg_user=$("${K3S_KUBECTL[@]}" -n catcafe get secret catcafe-secrets -o jsonpath='{.data.POSTGRES_USER}' | base64 -d)
+pg_pass=$("${K3S_KUBECTL[@]}" -n catcafe get secret catcafe-secrets -o jsonpath='{.data.POSTGRES_PASSWORD}' | base64 -d)
+pg_db=$("${K3S_KUBECTL[@]}" -n catcafe get secret catcafe-secrets -o jsonpath='{.data.POSTGRES_DB}' | base64 -d)
+rmq_user=$("${K3S_KUBECTL[@]}" -n catcafe get secret catcafe-secrets -o jsonpath='{.data.RABBITMQ_DEFAULT_USER}' | base64 -d)
+rmq_pass=$("${K3S_KUBECTL[@]}" -n catcafe get secret catcafe-secrets -o jsonpath='{.data.RABBITMQ_DEFAULT_PASS}' | base64 -d)
+grafana_user=$("${K3S_KUBECTL[@]}" -n catcafe get secret catcafe-secrets -o jsonpath='{.data.GRAFANA_ADMIN_USER}' | base64 -d)
+grafana_pass=$("${K3S_KUBECTL[@]}" -n catcafe get secret catcafe-secrets -o jsonpath='{.data.GRAFANA_ADMIN_PASSWORD}' | base64 -d)
+
 if [ "$existing_deploy" -eq 1 ]; then
-    pg_user=$("${K3S_KUBECTL[@]}" -n catcafe get secret catcafe-secrets -o jsonpath='{.data.POSTGRES_USER}' | base64 -d)
-    pg_pass=$("${K3S_KUBECTL[@]}" -n catcafe get secret catcafe-secrets -o jsonpath='{.data.POSTGRES_PASSWORD}' | base64 -d)
-    "${K3S_KUBECTL[@]}" -n catcafe exec deployment/postgres -- psql -U "$pg_user" -d postgres -c "ALTER USER \"$pg_user\" WITH PASSWORD '$pg_pass';" 2>/dev/null || true
+    pg_auth_user=""
+    pg_auth_pass=""
+    for candidate_pair in \
+        "${old_pg_user}:${old_pg_pass}" \
+        "${pg_user}:${pg_pass}" \
+        "postgres:${old_pg_pass}" \
+        "postgres:${pg_pass}"; do
+        c_user="${candidate_pair%%:*}"
+        c_pass="${candidate_pair#*:}"
+        if [ -n "$c_user" ] && "${K3S_KUBECTL[@]}" -n catcafe exec deployment/postgres -- env PGPASSWORD="$c_pass" psql -U "$c_user" -d postgres -c "SELECT 1;" >/dev/null 2>&1; then
+            pg_auth_user="$c_user"
+            pg_auth_pass="$c_pass"
+            break
+        fi
+    done
+
+    if [ -n "$pg_auth_user" ]; then
+        role_exists=$("${K3S_KUBECTL[@]}" -n catcafe exec deployment/postgres -- env PGPASSWORD="$pg_auth_pass" psql -tAc "SELECT 1 FROM pg_roles WHERE rolname = '$pg_user'" -U "$pg_auth_user" -d postgres | tr -d '[:space:]')
+        if [ "$role_exists" = "1" ]; then
+            "${K3S_KUBECTL[@]}" -n catcafe exec deployment/postgres -- env PGPASSWORD="$pg_auth_pass" psql -v ON_ERROR_STOP=1 -U "$pg_auth_user" -d postgres -c "ALTER ROLE \"$pg_user\" WITH LOGIN SUPERUSER PASSWORD '$pg_pass';"
+        else
+            "${K3S_KUBECTL[@]}" -n catcafe exec deployment/postgres -- env PGPASSWORD="$pg_auth_pass" psql -v ON_ERROR_STOP=1 -U "$pg_auth_user" -d postgres -c "CREATE ROLE \"$pg_user\" WITH LOGIN SUPERUSER PASSWORD '$pg_pass';"
+        fi
+
+        db_exists=$("${K3S_KUBECTL[@]}" -n catcafe exec deployment/postgres -- env PGPASSWORD="$pg_auth_pass" psql -tAc "SELECT 1 FROM pg_database WHERE datname = '$pg_db'" -U "$pg_auth_user" -d postgres | tr -d '[:space:]')
+        if [ "$db_exists" != "1" ]; then
+            old_db_exists=""
+            if [ -n "$old_pg_db" ]; then
+                old_db_exists=$("${K3S_KUBECTL[@]}" -n catcafe exec deployment/postgres -- env PGPASSWORD="$pg_auth_pass" psql -tAc "SELECT 1 FROM pg_database WHERE datname = '$old_pg_db'" -U "$pg_auth_user" -d postgres | tr -d '[:space:]')
+            fi
+            if [ "$old_db_exists" = "1" ]; then
+                "${K3S_KUBECTL[@]}" -n catcafe exec deployment/postgres -- env PGPASSWORD="$pg_auth_pass" psql -v ON_ERROR_STOP=1 -U "$pg_auth_user" -d postgres -c "ALTER DATABASE \"$old_pg_db\" WITH ALLOW_CONNECTIONS = false;"
+                "${K3S_KUBECTL[@]}" -n catcafe exec deployment/postgres -- env PGPASSWORD="$pg_auth_pass" psql -v ON_ERROR_STOP=1 -U "$pg_auth_user" -d postgres -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '$old_pg_db' AND pid <> pg_backend_pid();"
+                "${K3S_KUBECTL[@]}" -n catcafe exec deployment/postgres -- env PGPASSWORD="$pg_auth_pass" psql -v ON_ERROR_STOP=1 -U "$pg_auth_user" -d postgres -c "CREATE DATABASE \"$pg_db\" OWNER \"$pg_user\" TEMPLATE \"$old_pg_db\";"
+                "${K3S_KUBECTL[@]}" -n catcafe exec deployment/postgres -- env PGPASSWORD="$pg_auth_pass" psql -v ON_ERROR_STOP=1 -U "$pg_auth_user" -d postgres -c "ALTER DATABASE \"$old_pg_db\" WITH ALLOW_CONNECTIONS = true;" >/dev/null 2>&1 || true
+            else
+                "${K3S_KUBECTL[@]}" -n catcafe exec deployment/postgres -- env PGPASSWORD="$pg_auth_pass" psql -v ON_ERROR_STOP=1 -U "$pg_auth_user" -d postgres -c "CREATE DATABASE \"$pg_db\" OWNER \"$pg_user\";"
+            fi
+        fi
+
+        if [ -n "$old_pg_user" ] && [ "$old_pg_user" != "$pg_user" ]; then
+            "${K3S_KUBECTL[@]}" -n catcafe exec deployment/postgres -- env PGPASSWORD="$pg_auth_pass" psql -v ON_ERROR_STOP=1 -U "$pg_auth_user" -d "$pg_db" -c "REASSIGN OWNED BY \"$old_pg_user\" TO \"$pg_user\";" >/dev/null 2>&1 || true
+        fi
+
+        if [ "$pg_user" != "postgres" ]; then
+            "${K3S_KUBECTL[@]}" -n catcafe exec deployment/postgres -- env PGPASSWORD="$pg_auth_pass" psql -v ON_ERROR_STOP=1 -U "$pg_auth_user" -d postgres -c "ALTER ROLE postgres WITH PASSWORD '$pg_pass';" >/dev/null 2>&1 || true
+        fi
+
+        "${K3S_KUBECTL[@]}" -n catcafe exec deployment/postgres -- env PGPASSWORD="$pg_pass" psql -v ON_ERROR_STOP=1 -U "$pg_user" -d "$pg_db" -c "SELECT 1;" >/dev/null
+    fi
+
+    "${K3S_KUBECTL[@]}" -n catcafe exec deployment/rabbitmq -- rabbitmqctl await_startup >/dev/null
+    "${K3S_KUBECTL[@]}" -n catcafe exec deployment/rabbitmq -- rabbitmqctl change_password "$rmq_user" "$rmq_pass" >/dev/null 2>&1 || true
+    "${K3S_KUBECTL[@]}" -n catcafe exec deployment/rabbitmq -- rabbitmqctl authenticate_user "$rmq_user" "$rmq_pass" >/dev/null
+    if [ -n "$old_rmq_user" ] && [ "$old_rmq_user" != "$rmq_user" ]; then
+        "${K3S_KUBECTL[@]}" -n catcafe exec deployment/rabbitmq -- rabbitmqctl delete_user "$old_rmq_user" >/dev/null 2>&1 || true
+    fi
 
     for deployment in catcafe-cats-brain catcafe-cats-worker postgres-exporter otel-collector jaeger prometheus grafana catcafe-frontend; do
         "${K3S_KUBECTL[@]}" -n catcafe rollout restart "deployment/$deployment" || true
@@ -63,6 +142,22 @@ for workload in catcafe-server catcafe-cats-brain catcafe-cats-worker catcafe-fr
     "${K3S_KUBECTL[@]}" -n catcafe rollout status "deployment/$workload" --timeout=240s
 done
 "${K3S_KUBECTL[@]}" -n catcafe rollout status daemonset/fluent-bit --timeout=180s
+
+if [ "$existing_deploy" -eq 1 ]; then
+    printf '%s\n' "$grafana_pass" | "${K3S_KUBECTL[@]}" -n catcafe exec -i deployment/grafana -- grafana cli --homepath /usr/share/grafana --config /etc/grafana/grafana.ini admin reset-admin-password --user-id 1 --password-from-stdin >/dev/null
+    for try_user in "$old_grafana_user" "admin" "$grafana_user"; do
+        if [ -n "$try_user" ] && [ "$try_user" != "$grafana_user" ]; then
+            if "${K3S_KUBECTL[@]}" -n catcafe exec deployment/grafana -- curl -fsS -u "${try_user}:${grafana_pass}" -X PUT -H "Content-Type: application/json" -d "{\"login\":\"${grafana_user}\"}" "http://127.0.0.1:3000/grafana/api/users/1" >/dev/null 2>&1; then
+                break
+            fi
+        fi
+    done
+    "${K3S_KUBECTL[@]}" -n catcafe exec deployment/grafana -- curl -fsS -u "${grafana_user}:${grafana_pass}" "http://127.0.0.1:3000/grafana/api/org" >/dev/null
+
+    if [ -n "$old_pg_user" ] && [ "$old_pg_user" != "$pg_user" ]; then
+        "${K3S_KUBECTL[@]}" -n catcafe exec deployment/postgres -- env PGPASSWORD="$pg_pass" psql -v ON_ERROR_STOP=1 -U "$pg_user" -d postgres -c "ALTER ROLE \"$old_pg_user\" WITH NOLOGIN;" >/dev/null 2>&1 || true
+    fi
+fi
 
 internal_api_key=$("${K3S_KUBECTL[@]}" -n catcafe get secret catcafe-secrets -o jsonpath='{.data.InternalAuth__ApiKey}' | base64 -d || true)
 sync_headers=()
