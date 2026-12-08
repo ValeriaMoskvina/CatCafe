@@ -27,7 +27,22 @@ if [ ! -f "$IMAGES_ARCHIVE" ]; then
 fi
 
 echo "==> [1/3] Importing container images into K3s containerd..."
-gzip -dc "$IMAGES_ARCHIVE" | sudo k3s ctr -n k8s.io images import -
+for attempt in $(seq 1 30); do
+    if sudo k3s crictl info >/dev/null 2>&1 && "${K3S_KUBECTL[@]}" get nodes >/dev/null 2>&1; then
+        break
+    fi
+    sleep 2
+done
+sudo k3s crictl rmi --prune >/dev/null 2>&1 || true
+for attempt in 1 2 3; do
+    if gzip -dc "$IMAGES_ARCHIVE" | sudo k3s ctr -n k8s.io images import -; then
+        break
+    fi
+    if [ "$attempt" -eq 3 ]; then
+        exit 1
+    fi
+    sleep 5
+done
 rm -f "$IMAGES_ARCHIVE"
 
 echo "==> [2/3] Applying Kubernetes manifests..."
