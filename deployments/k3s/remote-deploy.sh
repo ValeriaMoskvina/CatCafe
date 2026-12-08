@@ -138,8 +138,11 @@ if [ "$existing_deploy" -eq 1 ]; then
     "${K3S_KUBECTL[@]}" -n catcafe rollout restart deployment/catcafe-server || true
 fi
 
-for workload in catcafe-server catcafe-cats-brain catcafe-cats-worker catcafe-frontend otel-collector jaeger prometheus postgres-exporter grafana elasticsearch kibana; do
+for workload in catcafe-server catcafe-cats-brain catcafe-cats-worker catcafe-frontend otel-collector jaeger prometheus postgres-exporter grafana; do
     "${K3S_KUBECTL[@]}" -n catcafe rollout status "deployment/$workload" --timeout=240s
+done
+for workload in elasticsearch kibana; do
+    "${K3S_KUBECTL[@]}" -n catcafe rollout status "deployment/$workload" --timeout=420s
 done
 "${K3S_KUBECTL[@]}" -n catcafe rollout status daemonset/fluent-bit --timeout=180s
 
