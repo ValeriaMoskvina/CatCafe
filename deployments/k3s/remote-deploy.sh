@@ -168,15 +168,18 @@ if [ "$existing_deploy" -eq 1 ]; then
         "${K3S_KUBECTL[@]}" -n catcafe exec deployment/rabbitmq -- rabbitmqctl delete_user "$old_rmq_user" >/dev/null 2>&1 || true
     fi
 
-    for deployment in catcafe-cats-brain catcafe-cats-worker postgres-exporter otel-collector jaeger prometheus grafana catcafe-frontend; do
-        "${K3S_KUBECTL[@]}" -n catcafe rollout restart "deployment/$deployment" || true
-    done
-
     for deployment in catcafe-cats-brain catcafe-cats-worker; do
+        "${K3S_KUBECTL[@]}" -n catcafe rollout restart "deployment/$deployment" || true
         "${K3S_KUBECTL[@]}" -n catcafe rollout status "deployment/$deployment" --timeout=180s
     done
 
     "${K3S_KUBECTL[@]}" -n catcafe rollout restart deployment/catcafe-server || true
+    "${K3S_KUBECTL[@]}" -n catcafe rollout status deployment/catcafe-server --timeout=240s
+
+    for deployment in catcafe-frontend postgres-exporter otel-collector jaeger prometheus grafana; do
+        "${K3S_KUBECTL[@]}" -n catcafe rollout restart "deployment/$deployment" || true
+        "${K3S_KUBECTL[@]}" -n catcafe rollout status "deployment/$deployment" --timeout=240s
+    done
 fi
 
 for workload in catcafe-server catcafe-cats-brain catcafe-cats-worker catcafe-frontend otel-collector jaeger prometheus postgres-exporter grafana; do
