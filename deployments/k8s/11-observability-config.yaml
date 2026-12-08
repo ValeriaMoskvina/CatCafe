@@ -177,7 +177,16 @@ data:
         url: http://jaeger:16686/jaeger
         jsonData:
           tracesToLogs:
-            datasourceUid: 'elasticsearch'
+            datasourceUid: 'P31C819B24CF3C3C7'
+
+      - name: Elasticsearch
+        type: elasticsearch
+        uid: P31C819B24CF3C3C7
+        access: proxy
+        url: http://elasticsearch:9200
+        jsonData:
+          database: "catcafe-logs-*"
+          timeField: "@timestamp"
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -475,6 +484,506 @@ data:
       "timezone": "browser",
       "title": "CatCafe Background Tasks Latency",
       "uid": "catcafe-background-tasks"
+    }
+  cat-metrics.json: |
+    {
+      "annotations": { "list": [] },
+      "editable": true,
+      "fiscalYearStartMonth": 0,
+      "graphTooltip": 1,
+      "id": null,
+      "links": [],
+      "liveNow": false,
+      "panels": [
+        {
+          "datasource": {
+            "type": "elasticsearch",
+            "uid": "P31C819B24CF3C3C7"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "line",
+                "lineInterpolation": "linear",
+                "barAlignment": 0,
+                "lineWidth": 1,
+                "fillOpacity": 0,
+                "gradientMode": "none",
+                "spanNulls": false,
+                "insertNulls": false,
+                "showPoints": "auto",
+                "pointSize": 5,
+                "stacking": {
+                  "mode": "none",
+                  "group": "A"
+                },
+                "axisPlacement": "auto",
+                "axisLabel": "",
+                "axisColorMode": "text",
+                "axisBorderShow": false,
+                "scaleDistribution": {
+                  "type": "linear"
+                },
+                "axisCenteredZero": false,
+                "hideFrom": {
+                  "tooltip": false,
+                  "viz": false,
+                  "legend": false
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "color": {
+                "mode": "palette-classic"
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "red",
+                    "value": 80
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 0
+          },
+          "id": 1,
+          "options": {
+            "tooltip": {
+              "mode": "single",
+              "sort": "none"
+            },
+            "legend": {
+              "showLegend": true,
+              "displayMode": "list",
+              "placement": "bottom",
+              "calcs": []
+            }
+          },
+          "pluginVersion": "10.4.2",
+          "targets": [
+            {
+              "alias": "Stand",
+              "bucketAggs": [
+                {
+                  "id": "2",
+                  "settings": {
+                    "interval": "1m",
+                    "min_doc_count": "0",
+                    "timeZone": "utc",
+                    "trimEdges": "0"
+                  },
+                  "type": "date_histogram"
+                }
+              ],
+              "datasource": {
+                "type": "elasticsearch",
+                "uid": "P31C819B24CF3C3C7"
+              },
+              "hide": false,
+              "metrics": [
+                {
+                  "hide": false,
+                  "id": "1",
+                  "type": "count"
+                }
+              ],
+              "query": "metadata.Action.keyword:\"Stand\"",
+              "refId": "stand",
+              "timeField": "@timestamp"
+            },
+            {
+              "alias": "Lick",
+              "bucketAggs": [
+                {
+                  "field": "@timestamp",
+                  "id": "2",
+                  "settings": {
+                    "interval": "1m"
+                  },
+                  "type": "date_histogram"
+                }
+              ],
+              "datasource": {
+                "type": "elasticsearch",
+                "uid": "P31C819B24CF3C3C7"
+              },
+              "hide": false,
+              "metrics": [
+                {
+                  "id": "1",
+                  "type": "count"
+                }
+              ],
+              "query": "metadata.Action.keyword:\"Lick\"",
+              "refId": "Lick",
+              "timeField": "@timestamp"
+            },
+            {
+              "alias": "Walk",
+              "bucketAggs": [
+                {
+                  "field": "@timestamp",
+                  "id": "2",
+                  "settings": {
+                    "interval": "1m"
+                  },
+                  "type": "date_histogram"
+                }
+              ],
+              "datasource": {
+                "type": "elasticsearch",
+                "uid": "P31C819B24CF3C3C7"
+              },
+              "hide": false,
+              "metrics": [
+                {
+                  "id": "1",
+                  "type": "count"
+                }
+              ],
+              "query": "metadata.Action.keyword:\"Walk\"",
+              "refId": "Walk",
+              "timeField": "@timestamp"
+            },
+            {
+              "alias": "Fight",
+              "bucketAggs": [
+                {
+                  "field": "@timestamp",
+                  "id": "2",
+                  "settings": {
+                    "interval": "1m"
+                  },
+                  "type": "date_histogram"
+                }
+              ],
+              "datasource": {
+                "type": "elasticsearch",
+                "uid": "P31C819B24CF3C3C7"
+              },
+              "hide": false,
+              "metrics": [
+                {
+                  "id": "1",
+                  "type": "count"
+                }
+              ],
+              "query": "metadata.Action.keyword:\"Fight\"",
+              "refId": "Fight",
+              "timeField": "@timestamp"
+            },
+            {
+              "alias": "Eat",
+              "bucketAggs": [
+                {
+                  "field": "@timestamp",
+                  "id": "2",
+                  "settings": {
+                    "interval": "1m"
+                  },
+                  "type": "date_histogram"
+                }
+              ],
+              "datasource": {
+                "type": "elasticsearch",
+                "uid": "P31C819B24CF3C3C7"
+              },
+              "hide": false,
+              "metrics": [
+                {
+                  "id": "1",
+                  "type": "count"
+                }
+              ],
+              "query": "metadata.Action.keyword:\"Eat\"",
+              "refId": "Eat",
+              "timeField": "@timestamp"
+            },
+            {
+              "alias": "Pet",
+              "bucketAggs": [
+                {
+                  "field": "@timestamp",
+                  "id": "2",
+                  "settings": {
+                    "interval": "1m"
+                  },
+                  "type": "date_histogram"
+                }
+              ],
+              "datasource": {
+                "type": "elasticsearch",
+                "uid": "P31C819B24CF3C3C7"
+              },
+              "hide": false,
+              "metrics": [
+                {
+                  "id": "1",
+                  "type": "count"
+                }
+              ],
+              "query": "metadata.Action.keyword:\"Pet\"",
+              "refId": "pet",
+              "timeField": "@timestamp"
+            }
+          ],
+          "timeShift": "10m",
+          "title": "Cat Actions Over Time",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "elasticsearch",
+            "uid": "P31C819B24CF3C3C7"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "color": { "mode": "palette-classic" },
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+          "id": 2,
+          "options": {
+            "displayMode": "gradient",
+            "orientation": "horizontal",
+            "reduceOptions": { "calcs": ["sum"], "fields": "", "values": false },
+            "showUnfilled": true
+          },
+          "targets": [
+            {
+              "alias": "Stand",
+              "bucketAggs": [{ "field": "@timestamp", "id": "2", "settings": { "interval": "1m" }, "type": "date_histogram" }],
+              "metrics": [{ "id": "1", "type": "count" }],
+              "query": "metadata.Action.keyword:\"Stand\"",
+              "refId": "A",
+              "timeField": "@timestamp"
+            },
+            {
+              "alias": "Walk",
+              "bucketAggs": [{ "field": "@timestamp", "id": "2", "settings": { "interval": "1m" }, "type": "date_histogram" }],
+              "metrics": [{ "id": "1", "type": "count" }],
+              "query": "metadata.Action.keyword:\"Walk\"",
+              "refId": "B",
+              "timeField": "@timestamp"
+            },
+            {
+              "alias": "Lick",
+              "bucketAggs": [{ "field": "@timestamp", "id": "2", "settings": { "interval": "1m" }, "type": "date_histogram" }],
+              "metrics": [{ "id": "1", "type": "count" }],
+              "query": "metadata.Action.keyword:\"Lick\"",
+              "refId": "C",
+              "timeField": "@timestamp"
+            },
+            {
+              "alias": "Fight",
+              "bucketAggs": [{ "field": "@timestamp", "id": "2", "settings": { "interval": "1m" }, "type": "date_histogram" }],
+              "metrics": [{ "id": "1", "type": "count" }],
+              "query": "metadata.Action.keyword:\"Fight\"",
+              "refId": "D",
+              "timeField": "@timestamp"
+            },
+            {
+              "alias": "Eat",
+              "bucketAggs": [{ "field": "@timestamp", "id": "2", "settings": { "interval": "1m" }, "type": "date_histogram" }],
+              "metrics": [{ "id": "1", "type": "count" }],
+              "query": "metadata.Action.keyword:\"Eat\"",
+              "refId": "E",
+              "timeField": "@timestamp"
+            },
+            {
+              "alias": "Pet",
+              "bucketAggs": [{ "field": "@timestamp", "id": "2", "settings": { "interval": "1m" }, "type": "date_histogram" }],
+              "metrics": [{ "id": "1", "type": "count" }],
+              "query": "metadata.Action.keyword:\"Pet\"",
+              "refId": "F",
+              "timeField": "@timestamp"
+            }
+          ],
+          "title": "Cat Actions Distribution (Total)",
+          "type": "bargauge"
+        },
+        {
+          "datasource": "Prometheus",
+          "fieldConfig": {
+            "defaults": {
+              "color": { "mode": "palette-classic" },
+              "unit": "reqps"
+            },
+            "overrides": []
+          },
+          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+          "id": 3,
+          "title": "Player Interactions: Feed & Pet (req/s)",
+          "type": "timeseries",
+          "targets": [
+            {
+              "expr": "sum(rate(http_requests_total{route=~\".*(feed|pet).*\"}[1m])) by (route, status_code)",
+              "legendFormat": "{{route}} ({{status_code}})",
+              "refId": "A"
+            }
+          ]
+        },
+        {
+          "datasource": "Prometheus",
+          "fieldConfig": {
+            "defaults": {
+              "color": { "mode": "palette-classic" },
+              "unit": "reqps"
+            },
+            "overrides": []
+          },
+          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+          "id": 4,
+          "title": "Cat Creation & 409 Limit Hits (POST /cats)",
+          "type": "timeseries",
+          "targets": [
+            {
+              "expr": "sum(rate(http_requests_total{method=\"POST\", route=~\".*cats$\"}[1m])) by (status_code)",
+              "legendFormat": "HTTP {{status_code}}",
+              "refId": "A"
+            }
+          ]
+        },
+        {
+          "datasource": "Prometheus",
+          "fieldConfig": {
+            "defaults": {
+              "color": { "mode": "palette-classic" },
+              "unit": "ops"
+            },
+            "overrides": []
+          },
+          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 },
+          "id": 5,
+          "title": "CatsBrain vs CatsWorker Tick Rate (ticks/s)",
+          "type": "timeseries",
+          "targets": [
+            {
+              "expr": "sum(rate(background_task_duration_seconds_count{task_name=~\"simulation_tick|vitals_tick\"}[1m])) by (task_name, status)",
+              "legendFormat": "{{task_name}} ({{status}})",
+              "refId": "A"
+            }
+          ]
+        },
+        {
+          "datasource": "Prometheus",
+          "fieldConfig": {
+            "defaults": {
+              "color": { "mode": "palette-classic" },
+              "unit": "s"
+            },
+            "overrides": []
+          },
+          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
+          "id": 6,
+          "title": "CatsBrain vs CatsWorker Tick Latency (P95)",
+          "type": "timeseries",
+          "targets": [
+            {
+              "expr": "histogram_quantile(0.95, sum(rate(background_task_duration_seconds_bucket{task_name=~\"simulation_tick|vitals_tick\"}[5m])) by (le, task_name))",
+              "legendFormat": "p95 {{task_name}}",
+              "refId": "A"
+            }
+          ]
+        },
+        {
+          "datasource": {
+            "type": "elasticsearch",
+            "uid": "P31C819B24CF3C3C7"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "color": { "mode": "palette-classic" },
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 24 },
+          "id": 7,
+          "title": "Cat Deaths & Vitals Events (Logs)",
+          "type": "timeseries",
+          "targets": [
+            {
+              "alias": "Cat Deaths",
+              "bucketAggs": [{ "field": "@timestamp", "id": "2", "settings": { "interval": "1m" }, "type": "date_histogram" }],
+              "metrics": [{ "id": "1", "type": "count" }],
+              "query": "\"CatDied\" OR \"Starvation\" OR \"FatalInjuries\"",
+              "refId": "A",
+              "timeField": "@timestamp"
+            },
+            {
+              "alias": "Cats Synced",
+              "bucketAggs": [{ "field": "@timestamp", "id": "2", "settings": { "interval": "1m" }, "type": "date_histogram" }],
+              "metrics": [{ "id": "1", "type": "count" }],
+              "query": "\"sync-cats\" OR \"зарегистрирован в VitalsEngine\"",
+              "refId": "B",
+              "timeField": "@timestamp"
+            }
+          ]
+        },
+        {
+          "datasource": {
+            "type": "elasticsearch",
+            "uid": "P31C819B24CF3C3C7"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "color": { "mode": "palette-classic" },
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 24 },
+          "id": 8,
+          "title": "Cat Services Log Levels (Warning / Error)",
+          "type": "timeseries",
+          "targets": [
+            {
+              "alias": "Warnings",
+              "bucketAggs": [{ "field": "@timestamp", "id": "2", "settings": { "interval": "1m" }, "type": "date_histogram" }],
+              "metrics": [{ "id": "1", "type": "count" }],
+              "query": "level.keyword:\"Warning\"",
+              "refId": "A",
+              "timeField": "@timestamp"
+            },
+            {
+              "alias": "Errors",
+              "bucketAggs": [{ "field": "@timestamp", "id": "2", "settings": { "interval": "1m" }, "type": "date_histogram" }],
+              "metrics": [{ "id": "1", "type": "count" }],
+              "query": "level.keyword:\"Error\" OR level.keyword:\"Fatal\"",
+              "refId": "B",
+              "timeField": "@timestamp"
+            }
+          ]
+        }
+      ],
+      "refresh": "5s",
+      "schemaVersion": 39,
+      "tags": ["catcafe", "cats", "elasticsearch", "prometheus"],
+      "templating": { "list": [] },
+      "time": { "from": "now-15m", "to": "now" },
+      "timepicker": {},
+      "timezone": "",
+      "title": "CatCafe — Cat Metrics & Actions",
+      "uid": "catcafe-cat-metrics",
+      "version": 1,
+      "weekStart": ""
     }
 ---
 apiVersion: v1
