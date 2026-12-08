@@ -120,7 +120,15 @@ if [ "$existing_deploy" -eq 1 ]; then
         "${K3S_KUBECTL[@]}" -n catcafe exec deployment/postgres -- env PGPASSWORD="$pg_pass" psql -v ON_ERROR_STOP=1 -U "$pg_user" -d "$pg_db" -c "SELECT 1;" >/dev/null
     fi
 
-    "${K3S_KUBECTL[@]}" -n catcafe exec deployment/rabbitmq -- rabbitmqctl await_startup >/dev/null
+    for i in $(seq 1 20); do
+        if "${K3S_KUBECTL[@]}" -n catcafe exec deployment/rabbitmq -- rabbitmqctl await_startup >/dev/null 2>&1; then
+            break
+        fi
+        if [ "$i" -eq 20 ]; then
+            "${K3S_KUBECTL[@]}" -n catcafe exec deployment/rabbitmq -- rabbitmqctl await_startup
+        fi
+        sleep 3
+    done
     "${K3S_KUBECTL[@]}" -n catcafe exec deployment/rabbitmq -- rabbitmqctl change_password "$rmq_user" "$rmq_pass" >/dev/null 2>&1 || true
     "${K3S_KUBECTL[@]}" -n catcafe exec deployment/rabbitmq -- rabbitmqctl authenticate_user "$rmq_user" "$rmq_pass" >/dev/null
     if [ -n "$old_rmq_user" ] && [ "$old_rmq_user" != "$rmq_user" ]; then
