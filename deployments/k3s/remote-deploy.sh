@@ -33,7 +33,10 @@ for attempt in $(seq 1 30); do
     fi
     sleep 2
 done
-sudo k3s crictl rmi --prune >/dev/null 2>&1 || true
+disk_use=$(df -P / | awk 'NR==2 {gsub(/%/,"",$5); print $5}')
+if [ "${disk_use:-0}" -ge 85 ]; then
+    sudo k3s crictl rmi --prune >/dev/null 2>&1 || true
+fi
 for attempt in 1 2 3; do
     if gzip -dc "$IMAGES_ARCHIVE" | sudo k3s ctr -n k8s.io images import -; then
         break
@@ -64,7 +67,22 @@ if [ "$existing_deploy" -eq 1 ]; then
     old_grafana_user=$("${K3S_KUBECTL[@]}" -n catcafe get secret catcafe-secrets -o jsonpath='{.data.GRAFANA_ADMIN_USER}' 2>/dev/null | base64 -d || true)
 fi
 
-"${K3S_KUBECTL[@]}" apply -k "$DEPLOY_DIR/deployments/k8s"
+for attempt in $(seq 1 30); do
+    if [ "$("${K3S_KUBECTL[@]}" get --raw='/readyz' 2>/dev/null || true)" = "ok" ]; then
+        break
+    fi
+    sleep 2
+done
+
+for attempt in 1 2 3; do
+    if "${K3S_KUBECTL[@]}" apply -k "$DEPLOY_DIR/deployments/k8s"; then
+        break
+    fi
+    if [ "$attempt" -eq 3 ]; then
+        exit 1
+    fi
+    sleep 5
+done
 
 if [ "$existing_deploy" -eq 1 ]; then
     "${K3S_KUBECTL[@]}" -n catcafe rollout restart deployment/postgres deployment/rabbitmq || true
