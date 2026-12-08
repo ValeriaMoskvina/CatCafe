@@ -85,13 +85,15 @@ for attempt in 1 2 3; do
 done
 
 if [ "$existing_deploy" -eq 1 ]; then
-    "${K3S_KUBECTL[@]}" -n catcafe rollout restart deployment/postgres deployment/rabbitmq || true
+    "${K3S_KUBECTL[@]}" -n catcafe rollout restart deployment/postgres || true
+    "${K3S_KUBECTL[@]}" -n catcafe rollout status deployment/postgres --timeout=180s
+    "${K3S_KUBECTL[@]}" -n catcafe rollout restart deployment/rabbitmq || true
+    "${K3S_KUBECTL[@]}" -n catcafe rollout status deployment/rabbitmq --timeout=180s
+else
+    for workload in postgres rabbitmq; do
+        "${K3S_KUBECTL[@]}" -n catcafe rollout status "deployment/$workload" --timeout=180s
+    done
 fi
-
-echo "==> [3/3] Waiting for workloads to become ready..."
-for workload in postgres rabbitmq; do
-    "${K3S_KUBECTL[@]}" -n catcafe rollout status "deployment/$workload" --timeout=180s
-done
 
 pg_user=$("${K3S_KUBECTL[@]}" -n catcafe get secret catcafe-secrets -o jsonpath='{.data.POSTGRES_USER}' | base64 -d)
 pg_pass=$("${K3S_KUBECTL[@]}" -n catcafe get secret catcafe-secrets -o jsonpath='{.data.POSTGRES_PASSWORD}' | base64 -d)
@@ -168,15 +170,18 @@ if [ "$existing_deploy" -eq 1 ]; then
         "${K3S_KUBECTL[@]}" -n catcafe exec deployment/rabbitmq -- rabbitmqctl delete_user "$old_rmq_user" >/dev/null 2>&1 || true
     fi
 
-    for deployment in catcafe-cats-brain catcafe-cats-worker postgres-exporter otel-collector jaeger prometheus grafana catcafe-frontend; do
-        "${K3S_KUBECTL[@]}" -n catcafe rollout restart "deployment/$deployment" || true
-    done
-
     for deployment in catcafe-cats-brain catcafe-cats-worker; do
+        "${K3S_KUBECTL[@]}" -n catcafe rollout restart "deployment/$deployment" || true
         "${K3S_KUBECTL[@]}" -n catcafe rollout status "deployment/$deployment" --timeout=180s
     done
 
     "${K3S_KUBECTL[@]}" -n catcafe rollout restart deployment/catcafe-server || true
+    "${K3S_KUBECTL[@]}" -n catcafe rollout status deployment/catcafe-server --timeout=240s
+
+    for deployment in catcafe-frontend postgres-exporter otel-collector jaeger prometheus grafana; do
+        "${K3S_KUBECTL[@]}" -n catcafe rollout restart "deployment/$deployment" || true
+        "${K3S_KUBECTL[@]}" -n catcafe rollout status "deployment/$deployment" --timeout=240s
+    done
 fi
 
 for workload in catcafe-server catcafe-cats-brain catcafe-cats-worker catcafe-frontend otel-collector jaeger prometheus postgres-exporter grafana; do
