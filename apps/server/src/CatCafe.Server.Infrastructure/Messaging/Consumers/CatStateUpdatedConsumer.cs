@@ -26,13 +26,29 @@ public class CatStateUpdatedConsumer(
             return;
         }
 
+        if (!cat.IsAlive)
+        {
+            logger.LogInformation("Ignoring state update for already dead cat {CatId}.", message.CatId);
+            return;
+        }
+
+        if (cat.IsStateUpdateStale(message.OccurredOn))
+        {
+            logger.LogInformation(
+                "Ignoring stale state update for cat {CatId}. Incoming OccurredOn: {IncomingOccurredOn}, LastStateUpdatedAtUtc: {LastStateUpdatedAtUtc}.",
+                message.CatId,
+                message.OccurredOn,
+                cat.LastStateUpdatedAtUtc);
+            return;
+        }
+
         var newState = new CatStateSnapshot(
             health: message.Health,
             hunger: message.Hunger,
             happiness: message.Happiness,
             deathTime: message.DeathTime ?? default);
 
-        cat.UpdateState(newState);
+        cat.UpdateState(newState, message.OccurredOn);
         await catRepository.UpdateAsync(cat, context.CancellationToken);
 
         try

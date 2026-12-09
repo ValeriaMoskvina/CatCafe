@@ -61,6 +61,9 @@ public class CatConfiguration : IEntityTypeConfiguration<Cat>
         builder.Property(c => c.LastInteractedAtUtc)
             .HasColumnName("last_interacted_at_utc");
 
+        builder.Property(c => c.LastStateUpdatedAtUtc)
+            .HasColumnName("last_state_updated_at_utc");
+
         builder.Ignore(c => c.CurrentPosition);
         builder.Ignore(c => c.CurrentAction);
         builder.Ignore(c => c.MovementVersion);

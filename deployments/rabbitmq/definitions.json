@@ -149,14 +149,6 @@
     {
       "source": "catcafe.events",
       "vhost": "/",
-      "destination": "cats-worker.events",
-      "destination_type": "queue",
-      "routing_key": "cat.movement.action-changed",
-      "arguments": {}
-    },
-    {
-      "source": "catcafe.events",
-      "vhost": "/",
       "destination": "catcafe-server.events",
       "destination_type": "queue",
       "routing_key": "cat.movement.*",

@@ -18,9 +18,12 @@ public class VitalsEngine : IVitalsEngine
     private readonly ILogger<VitalsEngine> _logger;
     private readonly VitalsEngineOptions _options;
     private readonly ConcurrentDictionary<Guid, CatVitals> _cats = new();
+    private readonly ConcurrentDictionary<Guid, object> _catLocks = new();
     private readonly ConcurrentDictionary<Guid, byte> _processedActionIds = new();
     private readonly ConcurrentQueue<Guid> _processedActionIdQueue = new();
     private const int MaxProcessedActionIds = 2000;
+
+    private object GetCatLock(Guid catId) => _catLocks.GetOrAdd(catId, static _ => new object());
 
     public int TrackedCatsCount => _cats.Count;
 
@@ -71,6 +74,7 @@ public class VitalsEngine : IVitalsEngine
         var removed = _cats.TryRemove(catId, out vitals);
         if (removed)
         {
+            _catLocks.TryRemove(catId, out _);
             _logger.LogInformation("Кот {CatId} удален из реестра отслеживания виталов", catId);
         }
 
@@ -134,7 +138,7 @@ public class VitalsEngine : IVitalsEngine
     {
         ArgumentNullException.ThrowIfNull(@event);
 
-        if (!_cats.TryGetValue(@event.CatId, out var vitals) || !vitals.IsAlive)
+        if (!_cats.TryGetValue(@event.CatId, out var vitals))
         {
             return;
         }
@@ -144,25 +148,52 @@ public class VitalsEngine : IVitalsEngine
             return;
         }
 
-        var hungerDelta = -30.0 * Math.Max(0.5, vitals.Coefficients.Satiety);
-        var happinessDelta = 10.0 * Math.Max(0.5, vitals.Coefficients.Happiness);
+        IReadOnlyList<object> pendingEvents;
+        lock (GetCatLock(vitals.Id))
+        {
+            if (!vitals.IsAlive)
+            {
+                return;
+            }
 
-        vitals.ApplyEffect(0.0, hungerDelta, happinessDelta, VitalsEffectReason.EatingFood.ToString(), @event.OccurredOn);
-        await FlushVitalsEventsAsync(vitals, @event.OccurredOn, cancellationToken);
+            var hungerDelta = -30.0 * Math.Max(0.5, vitals.Coefficients.Satiety);
+            var happinessDelta = 10.0 * Math.Max(0.5, vitals.Coefficients.Happiness);
+
+            vitals.ApplyEffect(0.0, hungerDelta, happinessDelta, VitalsEffectReason.EatingFood.ToString(), @event.OccurredOn);
+            pendingEvents = CollectIntegrationEventsLocked(vitals, @event.OccurredOn);
+        }
+
+        await PublishIntegrationEventsAsync(pendingEvents, cancellationToken);
     }
 
     public async Task HandleCatPettedAsync(CatPettedIntegrationEvent @event, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(@event);
 
-        if (!_cats.TryGetValue(@event.CatId, out var vitals) || !vitals.IsAlive)
+        if (!_cats.TryGetValue(@event.CatId, out var vitals))
         {
             return;
         }
 
-        var happinessDelta = 15.0 * Math.Max(0.5, vitals.Coefficients.Tactility);
-        vitals.ApplyEffect(0.0, 0.0, happinessDelta, VitalsEffectReason.PlayerPet.ToString(), @event.OccurredOn);
-        await FlushVitalsEventsAsync(vitals, @event.OccurredOn, cancellationToken);
+        if (@event.EventId != Guid.Empty && !TryRecordActionId(@event.EventId))
+        {
+            return;
+        }
+
+        IReadOnlyList<object> pendingEvents;
+        lock (GetCatLock(vitals.Id))
+        {
+            if (!vitals.IsAlive)
+            {
+                return;
+            }
+
+            var happinessDelta = 15.0 * Math.Max(0.5, vitals.Coefficients.Tactility);
+            vitals.ApplyEffect(0.0, 0.0, happinessDelta, VitalsEffectReason.PlayerPet.ToString(), @event.OccurredOn);
+            pendingEvents = CollectIntegrationEventsLocked(vitals, @event.OccurredOn);
+        }
+
+        await PublishIntegrationEventsAsync(pendingEvents, cancellationToken);
     }
 
     public async Task HandleVitalsEffectAsync(CatVitalsEffectIntegrationEvent @event, CancellationToken cancellationToken = default)
@@ -174,19 +205,24 @@ public class VitalsEngine : IVitalsEngine
             return;
         }
 
-        if (!_cats.TryGetValue(@event.CatId, out var vitals) || !vitals.IsAlive)
+        if (!_cats.TryGetValue(@event.CatId, out var vitals))
         {
             return;
         }
 
-        vitals.ApplyEffect(@event.DeltaHealth, @event.DeltaHunger, @event.DeltaHappiness, @event.Reason, @event.OccurredOn);
-        await FlushVitalsEventsAsync(vitals, @event.OccurredOn, cancellationToken);
-    }
+        IReadOnlyList<object> pendingEvents;
+        lock (GetCatLock(vitals.Id))
+        {
+            if (!vitals.IsAlive)
+            {
+                return;
+            }
 
-    public Task HandleActionChangedAsync(CatActionChangedIntegrationEvent @event, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(@event);
-        return Task.CompletedTask;
+            vitals.ApplyEffect(@event.DeltaHealth, @event.DeltaHunger, @event.DeltaHappiness, @event.Reason, @event.OccurredOn);
+            pendingEvents = CollectIntegrationEventsLocked(vitals, @event.OccurredOn);
+        }
+
+        await PublishIntegrationEventsAsync(pendingEvents, cancellationToken);
     }
 
     public async Task TickAsync(TimeSpan deltaTime, DateTimeOffset now, CancellationToken cancellationToken = default)
@@ -199,20 +235,26 @@ public class VitalsEngine : IVitalsEngine
 
         foreach (var vitals in _cats.Values)
         {
-            if (!vitals.IsAlive)
+            IReadOnlyList<object> pendingEvents;
+            lock (GetCatLock(vitals.Id))
             {
-                continue;
+                if (!vitals.IsAlive)
+                {
+                    continue;
+                }
+
+                vitals.Tick(
+                    deltaTime,
+                    now,
+                    hungerRatePerSecond,
+                    happinessDecayRatePerSecond,
+                    damageRatePerSecond,
+                    damageRatePerSecond);
+
+                pendingEvents = CollectIntegrationEventsLocked(vitals, now);
             }
 
-            vitals.Tick(
-                deltaTime,
-                now,
-                hungerRatePerSecond,
-                happinessDecayRatePerSecond,
-                damageRatePerSecond,
-                damageRatePerSecond);
-
-            await FlushVitalsEventsAsync(vitals, now, cancellationToken);
+            await PublishIntegrationEventsAsync(pendingEvents, cancellationToken);
         }
     }
 
@@ -221,13 +263,17 @@ public class VitalsEngine : IVitalsEngine
         var pruned = 0;
         foreach (var (id, vitals) in _cats)
         {
-            if (!vitals.IsAlive && vitals.DiedAt.HasValue && now - vitals.DiedAt.Value >= gracePeriod)
+            bool shouldRemove;
+            lock (GetCatLock(id))
             {
-                if (_cats.TryRemove(id, out _))
-                {
-                    pruned++;
-                    _logger.LogInformation("Умерший кот {CatId} удален из памяти после истечения grace-периода ({GracePeriod})", id, gracePeriod);
-                }
+                shouldRemove = !vitals.IsAlive && vitals.DiedAt.HasValue && now - vitals.DiedAt.Value >= gracePeriod;
+            }
+
+            if (shouldRemove && _cats.TryRemove(id, out _))
+            {
+                _catLocks.TryRemove(id, out _);
+                pruned++;
+                _logger.LogInformation("Умерший кот {CatId} удален из памяти после истечения grace-периода ({GracePeriod})", id, gracePeriod);
             }
         }
 
@@ -256,23 +302,28 @@ public class VitalsEngine : IVitalsEngine
         return true;
     }
 
-    private async Task FlushVitalsEventsAsync(CatVitals vitals, DateTimeOffset now, CancellationToken cancellationToken)
+    private List<object> CollectIntegrationEventsLocked(CatVitals vitals, DateTimeOffset now)
     {
         var domainEvents = vitals.DomainEvents.ToList();
         vitals.ClearDomainEvents();
 
+        if (domainEvents.Count == 0)
+        {
+            return [];
+        }
+
+        var result = new List<object>(domainEvents.Count);
         foreach (var domainEvent in domainEvents)
         {
             if (domainEvent is CatDiedDomainEvent died)
             {
-                var deathEvent = new CatDiedIntegrationEvent(
+                result.Add(new CatDiedIntegrationEvent(
                     Guid.NewGuid(),
                     died.CatId,
                     died.DiedAt,
                     died.Reason.ToString(),
                     now
-                );
-                await _vitalsPublisher.PublishCatDiedAsync(deathEvent, cancellationToken);
+                ));
             }
             else if (domainEvent is CatVitalsUpdatedDomainEvent updated)
             {
@@ -282,7 +333,7 @@ public class VitalsEngine : IVitalsEngine
                     _options.HappinessDecreasePerMinute,
                     _options.HealthDamagePerMinute);
 
-                var stateEvent = new CatStateUpdatedIntegrationEvent(
+                result.Add(new CatStateUpdatedIntegrationEvent(
                     Guid.NewGuid(),
                     updated.CatId,
                     (int)Math.Round(updated.Health),
@@ -291,8 +342,25 @@ public class VitalsEngine : IVitalsEngine
                     100,
                     deathTime,
                     now
-                );
-                await _vitalsPublisher.PublishStateUpdatedAsync(stateEvent, cancellationToken);
+                ));
+            }
+        }
+
+        return result;
+    }
+
+    private async Task PublishIntegrationEventsAsync(IReadOnlyList<object> events, CancellationToken cancellationToken)
+    {
+        foreach (var evt in events)
+        {
+            switch (evt)
+            {
+                case CatDiedIntegrationEvent deathEvent:
+                    await _vitalsPublisher.PublishCatDiedAsync(deathEvent, cancellationToken);
+                    break;
+                case CatStateUpdatedIntegrationEvent stateEvent:
+                    await _vitalsPublisher.PublishStateUpdatedAsync(stateEvent, cancellationToken);
+                    break;
             }
         }
     }
