@@ -29,7 +29,6 @@ public static class DependencyInjection
         {
             busConfig.AddConsumer<CatCreatedConsumer>();
             busConfig.AddConsumer<CatVitalsEffectConsumer>();
-            busConfig.AddConsumer<CatActionChangedConsumer>();
             busConfig.AddConsumer<CatFedConsumer>();
             busConfig.AddConsumer<CatPettedConsumer>();
 
@@ -77,15 +76,8 @@ public static class DependencyInjection
                         b.ExchangeType = "topic";
                     });
 
-                    endpoint.Bind(rabbitOptions.ExchangeName, b =>
-                    {
-                        b.RoutingKey = EventRoutingKeys.CatActionChanged;
-                        b.ExchangeType = "topic";
-                    });
-
                     endpoint.ConfigureConsumer<CatCreatedConsumer>(context);
                     endpoint.ConfigureConsumer<CatVitalsEffectConsumer>(context);
-                    endpoint.ConfigureConsumer<CatActionChangedConsumer>(context);
                     endpoint.ConfigureConsumer<CatFedConsumer>(context);
                     endpoint.ConfigureConsumer<CatPettedConsumer>(context);
                 });

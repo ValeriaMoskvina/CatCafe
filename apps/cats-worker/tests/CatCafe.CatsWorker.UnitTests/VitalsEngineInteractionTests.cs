@@ -139,7 +139,7 @@ public class VitalsEngineInteractionTests
     }
 
     [Fact]
-    public async Task HandleActionChangedAsync_DoesNotMutateVitals_And_TryRemoveCat_RemovesTrackedCat()
+    public async Task TryRemoveCat_RemovesTrackedCat()
     {
         var publisher = new RecordingCatVitalsPublisher();
         var engine = new VitalsEngine(publisher, NullLogger<VitalsEngine>.Instance);
@@ -161,17 +161,6 @@ public class VitalsEngineInteractionTests
             Health: 100,
             Hunger: 10,
             Happiness: 80
-        ));
-
-        await engine.HandleActionChangedAsync(new CatActionChangedIntegrationEvent(
-            Guid.NewGuid(),
-            Guid.NewGuid(),
-            "enc-1",
-            catId,
-            Guid.NewGuid(),
-            "Fight",
-            1,
-            now.AddSeconds(1)
         ));
 
         Assert.True(engine.TryGetCat(catId, out var vitals));

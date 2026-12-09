@@ -126,18 +126,13 @@ public class WorkerConsumersTests
     }
 
     [Fact]
-    public async Task CatVitalsEffectAndActionChangedConsumers_ConsumeFromRealRabbitMq()
+    public async Task CatVitalsEffectConsumer_ConsumesFromRealRabbitMq()
     {
         CatVitalsEffectIntegrationEvent? capturedEffect = null;
-        CatActionChangedIntegrationEvent? capturedAction = null;
         var vitalsEngineMock = new Mock<IVitalsEngine>();
         vitalsEngineMock
             .Setup(x => x.HandleVitalsEffectAsync(It.IsAny<CatVitalsEffectIntegrationEvent>(), It.IsAny<CancellationToken>()))
             .Callback<CatVitalsEffectIntegrationEvent, CancellationToken>((e, _) => capturedEffect = e)
-            .Returns(Task.CompletedTask);
-        vitalsEngineMock
-            .Setup(x => x.HandleActionChangedAsync(It.IsAny<CatActionChangedIntegrationEvent>(), It.IsAny<CancellationToken>()))
-            .Callback<CatActionChangedIntegrationEvent, CancellationToken>((e, _) => capturedAction = e)
             .Returns(Task.CompletedTask);
 
         await using var provider = BuildWorkerProvider(vitalsEngineMock.Object, $"cats-worker.events.{Guid.NewGuid():N}");
@@ -148,15 +143,12 @@ public class WorkerConsumersTests
         {
             var effect = new CatVitalsEffectIntegrationEvent(
                 Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "FightDamage", -15, 5, -10, DateTimeOffset.UtcNow);
-            var action = new CatActionChangedIntegrationEvent(
-                Guid.NewGuid(), Guid.NewGuid(), "enc-1", Guid.NewGuid(), Guid.NewGuid(), "Fight", 1, DateTimeOffset.UtcNow);
 
             await _fixture.PublishToTopicAsync(effect, EventRoutingKeys.CatVitalsEffect);
-            await _fixture.PublishToTopicAsync(action, EventRoutingKeys.CatActionChanged);
 
-            await WaitUntilAsync(() => capturedEffect != null && capturedAction != null, TimeSpan.FromSeconds(10));
+            await WaitUntilAsync(() => capturedEffect != null, TimeSpan.FromSeconds(10));
+            Assert.NotNull(capturedEffect);
             Assert.Equal(effect.ActionId, capturedEffect!.ActionId);
-            Assert.Equal(action.ActionId, capturedAction!.ActionId);
         }
         finally
         {

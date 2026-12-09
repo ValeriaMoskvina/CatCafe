@@ -208,6 +208,56 @@ public class VitalsEngineTests
     }
 
     [Fact]
+    public async Task HandleCatPettedAsync_IsIdempotentByEventId()
+    {
+        var catId = Guid.NewGuid();
+        var now = DateTimeOffset.UtcNow;
+        await _engine.HandleCatCreatedAsync(new CatCreatedIntegrationEvent(
+            Guid.NewGuid(),
+            catId,
+            Guid.NewGuid(),
+            "Tom",
+            "British",
+            "Blue",
+            "Male",
+            "Friendly",
+            new CatCoefficientsDto(1.0f, 1.0f, 1.0f),
+            new PositionDto(10.0f, 10.0f),
+            now
+        ));
+
+        await _engine.HandleVitalsEffectAsync(new CatVitalsEffectIntegrationEvent(
+            Guid.NewGuid(),
+            catId,
+            Guid.NewGuid(),
+            "Sadness",
+            0,
+            0,
+            -40,
+            now
+        ));
+
+        _publisherMock.Invocations.Clear();
+
+        var pettedEvent = new CatPettedIntegrationEvent(
+            Guid.NewGuid(),
+            catId,
+            Guid.NewGuid(),
+            now.AddMinutes(5)
+        );
+
+        await _engine.HandleCatPettedAsync(pettedEvent);
+        await _engine.HandleCatPettedAsync(pettedEvent);
+
+        var cat = _engine.Cats.First(c => c.Id == catId);
+        Assert.Equal(75.0, cat.Happiness, precision: 2);
+
+        _publisherMock.Verify(x => x.PublishStateUpdatedAsync(
+            It.Is<CatStateUpdatedIntegrationEvent>(e => e.CatId == catId && e.Happiness == 75),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
     public async Task HandleVitalsEffectAsync_IsIdempotentByActionId()
     {
         var catId = Guid.NewGuid();
@@ -265,123 +315,6 @@ public class VitalsEngineTests
     }
 
     [Fact]
-    public async Task HandleActionChangedAsync_Fight_DamagesBothCats_AndIsIdempotent()
-    {
-        var actorId = Guid.NewGuid();
-        var targetId = Guid.NewGuid();
-        var actionId = Guid.NewGuid();
-        var now = DateTimeOffset.UtcNow;
-
-        await _engine.HandleCatCreatedAsync(new CatCreatedIntegrationEvent(
-            Guid.NewGuid(),
-            actorId,
-            Guid.NewGuid(),
-            "Tom",
-            "British",
-            "Blue",
-            "Male",
-            "Lazy",
-            new CatCoefficientsDto(1.0f, 1.0f, 1.0f),
-            new PositionDto(10.0f, 10.0f),
-            now
-        ));
-
-        await _engine.HandleCatCreatedAsync(new CatCreatedIntegrationEvent(
-            Guid.NewGuid(),
-            targetId,
-            Guid.NewGuid(),
-            "Felix",
-            "British",
-            "Black",
-            "Male",
-            "Aggressive",
-            new CatCoefficientsDto(1.0f, 1.0f, 1.0f),
-            new PositionDto(10.0f, 10.0f),
-            now
-        ));
-
-        _publisherMock.Invocations.Clear();
-
-        var fightEvent = new CatActionChangedIntegrationEvent(
-            Guid.NewGuid(),
-            actionId,
-            "enc-1",
-            actorId,
-            targetId,
-            "Fight",
-            1,
-            now
-        );
-
-        await _engine.HandleActionChangedAsync(fightEvent);
-
-        var actor = _engine.Cats.First(c => c.Id == actorId);
-        var target = _engine.Cats.First(c => c.Id == targetId);
-        Assert.Equal(100.0, actor.Health);
-        Assert.Equal(100.0, target.Health);
-    }
-
-    [Fact]
-    public async Task HandleActionChangedAsync_Lick_BoostsHappiness()
-    {
-        var actorId = Guid.NewGuid();
-        var targetId = Guid.NewGuid();
-        var actionId = Guid.NewGuid();
-        var now = DateTimeOffset.UtcNow;
-
-        await _engine.HandleCatCreatedAsync(new CatCreatedIntegrationEvent(
-            Guid.NewGuid(),
-            actorId,
-            Guid.NewGuid(),
-            "Tom",
-            "British",
-            "Blue",
-            "Male",
-            "Lazy",
-            new CatCoefficientsDto(1.0f, 1.0f, 1.0f),
-            new PositionDto(10.0f, 10.0f),
-            now
-        ));
-
-        await _engine.HandleCatCreatedAsync(new CatCreatedIntegrationEvent(
-            Guid.NewGuid(),
-            targetId,
-            Guid.NewGuid(),
-            "Felix",
-            "British",
-            "Black",
-            "Male",
-            "Aggressive",
-            new CatCoefficientsDto(1.0f, 1.0f, 1.0f),
-            new PositionDto(10.0f, 10.0f),
-            now
-        ));
-
-        await _engine.HandleVitalsEffectAsync(new CatVitalsEffectIntegrationEvent(
-            Guid.NewGuid(), actorId, Guid.NewGuid(), "Drop", 0, 0, -30, now));
-        await _engine.HandleVitalsEffectAsync(new CatVitalsEffectIntegrationEvent(
-            Guid.NewGuid(), targetId, Guid.NewGuid(), "Drop", 0, 0, -30, now));
-
-        var lickEvent = new CatActionChangedIntegrationEvent(
-            Guid.NewGuid(),
-            actionId,
-            "enc-2",
-            actorId,
-            targetId,
-            "Lick",
-            2,
-            now
-        );
-
-        await _engine.HandleActionChangedAsync(lickEvent);
-
-        var actor = _engine.Cats.First(c => c.Id == actorId);
-        var target = _engine.Cats.First(c => c.Id == targetId);
-        Assert.Equal(70.0, actor.Happiness);
-        Assert.Equal(70.0, target.Happiness);
-    }
-
-    [Fact]
     public async Task TickAsync_FatalDamage_EmitsCatDiedIntegrationEvent()
     {
         var catId = Guid.NewGuid();
@@ -421,10 +354,9 @@ public class VitalsEngineTests
     }
 
     [Fact]
-    public async Task HandleActionChangedAndVitalsEffect_WithSameActionId_DamagesOnlyOnce()
+    public async Task HandleVitalsEffect_WithSameActionId_DamagesOnlyOnce()
     {
         var actorId = Guid.NewGuid();
-        var targetId = Guid.NewGuid();
         var actionId = Guid.NewGuid();
         var now = DateTimeOffset.UtcNow;
 
@@ -442,33 +374,7 @@ public class VitalsEngineTests
             now
         ));
 
-        await _engine.HandleCatCreatedAsync(new CatCreatedIntegrationEvent(
-            Guid.NewGuid(),
-            targetId,
-            Guid.NewGuid(),
-            "Felix",
-            "British",
-            "Black",
-            "Male",
-            "Aggressive",
-            new CatCoefficientsDto(1.0f, 1.0f, 1.0f),
-            new PositionDto(10.0f, 10.0f),
-            now
-        ));
-
         _publisherMock.Invocations.Clear();
-
-        var fightAction = new CatActionChangedIntegrationEvent(
-            Guid.NewGuid(),
-            actionId,
-            "enc-combat",
-            actorId,
-            targetId,
-            "Fight",
-            1,
-            now
-        );
-        await _engine.HandleActionChangedAsync(fightAction);
 
         var actor = _engine.Cats.First(c => c.Id == actorId);
         Assert.Equal(100.0, actor.Health);
