@@ -27,6 +27,7 @@ public class Cat : AggregateRoot<Guid>
 
     public static readonly TimeSpan InteractionCooldownDuration = TimeSpan.FromSeconds(3);
     public DateTimeOffset? LastInteractedAtUtc { get; private set; }
+    public DateTimeOffset? LastStateUpdatedAtUtc { get; private set; }
 
     public bool IsAlive => State != null && State.Health > 0 && (State.DeathTime == default || State.DeathTime > DateTimeOffset.UtcNow);
 
@@ -137,9 +138,19 @@ public class Cat : AggregateRoot<Guid>
         return Result.Success();
     }
 
-    public void UpdateState(CatStateSnapshot newState)
+    public bool IsStateUpdateStale(DateTimeOffset occurredOn)
+    {
+        return LastStateUpdatedAtUtc.HasValue && occurredOn < LastStateUpdatedAtUtc.Value;
+    }
+
+    public void UpdateState(CatStateSnapshot newState, DateTimeOffset? occurredOn = null)
     {
         State = newState ?? throw new ArgumentNullException(nameof(newState));
+
+        if (occurredOn.HasValue)
+        {
+            LastStateUpdatedAtUtc = occurredOn.Value;
+        }
 
         if (!IsAlive)
         {
