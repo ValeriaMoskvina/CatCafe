@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using CatCafe.Contracts.Observability;
 using CatCafe.Server.Domain.Cats;
 using CatCafe.Server.Domain.Cats.Enums;
 using CatCafe.Server.Domain.Cats.ValueObjects;
@@ -90,11 +91,20 @@ public class OutboxSaveChangesInterceptorIntegrationTests : IAsyncLifetime
         await _dbContext.SaveChangesAsync();
 
         var outboxMessages = await _dbContext.OutboxMessages.AsNoTracking().ToListAsync();
-        outboxMessages.Should().HaveCount(3);
+        outboxMessages.Should().HaveCount(2);
+        outboxMessages.Select(m => m.Type).Should().BeEquivalentTo("CatCreatedDomainEvent", "CatFedDomainEvent");
         outboxMessages.Should().AllSatisfy(m =>
         {
             m.TraceParent.Should().Be(activity!.Id);
             m.CorrelationId.Should().Be("my-correlation-id");
+        });
+
+        var eventLogs = await _dbContext.EventLogs.AsNoTracking().ToListAsync();
+        eventLogs.Should().HaveCount(3);
+        eventLogs.Should().AllSatisfy(e =>
+        {
+            e.TraceId.Should().Be(activity!.TraceId.ToHexString());
+            e.CorrelationId.Should().Be("my-correlation-id");
         });
     }
 
@@ -102,6 +112,7 @@ public class OutboxSaveChangesInterceptorIntegrationTests : IAsyncLifetime
     public async Task SaveChangesAsync_WhenNoActivityActive_LeavesTraceFieldsNull()
     {
         Activity.Current = null;
+        CorrelationContext.Current = null;
 
         await CreateAndStageOwnerWithCatAsync();
         await _dbContext.SaveChangesAsync();
@@ -111,5 +122,27 @@ public class OutboxSaveChangesInterceptorIntegrationTests : IAsyncLifetime
         outboxMessage!.TraceParent.Should().BeNull();
         outboxMessage.TraceState.Should().BeNull();
         outboxMessage.CorrelationId.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task SaveChangesAsync_WhenNoActivityActiveButCorrelationContextSet_CapturesCorrelationId()
+    {
+        Activity.Current = null;
+        CorrelationContext.Current = "unsampled-correlation-id";
+
+        try
+        {
+            await CreateAndStageOwnerWithCatAsync();
+            await _dbContext.SaveChangesAsync();
+
+            var outboxMessage = await _dbContext.OutboxMessages.AsNoTracking().FirstOrDefaultAsync();
+            outboxMessage.Should().NotBeNull();
+            outboxMessage!.TraceParent.Should().BeNull();
+            outboxMessage.CorrelationId.Should().Be("unsampled-correlation-id");
+        }
+        finally
+        {
+            CorrelationContext.Current = null;
+        }
     }
 }

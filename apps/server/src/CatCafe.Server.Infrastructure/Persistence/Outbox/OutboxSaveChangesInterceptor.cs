@@ -1,6 +1,9 @@
 using System.Diagnostics;
 using System.Text.Json;
+using CatCafe.Contracts.Observability;
+using CatCafe.Server.Domain.Cats.Events;
 using CatCafe.Server.Domain.Common;
+using CatCafe.Server.Infrastructure.Persistence.Audit;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace CatCafe.Server.Infrastructure.Persistence.Outbox;
@@ -15,40 +18,77 @@ public class OutboxSaveChangesInterceptor : SaveChangesInterceptor
         var context = eventData.Context;
         if (context == null) return base.SavingChangesAsync(eventData, result, cancellationToken);
 
-        var domainEvents = context.ChangeTracker
+        var aggregateEntries = context.ChangeTracker
             .Entries<IAggregateRoot>()
-            .SelectMany(x => x.Entity.DomainEvents)
+            .Where(e => e.Entity.DomainEvents.Count > 0)
             .ToList();
 
-        if (domainEvents.Count > 0)
+        if (aggregateEntries.Count > 0)
         {
             var now = DateTimeOffset.UtcNow;
             var currentActivity = Activity.Current;
             var traceParent = currentActivity?.Id;
             var traceState = currentActivity?.TraceStateString;
-            var correlationId = currentActivity?.GetBaggageItem("correlation_id");
+            var traceId = currentActivity?.TraceId.ToHexString();
+            var correlationId = currentActivity?.GetBaggageItem("correlation_id") ?? CorrelationContext.Current;
 
-            var outboxMessages = domainEvents.Select(e => new OutboxMessage
+            var outboxMessages = new List<OutboxMessage>();
+            var eventLogs = new List<CatCafeEventLog>();
+
+            foreach (var entry in aggregateEntries)
             {
-                Id = Guid.NewGuid(),
-                Type = e.GetType().Name,
-                Content = JsonSerializer.Serialize((object)e),
-                OccurredOnUtc = now,
-                Status = OutboxStatus.Pending,
-                Attempts = 0,
-                LastUpdatedUtc = now,
-                LeasedBy = null,
-                LeaseExpiresAtUtc = null,
-                TraceParent = traceParent,
-                TraceState = traceState,
-                CorrelationId = correlationId
-            }).ToList();
+                Guid? aggregateId = entry.Entity is IEntity<Guid> guidEntity ? guidEntity.Id : null;
 
-            context.Set<OutboxMessage>().AddRange(outboxMessages);
+                foreach (var domainEvent in entry.Entity.DomainEvents)
+                {
+                    var serialized = JsonSerializer.Serialize((object)domainEvent);
+                    var eventType = domainEvent.GetType().Name;
 
-            foreach (var entry in context.ChangeTracker.Entries<IAggregateRoot>())
-            {
+                    if (domainEvent is IIntegrationOutboxEvent)
+                    {
+                        outboxMessages.Add(new OutboxMessage
+                        {
+                            Id = Guid.NewGuid(),
+                            Type = eventType,
+                            Content = serialized,
+                            OccurredOnUtc = now,
+                            Status = OutboxStatus.Pending,
+                            Attempts = 0,
+                            LastUpdatedUtc = now,
+                            LeasedBy = null,
+                            LeaseExpiresAtUtc = null,
+                            TraceParent = traceParent,
+                            TraceState = traceState,
+                            CorrelationId = correlationId
+                        });
+                    }
+
+                    if (domainEvent is not CatMovementUpdatedDomainEvent)
+                    {
+                        eventLogs.Add(new CatCafeEventLog
+                        {
+                            Id = Guid.NewGuid(),
+                            AggregateId = aggregateId,
+                            EventType = eventType,
+                            Payload = serialized,
+                            TraceId = traceId,
+                            CorrelationId = correlationId,
+                            OccurredOnUtc = now
+                        });
+                    }
+                }
+
                 entry.Entity.ClearDomainEvents();
+            }
+
+            if (outboxMessages.Count > 0)
+            {
+                context.Set<OutboxMessage>().AddRange(outboxMessages);
+            }
+
+            if (eventLogs.Count > 0)
+            {
+                context.Set<CatCafeEventLog>().AddRange(eventLogs);
             }
         }
 

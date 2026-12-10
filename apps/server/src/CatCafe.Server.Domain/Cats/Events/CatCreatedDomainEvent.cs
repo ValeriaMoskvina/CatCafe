@@ -15,4 +15,4 @@ public sealed record CatCreatedDomainEvent(
     CatCoefficients Coefficients,
     Position InitialPosition,
     DateTimeOffset OccurredOn
-) : IDomainEvent;
+) : IIntegrationOutboxEvent;

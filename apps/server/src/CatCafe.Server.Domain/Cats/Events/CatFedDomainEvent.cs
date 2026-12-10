@@ -6,5 +6,5 @@ public sealed record CatFedDomainEvent(
     Guid CatId,
     Guid UserId,
     DateTimeOffset OccurredOn
-) : IDomainEvent;
+) : IIntegrationOutboxEvent;
 
