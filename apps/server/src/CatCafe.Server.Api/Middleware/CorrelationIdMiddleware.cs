@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using CatCafe.Contracts.Observability;
 using Microsoft.Extensions.Primitives;
 using Serilog.Context;
 
@@ -47,10 +48,20 @@ public class CorrelationIdMiddleware
             activity.SetTag("correlation_id", correlationId);
         }
 
+        var previousCorrelationId = CorrelationContext.Current;
+        CorrelationContext.Current = correlationId;
+
         using (LogContext.PushProperty("CorrelationId", correlationId))
         using (LogContext.PushProperty("correlation_id", correlationId))
         {
-            await _next(context);
+            try
+            {
+                await _next(context);
+            }
+            finally
+            {
+                CorrelationContext.Current = previousCorrelationId;
+            }
         }
     }
 }

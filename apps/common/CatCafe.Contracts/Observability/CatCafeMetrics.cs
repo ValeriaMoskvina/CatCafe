@@ -48,7 +48,7 @@ public static class CatCafeMetrics
 
     public static readonly Gauge TasksPendingTotal = Metrics.CreateGauge(
         "tasks_pending_total",
-        "Deprecated: Current number of pending tasks or queue items. Alias for tasks_pending for legacy dashboards.",
+        "Current number of pending tasks or queue items by status.",
         new GaugeConfiguration
         {
             LabelNames = new[] { "status" }

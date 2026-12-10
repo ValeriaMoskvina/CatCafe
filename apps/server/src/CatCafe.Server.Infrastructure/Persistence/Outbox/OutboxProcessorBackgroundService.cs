@@ -19,7 +19,9 @@ public class OutboxProcessorBackgroundService : BackgroundService
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<OutboxProcessorBackgroundService> _logger;
     private readonly RabbitMqRetryOptions _retryOptions;
+    private DateTimeOffset _lastMetricsRefreshUtc = DateTimeOffset.MinValue;
     public const int MaxRetryAttempts = 5;
+    public static readonly TimeSpan MetricsRefreshInterval = TimeSpan.FromSeconds(5);
 
     public string WorkerId { get; }
     public TimeSpan LeaseDuration { get; set; } = TimeSpan.FromSeconds(30);
@@ -151,6 +153,7 @@ public class OutboxProcessorBackgroundService : BackgroundService
     {
         var stopwatch = Stopwatch.StartNew();
         var batchStatus = "success";
+        var processedCount = 0;
 
         try
         {
@@ -281,7 +284,8 @@ public class OutboxProcessorBackgroundService : BackgroundService
                 await dbContext.SaveChangesAsync(cancellationToken);
             }
 
-            return messages.Count;
+            processedCount = messages.Count;
+            return processedCount;
         }
         catch (Exception)
         {
@@ -295,21 +299,37 @@ public class OutboxProcessorBackgroundService : BackgroundService
                 .WithLabels("outbox_batch", batchStatus)
                 .Observe(stopwatch.Elapsed.TotalSeconds);
 
-            var pendingReady = await dbContext.OutboxMessages.CountAsync(
-                m => m.Status == OutboxStatus.Pending || m.Status == OutboxStatus.Processing || m.Status == OutboxStatus.Failed,
-                cancellationToken);
-            var pendingDeadLetter = await dbContext.OutboxMessages.CountAsync(
-                m => m.Status == OutboxStatus.DeadLetter,
-                cancellationToken);
+            var refreshNow = DateTimeOffset.UtcNow;
+            if (processedCount > 0 || refreshNow - _lastMetricsRefreshUtc >= MetricsRefreshInterval)
+            {
+                try
+                {
+                    var pendingReady = await dbContext.OutboxMessages.CountAsync(
+                        m => m.Status == OutboxStatus.Pending || m.Status == OutboxStatus.Processing || m.Status == OutboxStatus.Failed,
+                        cancellationToken);
+                    var pendingDeadLetter = await dbContext.OutboxMessages.CountAsync(
+                        m => m.Status == OutboxStatus.DeadLetter,
+                        cancellationToken);
 
-            CatCafeMetrics.OutboxMessagesPending.WithLabels("ready").Set(pendingReady);
-            CatCafeMetrics.OutboxMessagesPending.WithLabels("dead_letter").Set(pendingDeadLetter);
+                    CatCafeMetrics.OutboxMessagesPending.WithLabels("ready").Set(pendingReady);
+                    CatCafeMetrics.OutboxMessagesPending.WithLabels("dead_letter").Set(pendingDeadLetter);
 
-            CatCafeMetrics.TasksPending.WithLabels("ready").Set(pendingReady);
-            CatCafeMetrics.TasksPending.WithLabels("dead_letter").Set(pendingDeadLetter);
+                    CatCafeMetrics.TasksPending.WithLabels("ready").Set(pendingReady);
+                    CatCafeMetrics.TasksPending.WithLabels("dead_letter").Set(pendingDeadLetter);
 
-            CatCafeMetrics.TasksPendingTotal.WithLabels("ready").Set(pendingReady);
-            CatCafeMetrics.TasksPendingTotal.WithLabels("dead_letter").Set(pendingDeadLetter);
+                    CatCafeMetrics.TasksPendingTotal.WithLabels("ready").Set(pendingReady);
+                    CatCafeMetrics.TasksPendingTotal.WithLabels("dead_letter").Set(pendingDeadLetter);
+
+                    _lastMetricsRefreshUtc = refreshNow;
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    _logger.LogDebug(ex, "Failed to refresh outbox pending metrics.");
+                }
+                catch (OperationCanceledException)
+                {
+                }
+            }
         }
     }
 }
