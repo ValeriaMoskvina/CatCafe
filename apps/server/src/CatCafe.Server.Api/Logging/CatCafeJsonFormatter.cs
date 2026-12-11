@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
+using CatCafe.Contracts.Observability;
 using Serilog.Events;
 using Serilog.Formatting;
 
@@ -178,7 +179,7 @@ public class CatCafeJsonFormatter : ITextFormatter
             }
         }
 
-        return null;
+        return CorrelationContext.Current;
     }
 
     private static bool IsInternalProperty(string key)
