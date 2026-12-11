@@ -47,7 +47,7 @@ public class CatsController : ControllerBase
         var result = await _catService.CreateCatAsync(userId, request, cancellationToken);
         if (result.IsFailure)
         {
-            return result.ToProblemDetails();
+            return result.ToProblemDetails(HttpContext);
         }
 
         await _broadcaster.BroadcastCatCreatedAsync(result.Value, cancellationToken);
@@ -69,7 +69,7 @@ public class CatsController : ControllerBase
         var result = await _catService.GetUserCatsAsync(userId, cancellationToken);
         if (result.IsFailure)
         {
-            return result.ToProblemDetails();
+            return result.ToProblemDetails(HttpContext);
         }
 
         return Ok(result.Value);
@@ -85,7 +85,7 @@ public class CatsController : ControllerBase
         var result = await _catService.GetCatByIdAsync(id, cancellationToken);
         if (result.IsFailure)
         {
-            return result.ToProblemDetails();
+            return result.ToProblemDetails(HttpContext);
         }
 
         return Ok(result.Value);
@@ -111,7 +111,7 @@ public class CatsController : ControllerBase
         var result = await _catService.FeedCatAsync(id, userId, cancellationToken);
         if (result.IsFailure)
         {
-            return result.ToProblemDetails();
+            return result.ToProblemDetails(HttpContext);
         }
 
         await _broadcaster.BroadcastCatFedAsync(id, userId, cancellationToken);
@@ -138,7 +138,7 @@ public class CatsController : ControllerBase
         var result = await _catService.PetCatAsync(id, userId, cancellationToken);
         if (result.IsFailure)
         {
-            return result.ToProblemDetails();
+            return result.ToProblemDetails(HttpContext);
         }
 
         await _broadcaster.BroadcastCatPettedAsync(id, userId, cancellationToken);

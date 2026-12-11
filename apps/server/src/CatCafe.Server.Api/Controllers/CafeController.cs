@@ -6,6 +6,8 @@ using CatCafe.Server.Application.Cafe.DTOs;
 using CatCafe.Server.Application.Cafe.Services;
 using CatCafe.Server.Application.Cats.DTOs;
 using CatCafe.Server.Infrastructure.Persistence;
+using FluentValidation;
+using FluentValidation.Results;
 using MassTransit;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -34,7 +36,7 @@ public class CafeController : ControllerBase
         var result = await _cafeService.GetCafeMapAsync(cancellationToken);
         if (result.IsFailure)
         {
-            return result.ToProblemDetails();
+            return result.ToProblemDetails(HttpContext);
         }
 
         return Ok(result.Value);
@@ -42,15 +44,34 @@ public class CafeController : ControllerBase
 
     [HttpGet("cats")]
     [ProducesResponseType(typeof(IReadOnlyList<CatDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> GetActiveCafeCatsAsync(
         [FromQuery] int? limit = null,
         [FromQuery] int? offset = null,
         CancellationToken cancellationToken = default)
     {
+        const int maxLimit = 1000;
+        var failures = new List<ValidationFailure>();
+
+        if (limit is <= 0 or > maxLimit)
+        {
+            failures.Add(new ValidationFailure("limit", $"Параметр limit должен быть от 1 до {maxLimit}."));
+        }
+
+        if (offset < 0)
+        {
+            failures.Add(new ValidationFailure("offset", "Параметр offset не может быть отрицательным."));
+        }
+
+        if (failures.Count > 0)
+        {
+            throw new ValidationException(failures);
+        }
+
         var result = await _cafeService.GetActiveCatsAsync(limit, offset, cancellationToken);
         if (result.IsFailure)
         {
-            return result.ToProblemDetails();
+            return result.ToProblemDetails(HttpContext);
         }
 
         return Ok(result.Value);

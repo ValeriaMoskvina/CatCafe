@@ -28,7 +28,7 @@ public class AuthController : ControllerBase
         var result = await _userService.RegisterAsync(request, cancellationToken);
         if (result.IsFailure)
         {
-            return result.ToProblemDetails();
+            return result.ToProblemDetails(HttpContext);
         }
 
         return StatusCode(StatusCodes.Status201Created, result.Value);
@@ -44,7 +44,7 @@ public class AuthController : ControllerBase
         var result = await _userService.LoginAsync(request, cancellationToken);
         if (result.IsFailure)
         {
-            return result.ToProblemDetails();
+            return result.ToProblemDetails(HttpContext);
         }
 
         return Ok(result.Value);
@@ -60,7 +60,7 @@ public class AuthController : ControllerBase
         var result = await _userService.RefreshTokenAsync(request.RefreshToken, cancellationToken);
         if (result.IsFailure)
         {
-            return result.ToProblemDetails();
+            return result.ToProblemDetails(HttpContext);
         }
 
         return Ok(result.Value);
@@ -76,7 +76,7 @@ public class AuthController : ControllerBase
         var result = await _userService.RevokeTokenAsync(request.RefreshToken, cancellationToken);
         if (result.IsFailure)
         {
-            return result.ToProblemDetails();
+            return result.ToProblemDetails(HttpContext);
         }
 
         return Ok();

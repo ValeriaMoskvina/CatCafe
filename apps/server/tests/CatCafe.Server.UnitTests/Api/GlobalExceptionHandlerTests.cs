@@ -49,6 +49,7 @@ public class GlobalExceptionHandlerTests
         capturedContext!.ProblemDetails.Status.Should().Be(StatusCodes.Status400BadRequest);
         capturedContext.ProblemDetails.Title.Should().Be("Validation Error");
         capturedContext.ProblemDetails.Extensions.Should().ContainKey("errors");
+        capturedContext.ProblemDetails.Extensions.Should().ContainKey("traceId");
 
         var errors = capturedContext.ProblemDetails.Extensions["errors"] as IDictionary<string, string[]>;
         errors.Should().NotBeNull();
