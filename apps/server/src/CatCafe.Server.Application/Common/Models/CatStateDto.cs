@@ -5,4 +5,5 @@ public sealed record CatStateDto(
     int Hunger,
     int Happiness,
     int Energy,
-    DateTimeOffset? DeathTime);
+    DateTimeOffset? DeathTime,
+    string? TraceParent = null);

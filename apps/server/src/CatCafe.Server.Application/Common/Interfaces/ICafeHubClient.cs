@@ -10,8 +10,8 @@ public interface ICafeHubClient
     Task CatCreated(CatDto cat);
     Task CatMoved(ContractMovementDto movement);
     Task CatActionStarted(CatActionDto action);
-    Task CatFed(Guid catId, Guid userId);
-    Task CatPetted(Guid catId, Guid userId);
+    Task CatFed(Guid catId, Guid userId, string? traceParent = null);
+    Task CatPetted(Guid catId, Guid userId, string? traceParent = null);
     Task CatStateUpdated(Guid catId, CommonStateDto state);
-    Task CatDied(Guid catId);
+    Task CatDied(Guid catId, string? traceParent = null);
 }

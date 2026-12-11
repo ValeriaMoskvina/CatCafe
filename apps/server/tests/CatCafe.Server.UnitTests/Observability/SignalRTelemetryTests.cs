@@ -1,14 +1,22 @@
 using System.Diagnostics;
+using System.Reflection;
 using System.Text.Json;
 using CatCafe.Contracts.Models;
 using CatCafe.Server.Application.Common.Interfaces;
+using CatCafe.Server.Application.Common.Models;
+using CatCafe.Server.Domain.Cats.ValueObjects;
 using CatCafe.Server.Infrastructure.Broadcasting;
 using CatCafe.Server.Infrastructure.Hubs;
 using FluentAssertions;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Logging;
 using Moq;
 using Xunit;
+using CatDto = CatCafe.Server.Application.Cats.DTOs.CatDto;
+using CatSummaryMovementDto = CatCafe.Server.Application.Cats.DTOs.CatMovementDto;
+using CatSummaryStateDto = CatCafe.Server.Application.Cats.DTOs.CatStateDto;
+using CommonStateDto = CatCafe.Server.Application.Common.Models.CatStateDto;
 
 namespace CatCafe.Server.UnitTests.Observability;
 
@@ -158,5 +166,78 @@ public class SignalRTelemetryTests
                 null,
                 It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
             Times.AtLeastOnce);
+    }
+
+    [Fact]
+    public void CafeHub_ShouldRequireAuthorization()
+    {
+        typeof(CafeHub).GetCustomAttribute<AuthorizeAttribute>().Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task BroadcastRemainingEvents_ShouldAttachActiveActivityTraceParent()
+    {
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = _ => true,
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData
+        };
+        ActivitySource.AddActivityListener(listener);
+
+        var hubClientsMock = new Mock<IHubClients<ICafeHubClient>>();
+        var clientMock = new Mock<ICafeHubClient>();
+        hubClientsMock.Setup(c => c.All).Returns(clientMock.Object);
+
+        var hubContextMock = new Mock<IHubContext<CafeHub, ICafeHubClient>>();
+        hubContextMock.Setup(h => h.Clients).Returns(hubClientsMock.Object);
+
+        var broadcaster = new SignalRCatEventsBroadcaster(hubContextMock.Object);
+
+        using var activity = TestActivitySource.StartActivity("TestAllEvents");
+        activity.Should().NotBeNull();
+        var expectedTraceParent = activity!.Id;
+
+        CatDto? createdCat = null;
+        CatActionDto? startedAction = null;
+        CommonStateDto? updatedState = null;
+        string? fedTraceParent = null;
+        string? pettedTraceParent = null;
+        string? diedTraceParent = null;
+
+        clientMock.Setup(c => c.CatCreated(It.IsAny<CatDto>())).Callback<CatDto>(c => createdCat = c).Returns(Task.CompletedTask);
+        clientMock.Setup(c => c.CatActionStarted(It.IsAny<CatActionDto>())).Callback<CatActionDto>(a => startedAction = a).Returns(Task.CompletedTask);
+        clientMock.Setup(c => c.CatStateUpdated(It.IsAny<Guid>(), It.IsAny<CommonStateDto>())).Callback<Guid, CommonStateDto>((_, s) => updatedState = s).Returns(Task.CompletedTask);
+        clientMock.Setup(c => c.CatFed(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string?>())).Callback<Guid, Guid, string?>((_, _, tp) => fedTraceParent = tp).Returns(Task.CompletedTask);
+        clientMock.Setup(c => c.CatPetted(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string?>())).Callback<Guid, Guid, string?>((_, _, tp) => pettedTraceParent = tp).Returns(Task.CompletedTask);
+        clientMock.Setup(c => c.CatDied(It.IsAny<Guid>(), It.IsAny<string?>())).Callback<Guid, string?>((_, tp) => diedTraceParent = tp).Returns(Task.CompletedTask);
+
+        var catId = Guid.NewGuid();
+        var userId = Guid.NewGuid();
+
+        await broadcaster.BroadcastCatCreatedAsync(new CatDto(
+            catId,
+            userId,
+            "Barsik",
+            "Male",
+            "British",
+            "Gray",
+            "Friendly",
+            CatCoefficients.Default(),
+            new CatSummaryStateDto(100, 0, 100, default),
+            new CatSummaryMovementDto(1, "Idle", new Position(0, 0), new Position(0, 0), 0f, DateTimeOffset.UtcNow),
+            true));
+
+        await broadcaster.BroadcastCatActionStartedAsync(new CatActionDto(Guid.NewGuid(), "enc-1", catId, Guid.Empty, "Play", 2));
+        await broadcaster.BroadcastCatStateUpdatedAsync(catId, new CommonStateDto(95, 10, 90, 85, null));
+        await broadcaster.BroadcastCatFedAsync(catId, userId);
+        await broadcaster.BroadcastCatPettedAsync(catId, userId);
+        await broadcaster.BroadcastCatDiedAsync(catId);
+
+        createdCat!.TraceParent.Should().Be(expectedTraceParent);
+        startedAction!.TraceParent.Should().Be(expectedTraceParent);
+        updatedState!.TraceParent.Should().Be(expectedTraceParent);
+        fedTraceParent.Should().Be(expectedTraceParent);
+        pettedTraceParent.Should().Be(expectedTraceParent);
+        diedTraceParent.Should().Be(expectedTraceParent);
     }
 }

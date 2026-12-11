@@ -4,7 +4,7 @@ import { Header, CafeViewport, CatInspector, PlayerHUD } from '@widgets';
 import { CreateCatModal } from '@features/create-cat';
 import { useCatStore, catApi } from '@entities/cat';
 import { authApi, useUserStore } from '@entities/user';
-import { startSignalR } from '@shared/api/signalr';
+import { startSignalR, stopSignalR } from '@shared/api/signalr';
 import styles from './CafePage.module.css';
 
 export const CafePage: React.FC = () => {
@@ -43,7 +43,11 @@ export const CafePage: React.FC = () => {
         console.error('Failed to fetch current user:', userResult.reason);
       }
 
-      startSignalR();
+      if (isAuthenticated) {
+        startSignalR();
+      } else {
+        stopSignalR();
+      }
     }
 
     initCafe();

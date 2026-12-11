@@ -129,6 +129,12 @@ export function getSignalRConnection(): signalR.HubConnection {
 }
 
 export async function startSignalR(): Promise<void> {
+  const token = localStorage.getItem('jwt_token');
+  if (!token) {
+    useSignalRStore.getState().setConnectionState('disconnected');
+    return;
+  }
+
   const connection = getSignalRConnection();
   if (connection.state === signalR.HubConnectionState.Connected) {
     return;
@@ -149,11 +155,13 @@ export async function startSignalR(): Promise<void> {
 }
 
 export async function stopSignalR(): Promise<void> {
-  if (hubConnection && hubConnection.state === signalR.HubConnectionState.Connected) {
+  if (hubConnection && hubConnection.state !== signalR.HubConnectionState.Disconnected) {
     try {
       await hubConnection.stop();
     } finally {
       useSignalRStore.getState().setConnectionState('disconnected');
     }
+  } else {
+    useSignalRStore.getState().setConnectionState('disconnected');
   }
 }
