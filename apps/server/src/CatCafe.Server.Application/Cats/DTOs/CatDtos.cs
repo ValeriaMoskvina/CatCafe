@@ -48,6 +48,7 @@ public sealed record CatDto(
     CatCoefficients Coefficients,
     CatStateDto State,
     CatMovementDto Movement,
-    bool IsAlive
+    bool IsAlive,
+    string? TraceParent = null
 );
 

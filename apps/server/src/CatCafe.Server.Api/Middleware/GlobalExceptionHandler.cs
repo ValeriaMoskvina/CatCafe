@@ -93,11 +93,6 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                 problemDetails.Title = "Concurrency Conflict";
                 problemDetails.Detail = "Обнаружен конфликт параллельного обновления данных. Пожалуйста, повторите запрос.";
                 problemDetails.Type = "https://httpstatuses.com/409";
-                problemDetails.Extensions["traceId"] = traceId;
-                if (!string.IsNullOrEmpty(correlationId))
-                {
-                    problemDetails.Extensions["correlationId"] = correlationId;
-                }
 
                 _logger.LogWarning(
                     exception,
@@ -114,11 +109,6 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                 problemDetails.Title = "Internal Server Error";
                 problemDetails.Detail = "Произошла непредвиденная ошибка на сервере.";
                 problemDetails.Type = "https://httpstatuses.com/500";
-                problemDetails.Extensions["traceId"] = traceId;
-                if (!string.IsNullOrEmpty(correlationId))
-                {
-                    problemDetails.Extensions["correlationId"] = correlationId;
-                }
 
                 _logger.LogError(
                     exception,
@@ -129,6 +119,12 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                     traceId,
                     correlationId);
                 break;
+        }
+
+        problemDetails.Extensions["traceId"] = traceId;
+        if (!string.IsNullOrEmpty(correlationId))
+        {
+            problemDetails.Extensions["correlationId"] = correlationId;
         }
 
         httpContext.Response.StatusCode = problemDetails.Status.Value;

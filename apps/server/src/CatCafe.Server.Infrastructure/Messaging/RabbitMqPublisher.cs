@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using CatCafe.Contracts;
@@ -146,13 +147,16 @@ public class RabbitMqPublisher(IPublishEndpoint publishEndpoint, ILogger<RabbitM
     {
         return publishEndpoint.Publish(integrationEvent, (PublishContext<T> ctx) =>
         {
-            if (!string.IsNullOrWhiteSpace(traceParent))
+            if (Activity.Current == null)
             {
-                ctx.Headers.Set("traceparent", traceParent);
-            }
-            if (!string.IsNullOrWhiteSpace(traceState))
-            {
-                ctx.Headers.Set("tracestate", traceState);
+                if (!string.IsNullOrWhiteSpace(traceParent))
+                {
+                    ctx.Headers.Set("traceparent", traceParent);
+                }
+                if (!string.IsNullOrWhiteSpace(traceState))
+                {
+                    ctx.Headers.Set("tracestate", traceState);
+                }
             }
             if (!string.IsNullOrWhiteSpace(correlationId))
             {

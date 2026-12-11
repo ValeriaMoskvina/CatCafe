@@ -103,7 +103,7 @@ public sealed class CrossServiceMessagingEndToEndTests
         var actionEvents = new ConcurrentBag<CatActionDto>();
         var stateEvents = new ConcurrentBag<(Guid CatId, ServerStateDto State)>();
 
-        hub.On<Guid, Guid>("CatFed", (catId, _) => fedEvents.Add(catId));
+        hub.On<Guid, Guid, string?>("CatFed", (catId, _, _) => fedEvents.Add(catId));
         hub.On<CatActionDto>("CatActionStarted", dto => actionEvents.Add(dto));
         hub.On<Guid, ServerStateDto>("CatStateUpdated", (id, state) => stateEvents.Add((id, state)));
 
@@ -158,7 +158,7 @@ public sealed class CrossServiceMessagingEndToEndTests
         await using var hub = _env.CreateSignalRConnection(auth.Token);
 
         var diedEvents = new ConcurrentBag<Guid>();
-        hub.On<Guid>("CatDied", catId => diedEvents.Add(catId));
+        hub.On<Guid, string?>("CatDied", (catId, _) => diedEvents.Add(catId));
 
         await hub.StartAsync();
         await hub.InvokeAsync("JoinCafe");

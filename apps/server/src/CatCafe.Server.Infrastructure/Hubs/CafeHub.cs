@@ -1,9 +1,11 @@
 using CatCafe.Server.Application.Common.Interfaces;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Logging;
 
 namespace CatCafe.Server.Infrastructure.Hubs;
 
+[Authorize]
 public class CafeHub : Hub<ICafeHubClient>
 {
     public const string CafeRoomGroupName = "CafeRoom";

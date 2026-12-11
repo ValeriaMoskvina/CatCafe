@@ -1,5 +1,5 @@
 import React from 'react';
-import { useSignalRStore, startSignalR } from '@shared/api/signalr';
+import { useSignalRStore, startSignalR, stopSignalR } from '@shared/api/signalr';
 import { useUserStore } from '@entities/user';
 import { Cat, User, LogOut, LogIn } from 'lucide-react';
 import styles from './Header.module.css';
@@ -16,12 +16,21 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenAuth,
 }) => {
   const connectionState = useSignalRStore((state) => state.connectionState);
-  const { currentUser, logout } = useUserStore();
+  const { currentUser, isAuthenticated, logout } = useUserStore();
 
   const handleReconnect = () => {
     if (connectionState === 'disconnected') {
-      startSignalR();
+      if (isAuthenticated) {
+        startSignalR();
+      } else {
+        onOpenAuth?.();
+      }
     }
+  };
+
+  const handleLogout = () => {
+    void stopSignalR();
+    logout();
   };
 
   const getStatusText = () => {
@@ -124,7 +133,7 @@ export const Header: React.FC<HeaderProps> = ({
                 <button
                   type="button"
                   className={styles.logoutBtn}
-                  onClick={logout}
+                  onClick={handleLogout}
                   title="Выйти из аккаунта"
                 >
                   <LogOut size={16} />

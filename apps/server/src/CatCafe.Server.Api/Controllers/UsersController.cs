@@ -42,7 +42,7 @@ public class UsersController : ControllerBase
         var result = await _userService.GetCurrentUserAsync(userId, cancellationToken);
         if (result.IsFailure)
         {
-            return result.ToProblemDetails();
+            return result.ToProblemDetails(HttpContext);
         }
 
         return Ok(result.Value);

@@ -39,6 +39,8 @@ public static class DependencyInjection
                     h.Password(options.Password);
                 });
 
+                cfg.UseConsumeFilter(typeof(CorrelationIdConsumeFilter<>), context);
+
                 cfg.Message<CatTrajectoryChangedIntegrationEvent>(m => m.SetEntityName(options.ExchangeName));
                 cfg.Publish<CatTrajectoryChangedIntegrationEvent>(p => p.ExchangeType = "topic");
                 cfg.Send<CatTrajectoryChangedIntegrationEvent>(s => s.UseRoutingKeyFormatter(_ => EventRoutingKeys.CatTrajectoryChanged));

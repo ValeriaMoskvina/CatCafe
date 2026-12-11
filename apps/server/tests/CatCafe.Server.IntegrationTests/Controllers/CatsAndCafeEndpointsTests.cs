@@ -9,6 +9,8 @@ using CatCafe.Server.Domain.Cats.ValueObjects;
 using CatCafe.Server.Infrastructure.Persistence;
 using CatCafe.Server.IntegrationTests.Fixtures;
 using FluentAssertions;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -88,6 +90,25 @@ public class CatsAndCafeEndpointsTests
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         var cats = await response.Content.ReadFromJsonAsync<List<CatDto>>();
         cats.Should().NotBeNull();
+    }
+
+    [Theory]
+    [InlineData(-1, 0)]
+    [InlineData(0, 0)]
+    [InlineData(1001, 0)]
+    [InlineData(10, -1)]
+    public async Task GetActiveCafeCats_WithInvalidPagination_Returns400ProblemDetails(int limit, int offset)
+    {
+        var client = _factory.CreateClient();
+
+        var response = await client.GetAsync($"/api/v1/cafe/cats?limit={limit}&offset={offset}");
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>();
+        problem.Should().NotBeNull();
+        problem!.Status.Should().Be(StatusCodes.Status400BadRequest);
+        problem.Extensions.Should().ContainKey("traceId");
+        problem.Extensions.Should().ContainKey("errors");
     }
 
     [Fact]

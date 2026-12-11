@@ -14,6 +14,7 @@ public class UserValidatorsTests
     private readonly RegisterUserRequestValidator _registerValidator = new();
     private readonly LoginUserRequestValidator _loginValidator = new();
     private readonly RefreshTokenRequestValidator _refreshTokenValidator = new();
+    private readonly RevokeTokenRequestValidator _revokeTokenValidator = new();
 
     #region RegisterUserRequestValidator Tests
 
@@ -236,6 +237,33 @@ public class UserValidatorsTests
 
     #endregion
 
+    #region RevokeTokenRequestValidator Tests
+
+    [Fact]
+    public void RevokeTokenValidator_ShouldPass_WhenTokenIsValid()
+    {
+        var request = new RevokeTokenRequest("sample-valid-refresh-token");
+
+        var result = _revokeTokenValidator.TestValidate(request);
+
+        result.ShouldNotHaveAnyValidationErrors();
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void RevokeTokenValidator_ShouldFail_WhenTokenIsEmptyOrWhitespace(string? token)
+    {
+        var request = new RevokeTokenRequest(token!);
+
+        var result = _revokeTokenValidator.TestValidate(request);
+
+        result.ShouldHaveValidationErrorFor(x => x.RefreshToken);
+    }
+
+    #endregion
+
     #region Dependency Injection Registration Test
 
     [Fact]
@@ -252,6 +280,8 @@ public class UserValidatorsTests
             .And.BeOfType<LoginUserRequestValidator>();
         provider.GetService<IValidator<RefreshTokenRequest>>().Should().NotBeNull()
             .And.BeOfType<RefreshTokenRequestValidator>();
+        provider.GetService<IValidator<RevokeTokenRequest>>().Should().NotBeNull()
+            .And.BeOfType<RevokeTokenRequestValidator>();
     }
 
     #endregion

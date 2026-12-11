@@ -6,7 +6,8 @@ public sealed record CatActionDto(
     Guid ActorCatId,
     Guid TargetCatId,
     string Action,
-    long MovementVersion)
+    long MovementVersion,
+    string? TraceParent = null)
 {
     public Guid CatId => ActorCatId;
 }
