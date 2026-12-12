@@ -1,5 +1,3 @@
 <Project>
-  <PropertyGroup>
-    <UseSharedCompilation>false</UseSharedCompilation>
-  </PropertyGroup>
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
 </Project>
