@@ -39,6 +39,18 @@ public class RabbitMqRetryOptions
     public int MaxIntervalMs { get; init; } = 30000;
     public double BackoffMultiplier { get; init; } = 2.0;
     public double JitterFactor { get; init; } = 0.2;
+    public int[] ConsumerRetryIntervalsMs { get; init; } = [];
+
+    public TimeSpan[] GetConsumerRetryIntervals()
+    {
+        var intervals = ConsumerRetryIntervalsMs is { Length: > 0 }
+            ? ConsumerRetryIntervalsMs
+            : [150, 350, 750];
+
+        return intervals
+            .Select(ms => TimeSpan.FromMilliseconds(Math.Max(1, ms)))
+            .ToArray();
+    }
 
     public TimeSpan GetDelay(int attempt)
     {

@@ -52,10 +52,7 @@ public static class DependencyInjection
                     endpoint.SetQueueArgument("x-dead-letter-exchange", "catcafe.events.dlx");
                     endpoint.SetQueueArgument("x-dead-letter-routing-key", rabbitOptions.QueueName);
 
-                    endpoint.UseMessageRetry(r => r.Intervals(
-                        TimeSpan.FromMilliseconds(150),
-                        TimeSpan.FromMilliseconds(350),
-                        TimeSpan.FromMilliseconds(750)));
+                    endpoint.UseMessageRetry(r => r.Intervals(rabbitOptions.Retry.GetConsumerRetryIntervals()));
                     endpoint.RethrowFaultedMessages();
 
                     endpoint.ConfigureConsumeTopology = false;

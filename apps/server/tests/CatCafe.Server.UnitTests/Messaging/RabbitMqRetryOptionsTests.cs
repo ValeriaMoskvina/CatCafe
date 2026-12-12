@@ -97,4 +97,31 @@ public class RabbitMqRetryOptionsTests
         retry.GetDelay(0).TotalMilliseconds.Should().Be(1000);
         retry.GetDelay(-5).TotalMilliseconds.Should().Be(1000);
     }
+
+    [Fact]
+    public void Configuration_BindsConsumerRetryIntervalsAndFallsBackWhenEmpty()
+    {
+        var configData = new Dictionary<string, string?>
+        {
+            ["RabbitMq:Retry:ConsumerRetryIntervalsMs:0"] = "200",
+            ["RabbitMq:Retry:ConsumerRetryIntervalsMs:1"] = "500"
+        };
+
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(configData)
+            .Build();
+
+        var options = configuration.GetSection(RabbitMqOptions.SectionName).Get<RabbitMqOptions>();
+
+        options.Should().NotBeNull();
+        options!.Retry.GetConsumerRetryIntervals().Should().Equal(
+            TimeSpan.FromMilliseconds(200),
+            TimeSpan.FromMilliseconds(500));
+
+        var emptyOptions = new RabbitMqRetryOptions { ConsumerRetryIntervalsMs = [] };
+        emptyOptions.GetConsumerRetryIntervals().Should().Equal(
+            TimeSpan.FromMilliseconds(150),
+            TimeSpan.FromMilliseconds(350),
+            TimeSpan.FromMilliseconds(750));
+    }
 }
