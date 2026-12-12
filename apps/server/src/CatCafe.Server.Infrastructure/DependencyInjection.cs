@@ -90,10 +90,7 @@ public static class DependencyInjection
                     e.SetQueueArgument("x-dead-letter-routing-key", rabbitMqOptions.ServerQueueName);
                     e.SetQueueArgument("x-delivery-limit", 5);
 
-                    e.UseMessageRetry(r => r.Intervals(
-                        TimeSpan.FromMilliseconds(150),
-                        TimeSpan.FromMilliseconds(350),
-                        TimeSpan.FromMilliseconds(750)));
+                    e.UseMessageRetry(r => r.Intervals(rabbitMqOptions.Retry.GetConsumerRetryIntervals()));
                     e.RethrowFaultedMessages();
 
                     e.Bind(rabbitMqOptions.ExchangeName, s =>

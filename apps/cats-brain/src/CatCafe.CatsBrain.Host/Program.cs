@@ -28,7 +28,12 @@ builder.Host.UseSerilog((context, services, configuration) =>
         .MinimumLevel.Information()
         .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
         .MinimumLevel.Override("Microsoft.Hosting.Lifetime", LogEventLevel.Information)
-        .MinimumLevel.Override("System", LogEventLevel.Warning)
+        .MinimumLevel.Override("System", LogEventLevel.Warning);
+
+    CatCafeJsonFormatter.ApplyLoggingConfiguration(configuration, context.Configuration);
+
+    configuration
+        .ReadFrom.Services(services)
         .Enrich.FromLogContext()
         .WriteTo.Console(new CatCafeJsonFormatter("catcafe-cats-brain", version, env));
 });

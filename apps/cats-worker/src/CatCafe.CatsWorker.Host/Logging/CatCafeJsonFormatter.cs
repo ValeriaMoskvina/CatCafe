@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Text.Json;
 using CatCafe.Contracts.Observability;
+using Microsoft.Extensions.Configuration;
+using Serilog;
 using Serilog.Events;
 using Serilog.Formatting;
 
@@ -18,6 +20,42 @@ public class CatCafeJsonFormatter : ITextFormatter
         _serviceVersion = serviceVersion;
         _environment = environment;
     }
+
+    public static void ApplyLoggingConfiguration(LoggerConfiguration loggerConfiguration, IConfiguration configuration)
+    {
+        var logLevelSection = configuration.GetSection("Logging:LogLevel");
+        if (Enum.TryParse<Microsoft.Extensions.Logging.LogLevel>(logLevelSection["Default"], ignoreCase: true, out var defaultLevel))
+        {
+            loggerConfiguration.MinimumLevel.Is(MapLogLevel(defaultLevel));
+        }
+
+        foreach (var child in logLevelSection.GetChildren())
+        {
+            if (string.Equals(child.Key, "Default", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (Enum.TryParse<Microsoft.Extensions.Logging.LogLevel>(child.Value, ignoreCase: true, out var overrideLevel))
+            {
+                loggerConfiguration.MinimumLevel.Override(child.Key, MapLogLevel(overrideLevel));
+            }
+        }
+
+        loggerConfiguration.ReadFrom.Configuration(configuration);
+    }
+
+    private static LogEventLevel MapLogLevel(Microsoft.Extensions.Logging.LogLevel level) => level switch
+    {
+        Microsoft.Extensions.Logging.LogLevel.Trace => LogEventLevel.Verbose,
+        Microsoft.Extensions.Logging.LogLevel.Debug => LogEventLevel.Debug,
+        Microsoft.Extensions.Logging.LogLevel.Information => LogEventLevel.Information,
+        Microsoft.Extensions.Logging.LogLevel.Warning => LogEventLevel.Warning,
+        Microsoft.Extensions.Logging.LogLevel.Error => LogEventLevel.Error,
+        Microsoft.Extensions.Logging.LogLevel.Critical => LogEventLevel.Fatal,
+        Microsoft.Extensions.Logging.LogLevel.None => LevelAlias.Off,
+        _ => LogEventLevel.Information
+    };
 
     public void Format(LogEvent logEvent, TextWriter output)
     {
