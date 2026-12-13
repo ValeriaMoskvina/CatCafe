@@ -63,11 +63,16 @@ try {
     $tempOut = [System.IO.Path]::GetTempFileName()
     $tempErr = [System.IO.Path]::GetTempFileName()
     
+    $envFile = [System.IO.Path]::Combine($repoRoot, ".env")
+    if (-not (Test-Path $envFile)) {
+        $envFile = [System.IO.Path]::Combine($repoRoot, ".env.example")
+    }
+
     $cmd = "docker"
-    $args = @("compose", "-f", $composePath, "config")
+    $args = @("compose", "--env-file", $envFile, "-f", $composePath, "config")
     if (-not (Get-Command "docker" -ErrorAction SilentlyContinue)) {
         $cmd = "docker-compose"
-        $args = @("-f", $composePath, "config")
+        $args = @("--env-file", $envFile, "-f", $composePath, "config")
     }
 
     $proc = Start-Process -FilePath $cmd -ArgumentList $args -NoNewWindow -PassThru -RedirectStandardOutput $tempOut -RedirectStandardError $tempErr -Wait
