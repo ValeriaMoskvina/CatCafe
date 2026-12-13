@@ -7,6 +7,8 @@ data:
   rabbitmq.conf: |
     management.load_definitions = /etc/rabbitmq/definitions.json
     prometheus.tcp.port = 15692
+  enabled_plugins: |
+    [rabbitmq_management,rabbitmq_prometheus].
   definitions.json: |
     {
       "rabbit_version": "3.13.0",
@@ -286,6 +288,9 @@ spec:
             - name: rabbitmq-config
               mountPath: /etc/rabbitmq/definitions.json
               subPath: definitions.json
+            - name: rabbitmq-config
+              mountPath: /etc/rabbitmq/enabled_plugins
+              subPath: enabled_plugins
           startupProbe:
             exec:
               command:
