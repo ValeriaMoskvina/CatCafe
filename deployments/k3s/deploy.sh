@@ -27,8 +27,10 @@ $DOCKER_CMD save catcafe-cats-brain:latest | sudo k3s ctr -n k8s.io images impor
 $DOCKER_CMD save catcafe-cats-worker:latest | sudo k3s ctr -n k8s.io images import -
 $DOCKER_CMD save catcafe-frontend:latest | sudo k3s ctr -n k8s.io images import -
 
-echo "==> [2/3] Applying Kubernetes manifests..."
-kubectl apply -k deployments/k8s
+echo "==> [2/3] Preparing and applying Kubernetes manifests..."
+trap 'rm -rf "$ROOT_DIR/deployments/k8s/.rendered"' EXIT
+bash "$ROOT_DIR/deployments/k8s/prepare-manifests.sh"
+kubectl apply -k "$ROOT_DIR/deployments/k8s/.rendered"
 
 kubectl -n catcafe rollout restart deployment/catcafe-server
 kubectl -n catcafe rollout restart deployment/catcafe-cats-brain
