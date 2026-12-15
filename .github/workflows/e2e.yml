@@ -41,3 +41,38 @@ jobs:
 
       - name: Run Complete Test Suite
         run: dotnet test CatCafe.sln --no-build -c Release -m:1
+
+  frontend-and-k8s-validation:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate Kustomize manifests
+        run: kubectl kustomize deployments/k8s > /dev/null
+
+      - name: Validate Docker Compose config
+        run: docker compose --env-file .env.example -f deployments/docker-compose.yml config -q
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+          cache-dependency-path: apps/frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: apps/frontend
+        run: npm ci
+
+      - name: Lint frontend
+        working-directory: apps/frontend
+        run: npm run lint
+
+      - name: Run frontend unit tests
+        working-directory: apps/frontend
+        run: npm test
+
+      - name: Build frontend
+        working-directory: apps/frontend
+        run: npm run build
