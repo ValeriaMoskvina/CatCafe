@@ -201,7 +201,11 @@ public class CatCafeJsonFormatter : ITextFormatter
             || propertyName.Contains("token", StringComparison.OrdinalIgnoreCase)
             || propertyName.Contains("pwd", StringComparison.OrdinalIgnoreCase)
             || propertyName.Contains("authorization", StringComparison.OrdinalIgnoreCase)
-            || propertyName.Contains("cookie", StringComparison.OrdinalIgnoreCase);
+            || propertyName.Contains("cookie", StringComparison.OrdinalIgnoreCase)
+            || propertyName.Contains("email", StringComparison.OrdinalIgnoreCase)
+            || propertyName.Contains("apikey", StringComparison.OrdinalIgnoreCase)
+            || propertyName.Contains("api_key", StringComparison.OrdinalIgnoreCase)
+            || propertyName.Contains("connectionstring", StringComparison.OrdinalIgnoreCase);
     }
 
     private static void WritePropertyValue(Utf8JsonWriter writer, LogEventPropertyValue propertyValue, string propertyName)

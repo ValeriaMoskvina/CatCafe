@@ -167,7 +167,10 @@ public class CatCafeJsonFormatterTests
         {
             new("Password", new ScalarValue("SuperSecretPassword123!")),
             new("JwtToken", new ScalarValue("eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THs_w8")),
-            new("SecretKey", new ScalarValue("top-secret-key-456"))
+            new("SecretKey", new ScalarValue("top-secret-key-456")),
+            new("UserEmail", new ScalarValue("alice@example.com")),
+            new("InternalApiKey", new ScalarValue("internal-key-999")),
+            new("ConnectionString", new ScalarValue("Host=postgres;Password=secret"))
         };
 
         var logEvent = new LogEvent(
@@ -187,6 +190,9 @@ public class CatCafeJsonFormatterTests
 
         metadata.GetProperty("Password").GetString().Should().Be("[PROTECTED]");
         metadata.GetProperty("SecretKey").GetString().Should().Be("[PROTECTED]");
+        metadata.GetProperty("UserEmail").GetString().Should().Be("[PROTECTED]");
+        metadata.GetProperty("InternalApiKey").GetString().Should().Be("[PROTECTED]");
+        metadata.GetProperty("ConnectionString").GetString().Should().Be("[PROTECTED]");
         var maskedToken = metadata.GetProperty("JwtToken").GetString();
         maskedToken.Should().StartWith("eyJh");
         maskedToken.Should().EndWith("_w8");
