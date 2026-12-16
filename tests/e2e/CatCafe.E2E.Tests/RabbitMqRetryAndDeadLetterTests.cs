@@ -50,7 +50,7 @@ public sealed class RabbitMqRetryAndDeadLetterTests
         await channel.QueueBindAsync(dlqName, "catcafe.events.dlx", queueName);
     }
 
-    private async Task<BasicGetResult?> WaitForDeadLetterMessageAsync(string dlqName, TimeSpan timeout)
+    private async Task<BasicGetResult?> WaitForDeadLetterMessageAsync(string dlqName, TimeSpan timeout, string? expectedSubstring = null)
     {
         var factory = new ConnectionFactory
         {
@@ -69,7 +69,18 @@ public sealed class RabbitMqRetryAndDeadLetterTests
             var result = await channel.BasicGetAsync(dlqName, autoAck: true);
             if (result != null)
             {
-                return result;
+                if (string.IsNullOrEmpty(expectedSubstring))
+                {
+                    return result;
+                }
+
+                var body = Encoding.UTF8.GetString(result.Body.ToArray());
+                if (body.Contains(expectedSubstring, StringComparison.Ordinal))
+                {
+                    return result;
+                }
+
+                continue;
             }
             await Task.Delay(250);
         }
@@ -258,7 +269,7 @@ public sealed class RabbitMqRetryAndDeadLetterTests
 
             await PublishCatCreatedToTopicAsync(evt);
 
-            var dlqResult = await WaitForDeadLetterMessageAsync($"{queueName}.dlq", TimeSpan.FromSeconds(30));
+            var dlqResult = await WaitForDeadLetterMessageAsync($"{queueName}.dlq", TimeSpan.FromSeconds(30), catId.ToString());
             dlqResult.Should().NotBeNull("poison message must arrive in RabbitMQ DLQ via catcafe.events.dlx");
 
             var body = Encoding.UTF8.GetString(dlqResult!.Body.ToArray());
@@ -277,10 +288,11 @@ public sealed class RabbitMqRetryAndDeadLetterTests
         var queueName = $"catcafe-server.poison.{Guid.NewGuid():N}";
         await DeclareDlqBindingAsync(queueName);
 
+        var catId = Guid.NewGuid();
         var attempts = 0;
         var catRepoMock = new Mock<ICatRepository>();
         catRepoMock
-            .Setup(r => r.GetByIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetByIdAsync(catId, It.IsAny<CancellationToken>()))
             .Callback(() => Interlocked.Increment(ref attempts))
             .ThrowsAsync(new InvalidOperationException("Simulated server consumer persistence failure"));
 
@@ -314,7 +326,6 @@ public sealed class RabbitMqRetryAndDeadLetterTests
 
         try
         {
-            var catId = Guid.NewGuid();
             var evt = new CatDiedIntegrationEvent(
                 Guid.NewGuid(),
                 catId,
@@ -324,7 +335,7 @@ public sealed class RabbitMqRetryAndDeadLetterTests
 
             await PublishCatDiedToTopicAsync(evt);
 
-            var dlqResult = await WaitForDeadLetterMessageAsync($"{queueName}.dlq", TimeSpan.FromSeconds(30));
+            var dlqResult = await WaitForDeadLetterMessageAsync($"{queueName}.dlq", TimeSpan.FromSeconds(30), catId.ToString());
             dlqResult.Should().NotBeNull("server poison message must arrive in RabbitMQ DLQ via catcafe.events.dlx");
 
             var body = Encoding.UTF8.GetString(dlqResult!.Body.ToArray());
