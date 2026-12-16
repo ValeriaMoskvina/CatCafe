@@ -295,21 +295,31 @@ public class OutboxProcessorBackgroundService : BackgroundService
                 .WithLabels("outbox_batch", batchStatus)
                 .Observe(stopwatch.Elapsed.TotalSeconds);
 
-            var pendingReady = await dbContext.OutboxMessages.CountAsync(
-                m => m.Status == OutboxStatus.Pending || m.Status == OutboxStatus.Processing || m.Status == OutboxStatus.Failed,
-                cancellationToken);
-            var pendingDeadLetter = await dbContext.OutboxMessages.CountAsync(
-                m => m.Status == OutboxStatus.DeadLetter,
-                cancellationToken);
+            if (!cancellationToken.IsCancellationRequested)
+            {
+                try
+                {
+                    var pendingReady = await dbContext.OutboxMessages.CountAsync(
+                        m => m.Status == OutboxStatus.Pending || m.Status == OutboxStatus.Processing || m.Status == OutboxStatus.Failed,
+                        cancellationToken);
+                    var pendingDeadLetter = await dbContext.OutboxMessages.CountAsync(
+                        m => m.Status == OutboxStatus.DeadLetter,
+                        cancellationToken);
 
-            CatCafeMetrics.OutboxMessagesPending.WithLabels("ready").Set(pendingReady);
-            CatCafeMetrics.OutboxMessagesPending.WithLabels("dead_letter").Set(pendingDeadLetter);
+                    CatCafeMetrics.OutboxMessagesPending.WithLabels("ready").Set(pendingReady);
+                    CatCafeMetrics.OutboxMessagesPending.WithLabels("dead_letter").Set(pendingDeadLetter);
 
-            CatCafeMetrics.TasksPending.WithLabels("ready").Set(pendingReady);
-            CatCafeMetrics.TasksPending.WithLabels("dead_letter").Set(pendingDeadLetter);
+                    CatCafeMetrics.TasksPending.WithLabels("ready").Set(pendingReady);
+                    CatCafeMetrics.TasksPending.WithLabels("dead_letter").Set(pendingDeadLetter);
 
-            CatCafeMetrics.TasksPendingTotal.WithLabels("ready").Set(pendingReady);
-            CatCafeMetrics.TasksPendingTotal.WithLabels("dead_letter").Set(pendingDeadLetter);
+                    CatCafeMetrics.TasksPendingTotal.WithLabels("ready").Set(pendingReady);
+                    CatCafeMetrics.TasksPendingTotal.WithLabels("dead_letter").Set(pendingDeadLetter);
+                }
+                catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+                {
+                    _logger.LogDebug(ex, "Failed to refresh pending outbox gauge metrics.");
+                }
+            }
         }
     }
 }
