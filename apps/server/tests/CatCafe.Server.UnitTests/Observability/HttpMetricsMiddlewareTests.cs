@@ -1,6 +1,7 @@
 using CatCafe.Contracts.Observability;
 using CatCafe.Server.Api.Middleware;
 using FluentAssertions;
+using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.Routing.Patterns;
@@ -109,5 +110,46 @@ public class HttpMetricsMiddlewareTests
             .Value;
 
         counterValue.Should().BeGreaterThanOrEqualTo(1);
+    }
+
+    [Fact]
+    public async Task InvokeAsync_WhenExceptionHandlerClearsEndpoint_PreservesRouteFromExceptionFeature()
+    {
+        var context = new DefaultHttpContext();
+        context.Request.Method = "POST";
+        context.Request.Path = "/api/v1/auth/register";
+
+        var routePattern = RoutePatternFactory.Parse("api/v1/auth/register");
+        var endpoint = new RouteEndpoint(
+            _ => Task.CompletedTask,
+            routePattern,
+            0,
+            EndpointMetadataCollection.Empty,
+            "Register");
+
+        var beforeCount = CatCafeMetrics.HttpRequestsTotal
+            .WithLabels("POST", "/api/v1/auth/register", "400", "4xx")
+            .Value;
+
+        var middleware = new HttpMetricsMiddleware(ctx =>
+        {
+            ctx.Features.Set<IExceptionHandlerFeature>(new ExceptionHandlerFeature
+            {
+                Error = new InvalidOperationException("Validation failed"),
+                Path = "/api/v1/auth/register",
+                Endpoint = endpoint
+            });
+            ctx.SetEndpoint(null);
+            ctx.Response.StatusCode = 400;
+            return Task.CompletedTask;
+        });
+
+        await middleware.InvokeAsync(context);
+
+        var afterCount = CatCafeMetrics.HttpRequestsTotal
+            .WithLabels("POST", "/api/v1/auth/register", "400", "4xx")
+            .Value;
+
+        afterCount.Should().Be(beforeCount + 1);
     }
 }
