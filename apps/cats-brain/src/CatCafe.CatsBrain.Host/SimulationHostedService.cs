@@ -11,6 +11,8 @@ namespace CatCafe.CatsBrain.Host;
 
 public class SimulationHostedService : BackgroundService
 {
+    private static readonly ActivitySource ActivitySource = new("CatCafe.CatsBrain");
+
     private readonly ISimulationEngine _simulationEngine;
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly IConfiguration _configuration;
@@ -46,6 +48,9 @@ public class SimulationHostedService : BackgroundService
 
         while (!stoppingToken.IsCancellationRequested && await timer.WaitForNextTickAsync(stoppingToken))
         {
+            using var activity = ActivitySource.StartActivity("Simulation.Tick", ActivityKind.Internal);
+            activity?.SetTag("task.name", "simulation_tick");
+
             var stopwatch = Stopwatch.StartNew();
             string status = "success";
 
@@ -60,11 +65,18 @@ public class SimulationHostedService : BackgroundService
             catch (Exception ex)
             {
                 status = "error";
+                activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+                activity?.AddEvent(new ActivityEvent("exception", tags: new ActivityTagsCollection
+                {
+                    ["exception.type"] = ex.GetType().FullName ?? ex.GetType().Name,
+                    ["exception.message"] = ex.Message
+                }));
                 _logger.LogError(ex, "Simulation tick error");
             }
             finally
             {
                 stopwatch.Stop();
+                activity?.SetTag("task.status", status);
                 CatCafeMetrics.BackgroundTaskDurationSeconds
                     .WithLabels("simulation_tick", status)
                     .Observe(stopwatch.Elapsed.TotalSeconds);
