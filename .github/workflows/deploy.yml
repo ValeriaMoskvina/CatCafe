@@ -186,23 +186,19 @@ jobs:
           printf '%s\n' "$VM_KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 644 ~/.ssh/known_hosts
 
-          SOCKET="$RUNNER_TEMP/catcafe-ssh.sock"
           TARGET="$VM_USER@$VM_IP"
           SSH_OPTS=(
             -o BatchMode=yes
             -o StrictHostKeyChecking=yes
             -o UserKnownHostsFile="$HOME/.ssh/known_hosts"
-            -o ConnectTimeout=15
-            -o ServerAliveInterval=15
-            -o ServerAliveCountMax=3
-            -o ControlMaster=auto
-            -o ControlPath="$SOCKET"
-            -o ControlPersist=10m
+            -o ConnectTimeout=30
+            -o ServerAliveInterval=20
+            -o ServerAliveCountMax=6
             -i "$HOME/.ssh/id_ed25519"
           )
 
           for attempt in $(seq 1 12); do
-            if ssh "${SSH_OPTS[@]}" -N -f "$TARGET"; then
+            if ssh "${SSH_OPTS[@]}" "$TARGET" 'true'; then
               echo "SSH connection established on attempt $attempt"
               break
             fi
@@ -213,16 +209,17 @@ jobs:
             sleep 10
           done
 
-          trap 'ssh -O exit -o ControlPath="$SOCKET" "$TARGET" >/dev/null 2>&1 || true' EXIT
-
-          ssh "${SSH_OPTS[@]}" "$TARGET" 'mkdir -p "$HOME/CatCafeAPI" && rm -rf "$HOME/CatCafeAPI/deployments" && rm -f "$HOME/CatCafeAPI/images.tar.gz"'
-          scp \
-            -o BatchMode=yes \
-            -o StrictHostKeyChecking=yes \
-            -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
-            -o ControlPath="$SOCKET" \
-            -i "$HOME/.ssh/id_ed25519" \
-            "$RUNNER_TEMP/catcafe-bundle.tar.gz" "$TARGET:~/CatCafeAPI/bundle.tar.gz"
+          for attempt in 1 2 3; do
+            if ssh "${SSH_OPTS[@]}" "$TARGET" 'mkdir -p "$HOME/CatCafeAPI" && rm -rf "$HOME/CatCafeAPI/deployments" && rm -f "$HOME/CatCafeAPI/images.tar.gz"' && \
+               scp "${SSH_OPTS[@]}" "$RUNNER_TEMP/catcafe-bundle.tar.gz" "$TARGET:~/CatCafeAPI/bundle.tar.gz"; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "Failed to upload deployment bundle over SSH" >&2
+              exit 1
+            fi
+            sleep 5
+          done
 
           ssh "${SSH_OPTS[@]}" "$TARGET" 'umask 077 && cat > "$HOME/.catcafe-deploy.env" && trap "rm -f \$HOME/.catcafe-deploy.env" EXIT && set -a && . "$HOME/.catcafe-deploy.env" && set +a && rm -f "$HOME/.catcafe-deploy.env" && cd "$HOME/CatCafeAPI" && tar -xzf bundle.tar.gz && rm -f bundle.tar.gz && bash deployments/k3s/remote-deploy.sh' <<EOF
           GHCR_USERNAME=${GHCR_USERNAME}
