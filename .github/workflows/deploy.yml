@@ -252,8 +252,8 @@ jobs:
               "http://catcafe-cats-worker:80/health/ready" \
               "http://catcafe-cats-worker:80/metrics" \
               "http://rabbitmq:15692/metrics" \
-              "http://prometheus:9090/-/ready" \
-              "http://jaeger:16686/" \
+              "http://prometheus:9090/prometheus/-/ready" \
+              "http://jaeger:16686/jaeger" \
               "http://kibana:5601/kibana/api/status"; do
               success=0
               for attempt in $(seq 1 15); do
