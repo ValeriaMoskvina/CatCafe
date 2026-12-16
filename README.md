@@ -442,7 +442,7 @@ sequenceDiagram
     C->>API: POST /api/v1/cats/{id}/feed<br/>(X-Correlation-ID, traceparent T1)
     Note over API,DB: Span: POST api/v1/cats/{id}/feed (TraceId = T1)<br/>INSERT outbox_messages (trace_parent = T1)
     OB->>DB: SELECT/UPDATE FOR UPDATE SKIP LOCKED
-    Note over OB,MQ: Span: Outbox.Publish CatFedDomainEvent<br/>(ActivityLink -> T1, headers: traceparent, x-correlation-id)
+    Note over OB,MQ: Span: Outbox.Publish CatFedDomainEvent<br/>(Parent -> T1, headers: traceparent, x-correlation-id)
     OB->>MQ: Publish CatFedIntegrationEvent (cat.interaction.fed)
     MQ->>WK: Consume (MassTransit extracts traceparent)
     Note over WK: Span: Consume CatFedIntegrationEvent -> VitalsEngine<br/>Publish CatStateUpdatedIntegrationEvent

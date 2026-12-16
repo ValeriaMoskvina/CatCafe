@@ -63,14 +63,6 @@ data:
         Annotations        Off
         Labels             On
 
-    [FILTER]
-        Name               parser
-        Match              kube.*
-        Key_Name           message
-        Parser             json
-        Reserve_Data       On
-        Preserve_Key       Off
-
     [OUTPUT]
         Name               es
         Match              kube.*
