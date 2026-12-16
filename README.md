@@ -1,6 +1,6 @@
 # Online Cat Cafe
 
-Событийно-ориентированная микросервисная платформа виртуального котокафе на **.NET 8**, **ASP.NET Core**, **RabbitMQ (MassTransit)**, **PostgreSQL**, **SignalR** и **React 18**, развёрнутая в **Kubernetes (k3s)** в Яндекс Облаке с полным контуром наблюдаемости (**Serilog JSON**, **OpenTelemetry**, **Jaeger**, **Prometheus**, **Grafana**, **ELK**).
+Событийно-ориентированная микросервисная платформа виртуального котокафе на **.NET 8**, **ASP.NET Core**, **RabbitMQ (MassTransit)**, **PostgreSQL**, **SignalR** и **React 18**, развёрнутая в **Kubernetes (k3s)** в Яндекс Облаке с полным контуром наблюдаемости (**Serilog JSON**, **OpenTelemetry**, **Jaeger**, **Prometheus**, **Grafana**, **EFK**).
 
 ---
 
@@ -8,16 +8,14 @@
 
 Проект развёрнут на облачной ВМ в **Yandex Cloud** под управлением **k3s** и публикуется через Traefik Ingress:
 
-| Сервис / Панель | Публичный URL | Назначение |
+| Сервис / Панель | Доступ | Назначение |
 |---|---|---|
-| **Web-приложение (SPA)** | http://89.169.134.177/ | Пользовательский интерфейс онлайн-кафе |
-| **REST API (карта кафе)** | http://89.169.134.177/api/v1/cafe/map | Публичный health/smoke-эндпоинт REST API |
-| **REST API (активные коты)** | http://89.169.134.177/api/v1/cafe/cats | Список живых котов в зале кафе |
-| **SignalR Hub** | `ws://89.169.134.177/hubs/cafe` | Real-time обновления позиций, действий и состояний |
-| **Grafana** | http://89.169.134.177/grafana/ | Преднастроенные дашборды метрик системы и очередей |
-| **Jaeger UI** | http://89.169.134.177/jaeger/ | Распределённые трассировки (`WebAPI → Outbox → RabbitMQ → Worker`) |
-| **Prometheus** | http://89.169.134.177/prometheus/ | Сбор метрик сервисов, PostgreSQL и RabbitMQ + правила алертов |
-| **Server `/metrics`** | http://89.169.134.177/metrics | Сырой поток метрик `catcafe-server` в формате Prometheus |
+| **Web-приложение (SPA)** | http://89.169.134.177/ (Ingress) | Пользовательский интерфейс онлайн-кафе |
+| **REST API (карта кафе)** | http://89.169.134.177/api/v1/cafe/map (Ingress) | Публичный health/smoke-эндпоинт REST API |
+| **REST API (активные коты)** | http://89.169.134.177/api/v1/cafe/cats (Ingress) | Список живых котов в зале кафе |
+| **SignalR Hub** | `ws://89.169.134.177/hubs/cafe` (Ingress, `[Authorize]`) | Real-time обновления позиций, действий и состояний |
+| **Grafana** | http://89.169.134.177/grafana/ (Ingress, логин/пароль) | Преднастроенные дашборды метрик системы и очередей |
+| **Jaeger / Prometheus / Kibana / `/metrics`** | Внутренние `ClusterIP`-сервисы (`kubectl port-forward`) | Инженерная диагностика без экспозиции наружу без аутентификации |
 
 ---
 
@@ -29,7 +27,7 @@
 4. [REST API и SignalR контракты](#4-rest-api-и-signalr-контракты)
 5. [Очереди и топология RabbitMQ](#5-очереди-и-топология-rabbitmq)
 6. [База данных, схема, индексы и Lease-механизм](#6-база-данных-схема-индексы-и-lease-механизм)
-7. [Телеметрия и наблюдаемость (Serilog, ELK, Prometheus, OpenTelemetry, Jaeger)](#7-телеметрия-и-наблюдаемость-serilog-elk-prometheus-opentelemetry-jaeger)
+7. [Телеметрия и наблюдаемость (Serilog, EFK, Prometheus, OpenTelemetry, Jaeger)](#7-телеметрия-и-наблюдаемость-serilog-efk-prometheus-opentelemetry-jaeger)
 8. [Тестирование](#8-тестирование)
 9. [Деплой в Kubernetes / Яндекс Облако и CI/CD](#9-деплой-в-kubernetes--яндекс-облако-и-cicd)
 
@@ -51,7 +49,7 @@
 | **Брокер сообщений** | RabbitMQ 3.13 (Quorum Queues, Topic Exchange, DLX/DLQ) + MassTransit 8 |
 | **Хранение данных** | PostgreSQL 16, Entity Framework Core 8, Transactional Outbox (`FOR UPDATE SKIP LOCKED`), Optimistic Concurrency (`xmin`) |
 | **Frontend** | React 18, TypeScript 5.7, Vite 6, Zustand 5, `@microsoft/signalr`, Tailwind CSS / CSS Modules, Nginx |
-| **Логирование** | Serilog → структурированный JSON в `stdout` (`CatCafeJsonFormatter`) + Elasticsearch 8.16 & Kibana 8.16 |
+| **Логирование** | Serilog → структурированный JSON в `stdout` (`CatCafeJsonFormatter`) + стек **EFK** (Fluent Bit вместо ресурсоёмкого Logstash + Elasticsearch 8.16 & Kibana 8.16) |
 | **Метрики и дашборды** | `prometheus-net` (`/metrics`), `rabbitmq_prometheus`, `postgres-exporter`, Prometheus v2.52, Grafana 10.4 |
 | **Трассировки** | OpenTelemetry (.NET Instrumentation + W3C `traceparent` propagation) → OTel Collector → Jaeger 1.57 |
 | **Инфраструктура и CI/CD** | Docker, Docker Compose, Kubernetes (k3s + Kustomize + Traefik Ingress), GitHub Actions, Yandex Cloud |
@@ -89,7 +87,7 @@ flowchart TB
         PROM["Prometheus (:9090)"]
         PGEXP["postgres-exporter (:9187)"]
         GRAF["Grafana (:3000)"]
-        ELK["Elasticsearch + Kibana<br/>(:9200 / :5601)"]
+        EFK["Fluent Bit + Elasticsearch + Kibana<br/>(:24224 / :9200 / :5601)"]
     end
 
     SPA -->|"REST /api/v1/* (Bearer JWT)"| PROXY
@@ -98,7 +96,7 @@ flowchart TB
     SERVER -->|"EF Core 8 + Migrations"| PG
     SERVER -->|"Transactional Outbox"| RMQ
     RMQ -->|"cat.created, cat.interaction.*, cat.died"| BRAIN
-    RMQ -->|"cat.created, cat.interaction.*, cat.vitals.effect, cat.movement.action-changed"| WORKER
+    RMQ -->|"cat.created, cat.interaction.*, cat.vitals.effect"| WORKER
     BRAIN -->|"cat.movement.*, cat.vitals.effect"| RMQ
     WORKER -->|"cat.state.updated, cat.died"| RMQ
     RMQ -->|"cat.movement.*, cat.state.*, cat.died"| SERVER
@@ -107,7 +105,7 @@ flowchart TB
     PROM -->|"scrape /metrics"| SERVER & BRAIN & WORKER & OTEL & RMQ & PGEXP
     PGEXP --> PG
     GRAF --> PROM & JAEGER
-    SERVER & BRAIN & WORKER -.->|"JSON stdout"| ELK
+    SERVER & BRAIN & WORKER -.->|"JSON stdout (EFK)"| EFK
 ```
 
 ### Роли микросервисов
@@ -405,12 +403,12 @@ erDiagram
 
 ---
 
-## 7. Телеметрия и наблюдаемость (Serilog, ELK, Prometheus, OpenTelemetry, Jaeger)
+## 7. Телеметрия и наблюдаемость (Serilog, EFK, Prometheus, OpenTelemetry, Jaeger)
 
-### 7.1 Структурированное логирование (Serilog → JSON stdout & ELK)
+### 7.1 Структурированное логирование (Serilog → JSON stdout & EFK)
 - Все три микросервиса (`catcafe-server`, `catcafe-cats-brain`, `catcafe-cats-worker`) используют **Serilog** с кастомным JSON-форматтером `CatCafeJsonFormatter`, выводящим однострочный JSON в `stdout`.
 - Каждая запись обогащается полями `timestamp`, `level`, `service`, `version`, `environment`, `message`, `traceId`, `spanId` и `correlationId` (извлекается или генерируется в `CorrelationIdMiddleware` через заголовок `X-Correlation-ID` и пробрасывается в `Activity.Baggage`).
-- В `deployments/docker-compose.yml` развёрнуты **Elasticsearch 8.16.1** (`:9200`), **Kibana 8.16.1** (`:5601`) и **Fluent Bit** (`deployments/observability/fluent-bit.conf`), собирающий JSON-логи контейнеров с тегом `catcafe.*` (через logging driver `fluentd`) в индекс `catcafe-logs-*`; в Kubernetes (`deployments/k8s/17-elasticsearch.yaml`, `18-kibana.yaml`, `19-fluent-bit.yaml`) дополнительно запускается DaemonSet **Fluent Bit** (`Parser cri`, `Merge_Log On`, `Suppress_Type_Name On`), собирающий JSON-логи контейнеров из `/var/log/containers/*_catcafe_*.log` в Elasticsearch и доступный через Ingress `/kibana`.
+- Для сбора логов выбран стек **EFK (Elasticsearch + Fluent Bit + Kibana)**: вместо тяжёлого Logstash намеренно используется лёгкий **Fluent Bit**, чтобы снизить потребление CPU и оперативной памяти на ВМ. В `deployments/docker-compose.yml` развёрнуты **Elasticsearch 8.16.1** (`:9200`), **Kibana 8.16.1** (`:5601`) и **Fluent Bit** (`deployments/observability/fluent-bit.conf`), собирающий JSON-логи контейнеров с тегом `catcafe.*` (через logging driver `fluentd`) в индекс `catcafe-logs-*`; в Kubernetes (`deployments/k8s/17-elasticsearch.yaml`, `18-kibana.yaml`, `19-fluent-bit.yaml`) запускается DaemonSet **Fluent Bit** (`Parser cri`, `Merge_Log On`, `Suppress_Type_Name On`), собирающий JSON-логи контейнеров из `/var/log/containers/*_catcafe_*.log` в внутренний Elasticsearch (без публикации Kibana/Prometheus/Jaeger на публичный Ingress без аутентификации).
 
 ### 7.2 Метрики (Prometheus + Grafana)
 Каждый микросервис публикует эндпоинт `/metrics` (`prometheus-net`), а Prometheus (`deployments/observability/prometheus.yml` и `deployments/k8s/11-observability-config.yaml`) опрашивает каждые 5 секунд 7 групп целей: `catcafe-server`, `cats-brain`, `cats-worker`, `rabbitmq (:15692)`, `postgres-exporter (:9187)`, `otel-collector (:8889)` и `prometheus (:9090)`.
