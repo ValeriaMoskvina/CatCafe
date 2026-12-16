@@ -79,6 +79,9 @@ public static class DependencyInjection
                     h.Password(rabbitMqOptions.Password);
                 });
 
+                cfg.UseConsumeFilter(typeof(CorrelationIdConsumeFilter<>), context);
+                cfg.UsePublishFilter(typeof(CorrelationIdPublishFilter<>), context);
+
                 cfg.ReceiveEndpoint(rabbitMqOptions.ServerQueueName, e =>
                 {
                     e.ConnectReceiveEndpointObserver(context.GetRequiredService<RabbitMqEndpointLoggingObserver>());

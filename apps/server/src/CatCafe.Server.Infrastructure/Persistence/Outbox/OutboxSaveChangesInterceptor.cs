@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
+using CatCafe.Contracts.Observability;
 using CatCafe.Server.Domain.Common;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 
@@ -26,7 +27,8 @@ public class OutboxSaveChangesInterceptor : SaveChangesInterceptor
             var currentActivity = Activity.Current;
             var traceParent = currentActivity?.Id;
             var traceState = currentActivity?.TraceStateString;
-            var correlationId = currentActivity?.GetBaggageItem("correlation_id");
+            var correlationId = currentActivity?.GetBaggageItem("correlation_id")
+                ?? CorrelationContext.Current;
 
             var outboxMessages = domainEvents.Select(e => new OutboxMessage
             {

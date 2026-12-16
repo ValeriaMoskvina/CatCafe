@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using CatCafe.Contracts.Observability;
 using Microsoft.Extensions.Primitives;
 using Serilog.Context;
 
@@ -47,6 +48,7 @@ public class CorrelationIdMiddleware
             activity.SetTag("correlation_id", correlationId);
         }
 
+        using (CorrelationContext.Push(correlationId))
         using (LogContext.PushProperty("CorrelationId", correlationId))
         using (LogContext.PushProperty("correlation_id", correlationId))
         {
