@@ -4,9 +4,6 @@ on:
   push:
     branches:
       - main
-  pull_request:
-    branches:
-      - main
   workflow_dispatch:
 
 permissions:
@@ -45,33 +42,26 @@ jobs:
       - name: Run Solution Tests
         run: dotnet test CatCafe.sln --no-build -c Release -m:1
 
-      - name: Install, Lint and Build Frontend
+      - name: Install, Lint, Test and Build Frontend
         working-directory: apps/frontend
         run: |
           npm ci
           npm run lint
+          npm test
           npm run build
 
       - name: Validate Docker Compose Configuration
-        run: docker compose -f deployments/docker-compose.yml config
+        run: docker compose --env-file .env.example -f deployments/docker-compose.yml config -q
 
       - name: Validate Kubernetes Manifests
-        run: kubectl kustomize deployments/k8s
+        run: kubectl kustomize deployments/k8s > /dev/null
 
       - name: Verify Observability Infrastructure
         run: pwsh tests/verify-observability-infra.ps1
 
-      - name: Build All Microservice Containers
-        run: |
-          docker build -t catcafe-server -f apps/server/Dockerfile .
-          docker build -t catcafe-cats-brain -f apps/cats-brain/Dockerfile .
-          docker build -t catcafe-cats-worker -f apps/cats-worker/Dockerfile .
-          docker build -t catcafe-frontend -f apps/frontend/Dockerfile .
-
   deploy-to-k3s:
     name: Deploy to Yandex Cloud K3s
     needs: validate-infrastructure
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -80,6 +70,35 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+
+      - name: Validate Required Deployment Secrets
+        env:
+          POSTGRES_USER: ${{ secrets.POSTGRES_USER }}
+          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+          POSTGRES_DB: ${{ secrets.POSTGRES_DB }}
+          RABBITMQ_DEFAULT_USER: ${{ secrets.RABBITMQ_DEFAULT_USER }}
+          RABBITMQ_DEFAULT_PASS: ${{ secrets.RABBITMQ_DEFAULT_PASS }}
+          GRAFANA_ADMIN_USER: ${{ secrets.GRAFANA_ADMIN_USER }}
+          GRAFANA_ADMIN_PASSWORD: ${{ secrets.GRAFANA_ADMIN_PASSWORD }}
+          JWT_SECRET_KEY: ${{ secrets.JWT_SECRET_KEY }}
+          INTERNAL_API_KEY: ${{ secrets.INTERNAL_API_KEY }}
+          VM_IP: ${{ secrets.VM_IP }}
+          VM_USER: ${{ secrets.VM_USER }}
+          VM_SSH_KEY: ${{ secrets.VM_SSH_KEY }}
+          VM_KNOWN_HOSTS: ${{ secrets.VM_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          for var_name in \
+            POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB \
+            RABBITMQ_DEFAULT_USER RABBITMQ_DEFAULT_PASS \
+            GRAFANA_ADMIN_USER GRAFANA_ADMIN_PASSWORD \
+            JWT_SECRET_KEY INTERNAL_API_KEY \
+            VM_IP VM_USER VM_SSH_KEY VM_KNOWN_HOSTS; do
+            if [ -z "${!var_name:-}" ]; then
+              echo "Missing required GitHub secret: $var_name" >&2
+              exit 1
+            fi
+          done
 
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@v3
@@ -100,20 +119,36 @@ jobs:
           JWT_SECRET_KEY: ${{ secrets.JWT_SECRET_KEY }}
           INTERNAL_API_KEY: ${{ secrets.INTERNAL_API_KEY }}
         run: |
-          docker build -t catcafe-server:latest -f apps/server/Dockerfile .
-          docker build -t catcafe-cats-brain:latest -f apps/cats-brain/Dockerfile .
-          docker build -t catcafe-cats-worker:latest -f apps/cats-worker/Dockerfile .
-          docker build -t catcafe-frontend:latest -f apps/frontend/Dockerfile .
+          set -euo pipefail
           OWNER_LOWER="$(printf '%s' '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')"
+          declare -A dockerfiles=(
+            [catcafe-server]="apps/server/Dockerfile"
+            [catcafe-cats-brain]="apps/cats-brain/Dockerfile"
+            [catcafe-cats-worker]="apps/cats-worker/Dockerfile"
+            [catcafe-frontend]="apps/frontend/Dockerfile"
+          )
+
           for image in catcafe-server catcafe-cats-brain catcafe-cats-worker catcafe-frontend; do
-            docker tag "${image}:latest" "ghcr.io/${OWNER_LOWER}/${image}:latest"
-            docker tag "${image}:latest" "ghcr.io/${OWNER_LOWER}/${image}:${{ github.sha }}"
-            docker push "ghcr.io/${OWNER_LOWER}/${image}:latest"
-            docker push "ghcr.io/${OWNER_LOWER}/${image}:${{ github.sha }}"
+            sha_tag="ghcr.io/${OWNER_LOWER}/${image}:${{ github.sha }}"
+            latest_tag="ghcr.io/${OWNER_LOWER}/${image}:latest"
+            docker build -t "$sha_tag" -t "$latest_tag" -f "${dockerfiles[$image]}" .
+            docker push "$sha_tag"
+            docker push "$latest_tag"
           done
+
           mkdir -p "$RUNNER_TEMP/bundle/deployments/k3s"
           cp -r deployments/k8s "$RUNNER_TEMP/bundle/deployments/"
-          INTERNAL_API_KEY="${INTERNAL_API_KEY:-$(python3 -c 'import secrets; print(secrets.token_hex(24))')}"
+
+          for manifest in \
+            "$RUNNER_TEMP/bundle/deployments/k8s/06-server.yaml" \
+            "$RUNNER_TEMP/bundle/deployments/k8s/07-cats-brain.yaml" \
+            "$RUNNER_TEMP/bundle/deployments/k8s/08-cats-worker.yaml" \
+            "$RUNNER_TEMP/bundle/deployments/k8s/09-frontend.yaml"; do
+            for image in catcafe-server catcafe-cats-brain catcafe-cats-worker catcafe-frontend; do
+              sed -i "s|image: ${image}:latest|image: ghcr.io/${OWNER_LOWER}/${image}:${{ github.sha }}|g" "$manifest"
+            done
+          done
+
           kubectl create secret generic catcafe-secrets \
             --namespace=catcafe \
             --from-literal=POSTGRES_USER="$POSTGRES_USER" \
@@ -121,21 +156,17 @@ jobs:
             --from-literal=POSTGRES_DB="$POSTGRES_DB" \
             --from-literal=RABBITMQ_DEFAULT_USER="$RABBITMQ_DEFAULT_USER" \
             --from-literal=RABBITMQ_DEFAULT_PASS="$RABBITMQ_DEFAULT_PASS" \
-            --from-literal=GRAFANA_ADMIN_USER="${GRAFANA_ADMIN_USER:-admin}" \
-            --from-literal=GRAFANA_ADMIN_PASSWORD="${GRAFANA_ADMIN_PASSWORD:-admin}" \
+            --from-literal=GRAFANA_ADMIN_USER="$GRAFANA_ADMIN_USER" \
+            --from-literal=GRAFANA_ADMIN_PASSWORD="$GRAFANA_ADMIN_PASSWORD" \
             --from-literal=ConnectionStrings__DefaultConnection="Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}" \
-            --from-literal=Jwt__SecretKey="${JWT_SECRET_KEY}" \
-            --from-literal=InternalAuth__ApiKey="${INTERNAL_API_KEY}" \
+            --from-literal=Jwt__SecretKey="$JWT_SECRET_KEY" \
+            --from-literal=InternalAuth__ApiKey="$INTERNAL_API_KEY" \
             --dry-run=client -o yaml > "$RUNNER_TEMP/bundle/deployments/k8s/01-secrets.yaml"
+
           RMQ_HASH=$(python3 -c 'import base64, hashlib, os, sys; salt = os.urandom(4); print(base64.b64encode(salt + hashlib.sha256(salt + sys.argv[1].encode("utf-8")).digest()).decode("utf-8"))' "$RABBITMQ_DEFAULT_PASS")
           sed -i "s/__RABBITMQ_USER__/$RABBITMQ_DEFAULT_USER/g" "$RUNNER_TEMP/bundle/deployments/k8s/04-rabbitmq.yaml"
           sed -i "s|__RABBITMQ_HASH__|$RMQ_HASH|g" "$RUNNER_TEMP/bundle/deployments/k8s/04-rabbitmq.yaml"
           cp deployments/k3s/install-k3s.sh deployments/k3s/wait-for-node.sh deployments/k3s/remote-deploy.sh "$RUNNER_TEMP/bundle/deployments/k3s/"
-          docker save \
-            catcafe-server:latest \
-            catcafe-cats-brain:latest \
-            catcafe-cats-worker:latest \
-            catcafe-frontend:latest | gzip -1 > "$RUNNER_TEMP/bundle/images.tar.gz"
           tar -czf "$RUNNER_TEMP/catcafe-bundle.tar.gz" -C "$RUNNER_TEMP/bundle" .
 
       - name: Deploy to VM
@@ -144,8 +175,11 @@ jobs:
           VM_USER: ${{ secrets.VM_USER }}
           SSH_KEY: ${{ secrets.VM_SSH_KEY }}
           VM_KNOWN_HOSTS: ${{ secrets.VM_KNOWN_HOSTS }}
+          GHCR_USERNAME: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+          OWNER_LOWER="$(printf '%s' '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')"
           mkdir -p ~/.ssh
           printf '%s\n' "$SSH_KEY" | tr -d '\r' > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
@@ -189,9 +223,16 @@ jobs:
             -o ControlPath="$SOCKET" \
             -i "$HOME/.ssh/id_ed25519" \
             "$RUNNER_TEMP/catcafe-bundle.tar.gz" "$TARGET:~/CatCafeAPI/bundle.tar.gz"
-          ssh "${SSH_OPTS[@]}" "$TARGET" 'cd "$HOME/CatCafeAPI" && tar -xzf bundle.tar.gz && rm -f bundle.tar.gz && bash deployments/k3s/remote-deploy.sh'
+
+          ssh "${SSH_OPTS[@]}" "$TARGET" 'umask 077 && cat > "$HOME/.catcafe-deploy.env" && trap "rm -f \$HOME/.catcafe-deploy.env" EXIT && set -a && . "$HOME/.catcafe-deploy.env" && set +a && rm -f "$HOME/.catcafe-deploy.env" && cd "$HOME/CatCafeAPI" && tar -xzf bundle.tar.gz && rm -f bundle.tar.gz && bash deployments/k3s/remote-deploy.sh' <<EOF
+          GHCR_USERNAME=${GHCR_USERNAME}
+          GHCR_TOKEN=${GHCR_TOKEN}
+          IMAGE_REGISTRY=ghcr.io/${OWNER_LOWER}
+          IMAGE_TAG=${{ github.sha }}
+          EOF
+
           ssh "${SSH_OPTS[@]}" "$TARGET" '
-            for endpoint in "/" "/api/v1/cafe/map" "/metrics" "/grafana/" "/jaeger/" "/prometheus/" "/kibana/api/status"; do
+            for endpoint in "/" "/api/v1/cafe/map" "/grafana/api/health"; do
               success=0
               for attempt in $(seq 1 15); do
                 if curl -fsS "http://127.0.0.1$endpoint" >/dev/null 2>&1; then
@@ -201,7 +242,32 @@ jobs:
                 sleep 2
               done
               if [ "$success" -ne 1 ]; then
-                echo "Health check failed for $endpoint" >&2
+                echo "Public ingress health check failed for $endpoint" >&2
+                exit 1
+              fi
+            done
+
+            for url in \
+              "http://catcafe-server:80/health/ready" \
+              "http://catcafe-server:80/metrics" \
+              "http://catcafe-cats-brain:80/health/ready" \
+              "http://catcafe-cats-brain:80/metrics" \
+              "http://catcafe-cats-worker:80/health/ready" \
+              "http://catcafe-cats-worker:80/metrics" \
+              "http://rabbitmq:15692/metrics" \
+              "http://prometheus:9090/-/ready" \
+              "http://jaeger:16686/" \
+              "http://kibana:5601/kibana/api/status"; do
+              success=0
+              for attempt in $(seq 1 15); do
+                if sudo k3s kubectl -n catcafe exec deployment/catcafe-server -- curl -fsS "$url" >/dev/null 2>&1; then
+                  success=1
+                  break
+                fi
+                sleep 2
+              done
+              if [ "$success" -ne 1 ]; then
+                echo "Internal cluster health check failed for $url" >&2
                 exit 1
               fi
             done

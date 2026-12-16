@@ -10,6 +10,8 @@ on_error() {
     "${K3S_KUBECTL[@]}" -n catcafe get pods -o wide || true
     "${K3S_KUBECTL[@]}" -n catcafe describe pods || true
     "${K3S_KUBECTL[@]}" -n catcafe logs deployment/catcafe-server --tail=100 || true
+    "${K3S_KUBECTL[@]}" -n catcafe logs deployment/catcafe-cats-brain --tail=50 || true
+    "${K3S_KUBECTL[@]}" -n catcafe logs deployment/catcafe-cats-worker --tail=50 || true
     "${K3S_KUBECTL[@]}" -n catcafe logs deployment/postgres --tail=100 || true
     "${K3S_KUBECTL[@]}" -n catcafe logs deployment/rabbitmq --tail=100 || true
     "${K3S_KUBECTL[@]}" -n catcafe logs deployment/kibana --tail=50 || true
@@ -21,12 +23,7 @@ if ! command -v k3s >/dev/null 2>&1; then
     bash "$DEPLOY_DIR/deployments/k3s/install-k3s.sh"
 fi
 
-if [ ! -f "$IMAGES_ARCHIVE" ]; then
-    echo "Missing $IMAGES_ARCHIVE" >&2
-    exit 1
-fi
-
-echo "==> [1/3] Importing container images into K3s containerd..."
+echo "==> [1/3] Provisioning container images into K3s containerd..."
 for attempt in $(seq 1 30); do
     if sudo k3s crictl info >/dev/null 2>&1 && "${K3S_KUBECTL[@]}" get nodes >/dev/null 2>&1; then
         break
@@ -37,16 +34,40 @@ disk_use=$(df -P / | awk 'NR==2 {gsub(/%/,"",$5); print $5}')
 if [ "${disk_use:-0}" -ge 85 ]; then
     sudo k3s crictl rmi --prune >/dev/null 2>&1 || true
 fi
-for attempt in 1 2 3; do
-    if gzip -dc "$IMAGES_ARCHIVE" | sudo k3s ctr -n k8s.io images import -; then
-        break
+
+if [ -n "${IMAGE_REGISTRY:-}" ] && [ -n "${IMAGE_TAG:-}" ]; then
+    pull_auth=()
+    if [ -n "${GHCR_USERNAME:-}" ] && [ -n "${GHCR_TOKEN:-}" ]; then
+        pull_auth=(--user "${GHCR_USERNAME}:${GHCR_TOKEN}")
     fi
-    if [ "$attempt" -eq 3 ]; then
-        exit 1
-    fi
-    sleep 5
-done
-rm -f "$IMAGES_ARCHIVE"
+
+    for image in catcafe-server catcafe-cats-brain catcafe-cats-worker catcafe-frontend; do
+        image_ref="${IMAGE_REGISTRY}/${image}:${IMAGE_TAG}"
+        for attempt in 1 2 3; do
+            if sudo k3s ctr -n k8s.io images pull "${pull_auth[@]}" "$image_ref"; then
+                break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+                exit 1
+            fi
+            sleep 5
+        done
+    done
+elif [ -f "$IMAGES_ARCHIVE" ]; then
+    for attempt in 1 2 3; do
+        if gzip -dc "$IMAGES_ARCHIVE" | sudo k3s ctr -n k8s.io images import -; then
+            break
+        fi
+        if [ "$attempt" -eq 3 ]; then
+            exit 1
+        fi
+        sleep 5
+    done
+    rm -f "$IMAGES_ARCHIVE"
+else
+    echo "Neither IMAGE_REGISTRY/IMAGE_TAG nor $IMAGES_ARCHIVE is provided" >&2
+    exit 1
+fi
 
 echo "==> [2/3] Applying Kubernetes manifests..."
 existing_deploy=1
