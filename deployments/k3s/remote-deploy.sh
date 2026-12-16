@@ -2,8 +2,69 @@
 set -euo pipefail
 
 DEPLOY_DIR="$HOME/CatCafeAPI"
+K8S_DIR="$DEPLOY_DIR/deployments/k8s"
 IMAGES_ARCHIVE="$DEPLOY_DIR/images.tar.gz"
 K3S_KUBECTL=(sudo k3s kubectl)
+
+wait_for_apiserver() {
+    local max_attempts="${1:-30}"
+    for attempt in $(seq 1 "$max_attempts"); do
+        if [ "$("${K3S_KUBECTL[@]}" get --raw='/readyz' 2>/dev/null || true)" = "ok" ]; then
+            return 0
+        fi
+        sleep 2
+    done
+
+    sudo systemctl restart k3s || true
+    for attempt in $(seq 1 30); do
+        if [ "$("${K3S_KUBECTL[@]}" get --raw='/readyz' 2>/dev/null || true)" = "ok" ]; then
+            return 0
+        fi
+        sleep 3
+    done
+
+    echo "Kubernetes API server is unavailable on 127.0.0.1:6443" >&2
+    return 1
+}
+
+apply_manifest() {
+    local file="$1"
+    wait_for_apiserver 30
+    for attempt in 1 2 3; do
+        if "${K3S_KUBECTL[@]}" apply -f "$file"; then
+            return 0
+        fi
+        if [ "$attempt" -eq 3 ]; then
+            return 1
+        fi
+        wait_for_apiserver 20
+        sleep 3
+    done
+}
+
+apply_and_wait_deployment() {
+    local manifest="$1"
+    local deployment="$2"
+    local timeout_sec="${3:-240}"
+    local prev_rev=""
+    local curr_rev=""
+
+    if [ "$existing_deploy" -eq 1 ]; then
+        prev_rev=$("${K3S_KUBECTL[@]}" -n catcafe get "deployment/$deployment" -o jsonpath='{.metadata.annotations.deployment\.kubernetes\.io/revision}' 2>/dev/null || true)
+    fi
+
+    apply_manifest "$manifest"
+
+    if [ "$existing_deploy" -eq 1 ]; then
+        curr_rev=$("${K3S_KUBECTL[@]}" -n catcafe get "deployment/$deployment" -o jsonpath='{.metadata.annotations.deployment\.kubernetes\.io/revision}' 2>/dev/null || true)
+        if [ -n "$prev_rev" ] && [ "$curr_rev" = "$prev_rev" ]; then
+            "${K3S_KUBECTL[@]}" -n catcafe rollout restart "deployment/$deployment" || true
+        fi
+    fi
+
+    wait_for_apiserver 20
+    "${K3S_KUBECTL[@]}" -n catcafe rollout status "deployment/$deployment" --timeout="${timeout_sec}s"
+}
 
 on_error() {
     echo "==> Deployment failed, collecting diagnostics..."
@@ -25,13 +86,15 @@ fi
 
 echo "==> [1/3] Provisioning container images into K3s containerd..."
 for attempt in $(seq 1 30); do
-    if sudo k3s crictl info >/dev/null 2>&1 && "${K3S_KUBECTL[@]}" get nodes >/dev/null 2>&1; then
+    if sudo k3s crictl info >/dev/null 2>&1; then
         break
     fi
     sleep 2
 done
+wait_for_apiserver 30
+
 disk_use=$(df -P / | awk 'NR==2 {gsub(/%/,"",$5); print $5}')
-if [ "${disk_use:-0}" -ge 85 ]; then
+if [ "${disk_use:-0}" -ge 80 ]; then
     sudo k3s crictl rmi --prune >/dev/null 2>&1 || true
 fi
 
@@ -69,7 +132,7 @@ else
     exit 1
 fi
 
-echo "==> [2/3] Applying Kubernetes manifests..."
+echo "==> [2/3] Applying Kubernetes manifests sequentially..."
 existing_deploy=1
 if ! "${K3S_KUBECTL[@]}" -n catcafe get deployment catcafe-server >/dev/null 2>&1; then
     existing_deploy=0
@@ -88,33 +151,12 @@ if [ "$existing_deploy" -eq 1 ]; then
     old_grafana_user=$("${K3S_KUBECTL[@]}" -n catcafe get secret catcafe-secrets -o jsonpath='{.data.GRAFANA_ADMIN_USER}' 2>/dev/null | base64 -d || true)
 fi
 
-for attempt in $(seq 1 30); do
-    if [ "$("${K3S_KUBECTL[@]}" get --raw='/readyz' 2>/dev/null || true)" = "ok" ]; then
-        break
-    fi
-    sleep 2
+for base_manifest in 00-namespace.yaml 01-secrets.yaml 02-configmaps.yaml 10-ingress.yaml 11-observability-config.yaml; do
+    apply_manifest "$K8S_DIR/$base_manifest"
 done
 
-for attempt in 1 2 3; do
-    if "${K3S_KUBECTL[@]}" apply -k "$DEPLOY_DIR/deployments/k8s"; then
-        break
-    fi
-    if [ "$attempt" -eq 3 ]; then
-        exit 1
-    fi
-    sleep 5
-done
-
-if [ "$existing_deploy" -eq 1 ]; then
-    "${K3S_KUBECTL[@]}" -n catcafe rollout restart deployment/postgres || true
-    "${K3S_KUBECTL[@]}" -n catcafe rollout status deployment/postgres --timeout=180s
-    "${K3S_KUBECTL[@]}" -n catcafe rollout restart deployment/rabbitmq || true
-    "${K3S_KUBECTL[@]}" -n catcafe rollout status deployment/rabbitmq --timeout=180s
-else
-    for workload in postgres rabbitmq; do
-        "${K3S_KUBECTL[@]}" -n catcafe rollout status "deployment/$workload" --timeout=180s
-    done
-fi
+apply_and_wait_deployment "$K8S_DIR/03-postgres.yaml" "postgres" 180
+apply_and_wait_deployment "$K8S_DIR/04-rabbitmq.yaml" "rabbitmq" 180
 
 pg_user=$("${K3S_KUBECTL[@]}" -n catcafe get secret catcafe-secrets -o jsonpath='{.data.POSTGRES_USER}' | base64 -d)
 pg_pass=$("${K3S_KUBECTL[@]}" -n catcafe get secret catcafe-secrets -o jsonpath='{.data.POSTGRES_PASSWORD}' | base64 -d)
@@ -142,33 +184,30 @@ if [ "$existing_deploy" -eq 1 ]; then
     done
 
     if [ -n "$pg_auth_user" ]; then
-        role_exists=$("${K3S_KUBECTL[@]}" -n catcafe exec deployment/postgres -- env PGPASSWORD="$pg_auth_pass" psql -tAc "SELECT 1 FROM pg_roles WHERE rolname = '$pg_user'" -U "$pg_auth_user" -d postgres | tr -d '[:space:]')
-        if [ "$role_exists" = "1" ]; then
-            "${K3S_KUBECTL[@]}" -n catcafe exec deployment/postgres -- env PGPASSWORD="$pg_auth_pass" psql -v ON_ERROR_STOP=1 -U "$pg_auth_user" -d postgres -c "ALTER ROLE \"$pg_user\" WITH LOGIN SUPERUSER PASSWORD '$pg_pass';"
+        if [ "$pg_user" = "$pg_auth_user" ]; then
+            "${K3S_KUBECTL[@]}" -n catcafe exec deployment/postgres -- env PGPASSWORD="$pg_auth_pass" psql -v ON_ERROR_STOP=1 -U "$pg_auth_user" -d postgres -c "ALTER ROLE \"$pg_user\" WITH PASSWORD '$pg_pass';" >/dev/null
         else
-            "${K3S_KUBECTL[@]}" -n catcafe exec deployment/postgres -- env PGPASSWORD="$pg_auth_pass" psql -v ON_ERROR_STOP=1 -U "$pg_auth_user" -d postgres -c "CREATE ROLE \"$pg_user\" WITH LOGIN SUPERUSER PASSWORD '$pg_pass';"
-        fi
-
-        db_exists=$("${K3S_KUBECTL[@]}" -n catcafe exec deployment/postgres -- env PGPASSWORD="$pg_auth_pass" psql -tAc "SELECT 1 FROM pg_database WHERE datname = '$pg_db'" -U "$pg_auth_user" -d postgres | tr -d '[:space:]')
-        if [ "$db_exists" != "1" ]; then
-            old_db_exists=""
-            if [ -n "$old_pg_db" ]; then
-                old_db_exists=$("${K3S_KUBECTL[@]}" -n catcafe exec deployment/postgres -- env PGPASSWORD="$pg_auth_pass" psql -tAc "SELECT 1 FROM pg_database WHERE datname = '$old_pg_db'" -U "$pg_auth_user" -d postgres | tr -d '[:space:]')
-            fi
-            if [ "$old_db_exists" = "1" ]; then
-                "${K3S_KUBECTL[@]}" -n catcafe exec deployment/postgres -- env PGPASSWORD="$pg_auth_pass" psql -v ON_ERROR_STOP=1 -U "$pg_auth_user" -d postgres -c "ALTER DATABASE \"$old_pg_db\" WITH ALLOW_CONNECTIONS = false;"
-                "${K3S_KUBECTL[@]}" -n catcafe exec deployment/postgres -- env PGPASSWORD="$pg_auth_pass" psql -v ON_ERROR_STOP=1 -U "$pg_auth_user" -d postgres -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '$old_pg_db' AND pid <> pg_backend_pid();"
-                "${K3S_KUBECTL[@]}" -n catcafe exec deployment/postgres -- env PGPASSWORD="$pg_auth_pass" psql -v ON_ERROR_STOP=1 -U "$pg_auth_user" -d postgres -c "CREATE DATABASE \"$pg_db\" OWNER \"$pg_user\" TEMPLATE \"$old_pg_db\";"
-                "${K3S_KUBECTL[@]}" -n catcafe exec deployment/postgres -- env PGPASSWORD="$pg_auth_pass" psql -v ON_ERROR_STOP=1 -U "$pg_auth_user" -d postgres -c "ALTER DATABASE \"$old_pg_db\" WITH ALLOW_CONNECTIONS = true;" >/dev/null 2>&1 || true
+            role_exists=$("${K3S_KUBECTL[@]}" -n catcafe exec deployment/postgres -- env PGPASSWORD="$pg_auth_pass" psql -U "$pg_auth_user" -d postgres -tAc "SELECT 1 FROM pg_roles WHERE rolname='$pg_user';" || true)
+            if [ "$role_exists" = "1" ]; then
+                "${K3S_KUBECTL[@]}" -n catcafe exec deployment/postgres -- env PGPASSWORD="$pg_auth_pass" psql -v ON_ERROR_STOP=1 -U "$pg_auth_user" -d postgres -c "ALTER ROLE \"$pg_user\" WITH SUPERUSER LOGIN PASSWORD '$pg_pass';" >/dev/null
             else
-                "${K3S_KUBECTL[@]}" -n catcafe exec deployment/postgres -- env PGPASSWORD="$pg_auth_pass" psql -v ON_ERROR_STOP=1 -U "$pg_auth_user" -d postgres -c "CREATE DATABASE \"$pg_db\" OWNER \"$pg_user\";"
+                "${K3S_KUBECTL[@]}" -n catcafe exec deployment/postgres -- env PGPASSWORD="$pg_auth_pass" psql -v ON_ERROR_STOP=1 -U "$pg_auth_user" -d postgres -c "CREATE ROLE \"$pg_user\" WITH SUPERUSER LOGIN PASSWORD '$pg_pass';" >/dev/null
             fi
         fi
 
-        if [ -n "$old_pg_user" ] && [ "$old_pg_user" != "$pg_user" ]; then
-            "${K3S_KUBECTL[@]}" -n catcafe exec deployment/postgres -- env PGPASSWORD="$pg_auth_pass" psql -v ON_ERROR_STOP=1 -U "$pg_auth_user" -d "$pg_db" -c "REASSIGN OWNED BY \"$old_pg_user\" TO \"$pg_user\";" >/dev/null 2>&1 || true
+        if [ -n "$old_pg_db" ] && [ "$old_pg_db" != "$pg_db" ]; then
+            target_db_exists=$("${K3S_KUBECTL[@]}" -n catcafe exec deployment/postgres -- env PGPASSWORD="$pg_pass" psql -U "$pg_user" -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname='$pg_db';" || true)
+            if [ "$target_db_exists" != "1" ]; then
+                "${K3S_KUBECTL[@]}" -n catcafe exec deployment/postgres -- env PGPASSWORD="$pg_pass" psql -v ON_ERROR_STOP=1 -U "$pg_user" -d postgres -c "CREATE DATABASE \"$pg_db\" OWNER \"$pg_user\";" >/dev/null || true
+            fi
+        else
+            target_db_exists=$("${K3S_KUBECTL[@]}" -n catcafe exec deployment/postgres -- env PGPASSWORD="$pg_pass" psql -U "$pg_user" -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname='$pg_db';" || true)
+            if [ "$target_db_exists" != "1" ]; then
+                "${K3S_KUBECTL[@]}" -n catcafe exec deployment/postgres -- env PGPASSWORD="$pg_pass" psql -v ON_ERROR_STOP=1 -U "$pg_user" -d postgres -c "CREATE DATABASE \"$pg_db\" OWNER \"$pg_user\";" >/dev/null
+            fi
         fi
 
+        "${K3S_KUBECTL[@]}" -n catcafe exec deployment/postgres -- env PGPASSWORD="$pg_pass" psql -v ON_ERROR_STOP=1 -U "$pg_user" -d postgres -c "ALTER DATABASE \"$pg_db\" OWNER TO \"$pg_user\";" >/dev/null || true
         if [ "$pg_user" != "postgres" ]; then
             "${K3S_KUBECTL[@]}" -n catcafe exec deployment/postgres -- env PGPASSWORD="$pg_auth_pass" psql -v ON_ERROR_STOP=1 -U "$pg_auth_user" -d postgres -c "ALTER ROLE postgres WITH PASSWORD '$pg_pass';" >/dev/null 2>&1 || true
         fi
@@ -190,27 +229,24 @@ if [ "$existing_deploy" -eq 1 ]; then
     if [ -n "$old_rmq_user" ] && [ "$old_rmq_user" != "$rmq_user" ]; then
         "${K3S_KUBECTL[@]}" -n catcafe exec deployment/rabbitmq -- rabbitmqctl delete_user "$old_rmq_user" >/dev/null 2>&1 || true
     fi
-
-    for deployment in catcafe-cats-brain catcafe-cats-worker; do
-        "${K3S_KUBECTL[@]}" -n catcafe rollout restart "deployment/$deployment" || true
-        "${K3S_KUBECTL[@]}" -n catcafe rollout status "deployment/$deployment" --timeout=180s
-    done
-
-    "${K3S_KUBECTL[@]}" -n catcafe rollout restart deployment/catcafe-server || true
-    "${K3S_KUBECTL[@]}" -n catcafe rollout status deployment/catcafe-server --timeout=240s
-
-    for deployment in catcafe-frontend postgres-exporter otel-collector jaeger prometheus grafana; do
-        "${K3S_KUBECTL[@]}" -n catcafe rollout restart "deployment/$deployment" || true
-        "${K3S_KUBECTL[@]}" -n catcafe rollout status "deployment/$deployment" --timeout=240s
-    done
 fi
 
-for workload in catcafe-server catcafe-cats-brain catcafe-cats-worker catcafe-frontend otel-collector jaeger prometheus postgres-exporter grafana; do
-    "${K3S_KUBECTL[@]}" -n catcafe rollout status "deployment/$workload" --timeout=240s
-done
-for workload in elasticsearch kibana; do
-    "${K3S_KUBECTL[@]}" -n catcafe rollout status "deployment/$workload" --timeout=420s
-done
+echo "==> [3/3] Rolling out applications and observability sequentially..."
+apply_and_wait_deployment "$K8S_DIR/07-cats-brain.yaml" "catcafe-cats-brain" 180
+apply_and_wait_deployment "$K8S_DIR/08-cats-worker.yaml" "catcafe-cats-worker" 180
+apply_and_wait_deployment "$K8S_DIR/06-server.yaml" "catcafe-server" 240
+apply_and_wait_deployment "$K8S_DIR/09-frontend.yaml" "catcafe-frontend" 240
+
+apply_and_wait_deployment "$K8S_DIR/15-postgres-exporter.yaml" "postgres-exporter" 180
+apply_and_wait_deployment "$K8S_DIR/12-otel-collector.yaml" "otel-collector" 180
+apply_and_wait_deployment "$K8S_DIR/13-jaeger.yaml" "jaeger" 240
+apply_and_wait_deployment "$K8S_DIR/14-prometheus.yaml" "prometheus" 240
+apply_and_wait_deployment "$K8S_DIR/16-grafana.yaml" "grafana" 240
+apply_and_wait_deployment "$K8S_DIR/17-elasticsearch.yaml" "elasticsearch" 420
+apply_and_wait_deployment "$K8S_DIR/18-kibana.yaml" "kibana" 420
+
+apply_manifest "$K8S_DIR/19-fluent-bit.yaml"
+wait_for_apiserver 20
 "${K3S_KUBECTL[@]}" -n catcafe rollout status daemonset/fluent-bit --timeout=180s
 
 if [ "$existing_deploy" -eq 1 ]; then
@@ -242,6 +278,8 @@ for i in $(seq 1 10); do
     fi
     sleep 2
 done
+
+sudo k3s crictl rmi --prune >/dev/null 2>&1 || true
 
 echo "==> Deployment completed successfully!"
 "${K3S_KUBECTL[@]}" -n catcafe get all
