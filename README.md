@@ -17,6 +17,31 @@
 | **Grafana** | http://89.169.134.177/grafana/ (Ingress, логин/пароль) | Преднастроенные дашборды метрик системы и очередей |
 | **Jaeger / Prometheus / Kibana / `/metrics`** | Внутренние `ClusterIP`-сервисы (`kubectl port-forward`) | Инженерная диагностика без экспозиции наружу без аутентификации |
 
+#### Подключение к внутренним панелям наблюдаемости (SSH + `port-forward`)
+
+Чтобы открыть внутренние UI и метрики в локальном браузере, поднимите SSH-туннель на ВМ с пробросом портов и запустите `port-forward` внутри кластера:
+
+```bash
+# 1. На локальном ПК: подключиться к ВМ с пробросом портов (укажите свой приватный ключ и пользователя ВМ, например yc-user)
+ssh -i ~/.ssh/catcafe_deploy \
+  -L 9090:127.0.0.1:9090 \
+  -L 16686:127.0.0.1:16686 \
+  -L 5601:127.0.0.1:5601 \
+  -L 15672:127.0.0.1:15672 \
+  -L 8080:127.0.0.1:8080 \
+  <VM_USER>@89.169.134.177
+
+# 2. Внутри SSH-сессии на ВМ: пробросить сервисы Kubernetes (Ctrl+C закроет все туннели)
+sudo bash -c 'trap "kill 0" EXIT INT TERM; k3s kubectl -n catcafe port-forward svc/prometheus 9090:9090 & k3s kubectl -n catcafe port-forward svc/jaeger 16686:16686 & k3s kubectl -n catcafe port-forward svc/kibana 5601:5601 & k3s kubectl -n catcafe port-forward svc/rabbitmq 15672:15672 & k3s kubectl -n catcafe port-forward svc/catcafe-server 8080:80 & wait'
+```
+
+После появления строк `Forwarding from 127.0.0.1:...` панели открываются локально в браузере (с учётом настроенных base-path):
+- **Prometheus:** `http://localhost:9090/prometheus`
+- **Jaeger UI:** `http://localhost:16686/jaeger`
+- **Kibana:** `http://localhost:5601/kibana`
+- **RabbitMQ Management:** `http://localhost:15672/`
+- **Server `/metrics`:** `http://localhost:8080/metrics`
+
 ---
 
 ## Содержание
@@ -475,11 +500,12 @@ sequenceDiagram
 dotnet format CatCafe.sln --verify-no-changes
 dotnet test CatCafe.sln
 
-# Проверка ESLint, типов и сборки фронтенда
+# Проверка ESLint, unit-тестов Vitest, типов и сборки фронтенда
 npm --prefix apps/frontend run lint
+npm --prefix apps/frontend test
 npm --prefix apps/frontend run build
 
-# Проверка конфигураций Docker Compose, Prometheus, RabbitMQ и OTel Collector
+# Проверка конфигураций Docker Compose (--env-file), Prometheus, RabbitMQ и OTel Collector
 pwsh tests/verify-observability-infra.ps1
 ```
 
@@ -488,15 +514,17 @@ pwsh tests/verify-observability-infra.ps1
 ## 9. Деплой в Kubernetes / Яндекс Облако и CI/CD
 
 ### Пайплайны GitHub Actions (`.github/workflows/`)
-- **`server-ci.yml`, `cats-worker-ci.yml`, `cats-brain-ci.yml`, `frontend-ci.yml`** — форматирование / ESLint (`dotnet format --verify-no-changes`, `npm run lint`), сборка (`Release`), прогон тестов и проверка сборки Docker-образа соответствующего сервиса на каждый `push` и `pull_request`.
-- **`e2e.yml`** — проверка форматирования, сквозной прогон тестов `CatCafe.sln` (включая `CatCafe.E2E.Tests` против реальных контейнеров PostgreSQL и RabbitMQ) и скрипта `verify-observability-infra.ps1`.
-- **`deploy.yml` (`Deploy and Infrastructure Validation`)**:
-  1. **`validate-infrastructure`** (выполняется на каждый PR и push в `main`): запускает `dotnet format --verify-no-changes`, `dotnet build -c Release`, полный прогон `dotnet test CatCafe.sln`, `npm run lint && npm run build`, валидирует `docker compose config`, рендерит `kubectl kustomize deployments/k8s`, запускает `verify-observability-infra.ps1` и собирает все 4 контейнера микросервисов.
-  2. **`deploy-to-k3s`** (автоматический CD при push в `main` или ручном запуске `workflow_dispatch`):
-     - собирает и пушит образы приложений в **GitHub Container Registry (`ghcr.io`)**, а также подтягивает инфраструктурные образы (`postgres`, `rabbitmq`, `otel-collector`, `jaeger`, `prometheus`, `postgres-exporter`, `grafana`, `elasticsearch`, `kibana`, `fluent-bit`);
-     - динамически формирует Kubernetes Secret `catcafe-secrets` (`01-secrets.yaml`, включая `InternalAuth__ApiKey` и `Jwt__SecretKey`) и SHA-256 хэш пароля RabbitMQ из **GitHub Actions Secrets**, не храня секреты в репозитории;
-     - упаковывает манифесты, скрипты `deployments/k3s/*` и архив образов в `catcafe-bundle.tar.gz`, доставляет его по SSH на ВМ в **Яндекс Облаке** и запускает `deployments/k3s/remote-deploy.sh`;
-     - на ВМ при необходимости автоматически устанавливается `k3s` (`install-k3s.sh`), образы импортируются в `containerd` (`k3s ctr -n k8s.io images import`), применяется `kubectl apply -k deployments/k8s`, ожидается готовность всех `Deployment` и `DaemonSet` (`fluent-bit`) в namespace `catcafe` и выполняется HTTP smoke-проверка маршрутов `/`, `/api/v1/cafe/map`, `/metrics`, `/grafana/`, `/jaeger/`, `/prometheus/`, `/kibana/api/status`.
+- **`server-ci.yml`, `cats-worker-ci.yml`, `cats-brain-ci.yml`, `frontend-ci.yml`** — форматирование / ESLint (`dotnet format --verify-no-changes`, `npm run lint`), сборка (`Release` с `<TreatWarningsAsErrors>true</TreatWarningsAsErrors>`), прогон unit-тестов (`.NET` и `vitest run`) и проверка сборки Docker-образа соответствующего сервиса на каждый `push` и `pull_request`.
+- **`e2e.yml`** — PR/push-валидация: проверка форматирования, сквозной прогон тестов `CatCafe.sln` (включая `CatCafe.E2E.Tests` против реальных контейнеров PostgreSQL и RabbitMQ), `verify-observability-infra.ps1`, `kubectl kustomize deployments/k8s`, `docker compose --env-file .env.example config` и линт/тесты/сборка фронтенда.
+- **`deploy.yml` (`Deploy and Infrastructure Validation`)** (запускается только при `push` в `main` или вручную через `workflow_dispatch`):
+  1. **`validate-infrastructure`**: запускает `dotnet format --verify-no-changes`, `dotnet build -c Release`, полный прогон `dotnet test CatCafe.sln`, `npm run lint && npm test && npm run build`, валидирует `docker compose --env-file .env.example config`, рендерит `kubectl kustomize deployments/k8s` и запускает `verify-observability-infra.ps1`.
+  2. **`deploy-to-k3s`**:
+     - проверяет наличие всех обязательных секретов в **GitHub Actions Secrets** (без дефолтных фоллбэков);
+     - однократно собирает и пушит образы всех 4 сервисов в **GitHub Container Registry (`ghcr.io`)** с тегами `${{ github.sha }}` и `latest`, подставляя точные SHA-теги в бандл манифестов (`06`–`09`);
+     - динамически формирует Kubernetes Secret `catcafe-secrets` (`01-secrets.yaml`) и SHA-256 хэш пароля RabbitMQ (`04-rabbitmq.yaml`) из **GitHub Actions Secrets**;
+     - передаёт конфиг-бандл `deployments/` по SSH на ВМ в **Яндекс Облаке** и запускает `deployments/k3s/remote-deploy.sh`;
+     - на ВМ образы подтягиваются напрямую из `ghcr.io` (`k3s ctr -n k8s.io images pull`), манифесты с `strategy: type: Recreate` применяются и перекатываются строго последовательно, выполняется синхронизация котов и очистка неиспользуемых образов (`k3s crictl rmi --prune`);
+     - финальные smoke-checks проверяют публичный Ingress (`/`, `/api/v1/cafe/map`, `/grafana/api/health`) и внутренние кластерные эндпоинты (`/health/ready` и `/metrics` всех сервисов, `rabbitmq:15692/metrics`, `prometheus:9090/prometheus/-/ready`, `jaeger:16686/jaeger`, `kibana:5601/kibana/api/status`).
 
 ### Локальное развёртывание в Kubernetes (`minikube` / Docker Desktop K8s)
 
