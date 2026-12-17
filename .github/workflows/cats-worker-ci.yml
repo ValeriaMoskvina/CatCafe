@@ -33,8 +33,14 @@ jobs:
       - name: Build
         run: dotnet build apps/cats-worker/CatCafe.CatsWorker.sln --no-restore -c Release
 
-      - name: Run Tests
-        run: dotnet test apps/cats-worker/CatCafe.CatsWorker.sln --no-build -c Release
+      - name: Run Unit Tests with Coverage
+        run: dotnet test apps/cats-worker/tests/CatCafe.CatsWorker.UnitTests/CatCafe.CatsWorker.UnitTests.csproj --no-build -c Release --collect:"XPlat Code Coverage" --results-directory TestResults/worker-unit
+
+      - name: Verify Business Logic Coverage (>60%)
+        run: pwsh tests/verify-unit-coverage.ps1 -ResultsDir TestResults/worker-unit -MinPercent 60
+
+      - name: Run Integration Tests
+        run: dotnet test apps/cats-worker/tests/CatCafe.CatsWorker.Tests/CatCafe.CatsWorker.Tests.csproj --no-build -c Release
 
       - name: Build Docker Image
         run: docker build -t catcafe-cats-worker -f apps/cats-worker/Dockerfile .

@@ -42,6 +42,13 @@ jobs:
       - name: Run Solution Tests
         run: dotnet test CatCafe.sln --no-build -c Release -m:1
 
+      - name: Verify Unit Business Logic Coverage (>60%)
+        run: |
+          dotnet test apps/server/tests/CatCafe.Server.UnitTests/CatCafe.Server.UnitTests.csproj --no-build -c Release --collect:"XPlat Code Coverage" --results-directory TestResults/server-unit
+          dotnet test apps/cats-brain/tests/CatCafe.CatsBrain.UnitTests/CatCafe.CatsBrain.UnitTests.csproj --no-build -c Release --collect:"XPlat Code Coverage" --results-directory TestResults/brain-unit
+          dotnet test apps/cats-worker/tests/CatCafe.CatsWorker.UnitTests/CatCafe.CatsWorker.UnitTests.csproj --no-build -c Release --collect:"XPlat Code Coverage" --results-directory TestResults/worker-unit
+          pwsh tests/verify-unit-coverage.ps1 -ResultsDir TestResults -MinPercent 60
+
       - name: Install, Lint, Test and Build Frontend
         working-directory: apps/frontend
         run: |
