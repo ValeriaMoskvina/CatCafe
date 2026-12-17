@@ -516,12 +516,34 @@ sequenceDiagram
 | `CatCafe.E2E.Tests` | 13 | Сквозные сценарии против реальных контейнеров **PostgreSQL** и **RabbitMQ** (REST → Outbox → RabbitMQ → Worker/Brain → SignalR, `UseMessageRetry` и маршрутизация poison-сообщений `CatsWorker`/`Server` в `*.events.dlq`) и проверка конфигураций наблюдаемости |
 | `apps/frontend` (`Vitest`) | 9 | Unit-тесты клиентского стора `catStore.test.ts` и интерполяции `lerp.test.ts` |
 
+### Покрытие бизнес-логики unit-тестами (`XPlat Code Coverage` / Cobertura)
+
+В CI на каждом PR и при деплое запускается гейт [verify-unit-coverage.ps1](tests/verify-unit-coverage.ps1), проверяющий минимум **60%** покрытия строк для каждой сборки бизнес-логики (`Domain` и `Application`):
+
+| Сервис / Слой | Покрытые строки | Всего строк | Line Coverage |
+|---|---:|---:|---:|
+| `CatCafe.CatsBrain.Domain` | 840 | 880 | **95.45%** |
+| `CatCafe.CatsBrain.Application` | 308 | 376 | **81.91%** |
+| `CatCafe.CatsWorker.Domain` | 286 | 310 | **92.26%** |
+| `CatCafe.CatsWorker.Application` | 350 | 378 | **92.59%** |
+| `CatCafe.Server.Domain` | 584 | 690 | **84.64%** |
+| `CatCafe.Server.Application` | 762 | 966 | **78.88%** |
+| **Итого бизнес-логика (`Domain` + `Application`)** | **3130** | **3600** | **86.94%** |
+
+*(Инфраструктурный и HTTP-слой дополнительно покрываются 85 интеграционными и 13 сквозными E2E-тестами против реальных PostgreSQL и RabbitMQ.)*
+
 Запуск всех тестов, линтеров и инфраструктурных проверок:
 
 ```bash
 # Проверка форматирования и все unit, integration, contract и E2E тесты .NET
 dotnet format CatCafe.sln --verify-no-changes
 dotnet test CatCafe.sln
+
+# Замер unit-покрытия бизнес-логики (>60%)
+dotnet test apps/server/tests/CatCafe.Server.UnitTests/CatCafe.Server.UnitTests.csproj -c Release --collect:"XPlat Code Coverage" --results-directory TestResults/server-unit
+dotnet test apps/cats-brain/tests/CatCafe.CatsBrain.UnitTests/CatCafe.CatsBrain.UnitTests.csproj -c Release --collect:"XPlat Code Coverage" --results-directory TestResults/brain-unit
+dotnet test apps/cats-worker/tests/CatCafe.CatsWorker.UnitTests/CatCafe.CatsWorker.UnitTests.csproj -c Release --collect:"XPlat Code Coverage" --results-directory TestResults/worker-unit
+pwsh tests/verify-unit-coverage.ps1 -ResultsDir TestResults -MinPercent 60
 
 # Проверка ESLint, unit-тестов Vitest, типов и сборки фронтенда
 npm --prefix apps/frontend run lint
@@ -537,8 +559,8 @@ pwsh tests/verify-observability-infra.ps1
 ## 9. Деплой в Kubernetes / Яндекс Облако и CI/CD
 
 ### Пайплайны GitHub Actions (`.github/workflows/`)
-- **`server-ci.yml`, `cats-worker-ci.yml`, `cats-brain-ci.yml`, `frontend-ci.yml`** — форматирование / ESLint (`dotnet format --verify-no-changes`, `npm run lint`), сборка (`Release` с `<TreatWarningsAsErrors>true</TreatWarningsAsErrors>`), прогон unit-тестов (`.NET` и `vitest run`) и проверка сборки Docker-образа соответствующего сервиса на каждый `push` и `pull_request`.
-- **`e2e.yml`** — PR/push-валидация: проверка форматирования, сквозной прогон тестов `CatCafe.sln` (включая `CatCafe.E2E.Tests` против реальных контейнеров PostgreSQL и RabbitMQ), `verify-observability-infra.ps1`, `kubectl kustomize deployments/k8s`, `docker compose --env-file .env.example config` и линт/тесты/сборка фронтенда.
+- **`server-ci.yml`, `cats-worker-ci.yml`, `cats-brain-ci.yml`, `frontend-ci.yml`** — форматирование / ESLint (`dotnet format --verify-no-changes`, `npm run lint`), сборка (`Release` с `<TreatWarningsAsErrors>true</TreatWarningsAsErrors>`), прогон unit-тестов (`.NET` с гейтом покрытия бизнес-логики `>60%` и `vitest run`), интеграционных тестов и проверка сборки Docker-образа соответствующего сервиса на каждый `push` и `pull_request`.
+- **`e2e.yml`** — PR/push-валидация: проверка форматирования, сквозной прогон тестов `CatCafe.sln` (включая `CatCafe.E2E.Tests` против реальных контейнеров PostgreSQL и RabbitMQ), проверка порога unit-покрытия бизнес-логики (`>60%`), `verify-observability-infra.ps1`, `kubectl kustomize deployments/k8s`, `docker compose --env-file .env.example config` и линт/тесты/сборка фронтенда.
 - **`deploy.yml` (`Deploy and Infrastructure Validation`)** (запускается только при `push` в `main` или вручную через `workflow_dispatch`):
   1. **`validate-infrastructure`**: запускает `dotnet format --verify-no-changes`, `dotnet build -c Release`, полный прогон `dotnet test CatCafe.sln`, `npm run lint && npm test && npm run build`, валидирует `docker compose --env-file .env.example config`, рендерит `kubectl kustomize deployments/k8s` и запускает `verify-observability-infra.ps1`.
   2. **`deploy-to-k3s`**:
