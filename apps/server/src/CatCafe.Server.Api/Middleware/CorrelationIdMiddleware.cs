@@ -48,20 +48,11 @@ public class CorrelationIdMiddleware
             activity.SetTag("correlation_id", correlationId);
         }
 
-        var previousCorrelationId = CorrelationContext.Current;
-        CorrelationContext.Current = correlationId;
-
+        using (CorrelationContext.Push(correlationId))
         using (LogContext.PushProperty("CorrelationId", correlationId))
         using (LogContext.PushProperty("correlation_id", correlationId))
         {
-            try
-            {
-                await _next(context);
-            }
-            finally
-            {
-                CorrelationContext.Current = previousCorrelationId;
-            }
+            await _next(context);
         }
     }
 }

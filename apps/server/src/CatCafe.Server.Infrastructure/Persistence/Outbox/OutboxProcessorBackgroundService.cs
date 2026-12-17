@@ -300,7 +300,8 @@ public class OutboxProcessorBackgroundService : BackgroundService
                 .Observe(stopwatch.Elapsed.TotalSeconds);
 
             var refreshNow = DateTimeOffset.UtcNow;
-            if (processedCount > 0 || refreshNow - _lastMetricsRefreshUtc >= MetricsRefreshInterval)
+            if (!cancellationToken.IsCancellationRequested
+                && (processedCount > 0 || refreshNow - _lastMetricsRefreshUtc >= MetricsRefreshInterval))
             {
                 try
                 {
@@ -322,7 +323,7 @@ public class OutboxProcessorBackgroundService : BackgroundService
 
                     _lastMetricsRefreshUtc = refreshNow;
                 }
-                catch (Exception ex) when (ex is not OperationCanceledException)
+                catch (Exception ex) when (ex is not OperationCanceledException && !cancellationToken.IsCancellationRequested)
                 {
                     _logger.LogDebug(ex, "Failed to refresh outbox pending metrics.");
                 }

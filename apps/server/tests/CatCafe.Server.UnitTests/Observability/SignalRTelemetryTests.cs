@@ -240,4 +240,84 @@ public class SignalRTelemetryTests
         pettedTraceParent.Should().Be(expectedTraceParent);
         diedTraceParent.Should().Be(expectedTraceParent);
     }
+
+    [Fact]
+    public async Task BroadcastMethods_ShouldCreateChildActivitiesLinkedToCurrentTrace()
+    {
+        var captured = new List<Activity>();
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = source => source.Name is "CatCafe.Tests.SignalR" or "CatCafe.Server",
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
+            ActivityStopped = a =>
+            {
+                if (a.Source.Name == "CatCafe.Server")
+                {
+                    captured.Add(a);
+                }
+            }
+        };
+        ActivitySource.AddActivityListener(listener);
+
+        var hubClientsMock = new Mock<IHubClients<ICafeHubClient>>();
+        var clientMock = new Mock<ICafeHubClient>();
+        hubClientsMock.Setup(c => c.All).Returns(clientMock.Object);
+
+        var hubContextMock = new Mock<IHubContext<CafeHub, ICafeHubClient>>();
+        hubContextMock.Setup(h => h.Clients).Returns(hubClientsMock.Object);
+
+        var broadcaster = new SignalRCatEventsBroadcaster(hubContextMock.Object);
+        var catId = Guid.NewGuid();
+
+        using var parent = TestActivitySource.StartActivity("ParentOperation");
+        parent.Should().NotBeNull();
+
+        await broadcaster.BroadcastCatStateUpdatedAsync(catId, new CommonStateDto(100, 10, 90, 100, null));
+        await broadcaster.BroadcastCatDiedAsync(catId);
+
+        captured.Should().HaveCount(2);
+        captured.Select(a => a.DisplayName).Should().ContainInOrder("SignalR.Broadcast CatStateUpdated", "SignalR.Broadcast CatDied");
+        captured.Should().OnlyContain(a => a.TraceId == parent!.TraceId && a.ParentSpanId == parent.SpanId);
+        captured.Should().OnlyContain(a => (string?)a.GetTagItem("messaging.system") == "signalr");
+    }
+
+    [Fact]
+    public async Task BroadcastCatDiedAsync_WhenHubThrows_RecordsSpanErrorAndLogsError()
+    {
+        Activity? stoppedActivity = null;
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = source => source.Name == "CatCafe.Server",
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
+            ActivityStopped = a => stoppedActivity = a
+        };
+        ActivitySource.AddActivityListener(listener);
+
+        var hubClientsMock = new Mock<IHubClients<ICafeHubClient>>();
+        var clientMock = new Mock<ICafeHubClient>();
+        clientMock.Setup(c => c.CatDied(It.IsAny<Guid>(), It.IsAny<string?>())).ThrowsAsync(new InvalidOperationException("Hub failure"));
+        hubClientsMock.Setup(c => c.All).Returns(clientMock.Object);
+
+        var hubContextMock = new Mock<IHubContext<CafeHub, ICafeHubClient>>();
+        hubContextMock.Setup(h => h.Clients).Returns(hubClientsMock.Object);
+
+        var loggerMock = new Mock<ILogger<SignalRCatEventsBroadcaster>>();
+        var broadcaster = new SignalRCatEventsBroadcaster(hubContextMock.Object, loggerMock.Object);
+
+        var act = async () => await broadcaster.BroadcastCatDiedAsync(Guid.NewGuid());
+        await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("Hub failure");
+
+        stoppedActivity.Should().NotBeNull();
+        stoppedActivity!.Status.Should().Be(ActivityStatusCode.Error);
+        stoppedActivity.Events.Should().Contain(e => e.Name == "exception");
+
+        loggerMock.Verify(
+            x => x.Log(
+                LogLevel.Error,
+                It.IsAny<EventId>(),
+                It.Is<It.IsAnyType>((v, t) => v.ToString()!.Contains("CatDied")),
+                It.IsAny<InvalidOperationException>(),
+                It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+            Times.Once);
+    }
 }

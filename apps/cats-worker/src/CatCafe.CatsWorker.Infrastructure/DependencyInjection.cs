@@ -43,6 +43,7 @@ public static class DependencyInjection
                 });
 
                 cfg.UseConsumeFilter(typeof(CorrelationIdConsumeFilter<>), context);
+                cfg.UsePublishFilter(typeof(CorrelationIdPublishFilter<>), context);
 
                 cfg.ReceiveEndpoint(rabbitOptions.QueueName, endpoint =>
                 {

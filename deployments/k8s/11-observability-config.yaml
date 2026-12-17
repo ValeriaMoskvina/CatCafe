@@ -449,7 +449,7 @@ data:
           "datasource": "Prometheus",
           "targets": [
             {
-              "expr": "histogram_quantile(0.95, sum(rate(background_task_duration_seconds_bucket{task_name=\"simulation_tick\"}[5m])) by (le, task_name))",
+              "expr": "histogram_quantile(0.95, sum(rate(background_task_duration_seconds_bucket[5m])) by (le, task_name))",
               "legendFormat": "{{task_name}}"
             }
           ],

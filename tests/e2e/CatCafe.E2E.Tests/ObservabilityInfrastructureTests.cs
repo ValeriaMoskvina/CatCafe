@@ -85,8 +85,8 @@ public sealed class ObservabilityInfrastructureTests
         content.Should().Contain("prometheus:");
         content.Should().Contain("9090");
         content.Should().Contain("otel-collector:");
-        content.Should().Contain("4317:4317");
-        content.Should().Contain("4318:4318");
+        content.Should().Contain(":4317");
+        content.Should().Contain(":4318");
         content.Should().Contain("elasticsearch:");
         content.Should().Contain("9200");
         content.Should().Contain("kibana:");

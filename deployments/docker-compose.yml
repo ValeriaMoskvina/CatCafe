@@ -266,9 +266,9 @@ services:
     volumes:
       - ./observability/otel-collector-config.yml:/etc/otelcol-contrib/config.yaml:ro
     ports:
-      - "4317:4317"
-      - "4318:4318"
-      - "8889:8889"
+      - "127.0.0.1:${OTEL_GRPC_PORT:-14317}:4317"
+      - "127.0.0.1:${OTEL_HTTP_PORT:-14318}:4318"
+      - "127.0.0.1:${OTEL_METRICS_PORT:-8889}:8889"
     depends_on:
       - jaeger
     deploy:

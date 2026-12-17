@@ -54,7 +54,9 @@ builder.Services.AddOpenTelemetry()
         tracing
             .AddAspNetCoreInstrumentation(options =>
             {
-                options.Filter = httpContext => !httpContext.Request.Path.StartsWithSegments("/health");
+                options.Filter = httpContext =>
+                    !httpContext.Request.Path.StartsWithSegments("/health") &&
+                    !httpContext.Request.Path.StartsWithSegments("/metrics");
                 options.RecordException = true;
             })
             .AddHttpClientInstrumentation()

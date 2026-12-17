@@ -9,6 +9,7 @@ namespace CatCafe.CatsWorker.Host;
 
 public class VitalsHostedService : BackgroundService
 {
+    private static readonly ActivitySource ActivitySource = new("CatCafe.CatsWorker");
     private static readonly TimeSpan TickInterval = TimeSpan.FromSeconds(1);
 
     private readonly IVitalsEngine _vitalsEngine;
@@ -39,6 +40,9 @@ public class VitalsHostedService : BackgroundService
 
         while (!stoppingToken.IsCancellationRequested && await timer.WaitForNextTickAsync(stoppingToken))
         {
+            using var activity = ActivitySource.StartActivity("Vitals.Tick", ActivityKind.Internal);
+            activity?.SetTag("task.name", "vitals_tick");
+
             var now = DateTimeOffset.UtcNow;
             var deltaTime = now - lastTickTime;
             lastTickTime = now;
@@ -57,11 +61,18 @@ public class VitalsHostedService : BackgroundService
             catch (Exception ex)
             {
                 status = "error";
+                activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+                activity?.AddEvent(new ActivityEvent("exception", tags: new ActivityTagsCollection
+                {
+                    ["exception.type"] = ex.GetType().FullName ?? ex.GetType().Name,
+                    ["exception.message"] = ex.Message
+                }));
                 _logger.LogError(ex, "Error while ticking cat vitals");
             }
             finally
             {
                 stopwatch.Stop();
+                activity?.SetTag("task.status", status);
                 CatCafeMetrics.BackgroundTaskDurationSeconds
                     .WithLabels("vitals_tick", status)
                     .Observe(stopwatch.Elapsed.TotalSeconds);

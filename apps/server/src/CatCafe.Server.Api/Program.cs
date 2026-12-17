@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 using CatCafe.Contracts;
 using CatCafe.Server.Api.Common;
@@ -19,6 +20,7 @@ using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
+using OpenTelemetry;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 using Prometheus;
@@ -35,6 +37,7 @@ builder.Host.UseSerilog((context, services, configuration) =>
     configuration
         .MinimumLevel.Information()
         .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
+        .MinimumLevel.Override("Microsoft.AspNetCore.Diagnostics.ExceptionHandlerMiddleware", LogEventLevel.Fatal)
         .MinimumLevel.Override("Microsoft.Hosting.Lifetime", LogEventLevel.Information)
         .MinimumLevel.Override("System", LogEventLevel.Warning);
 
@@ -64,7 +67,9 @@ builder.Services.AddOpenTelemetry()
         tracing
             .AddAspNetCoreInstrumentation(options =>
             {
-                options.Filter = httpContext => !httpContext.Request.Path.StartsWithSegments("/health");
+                options.Filter = httpContext =>
+                    !httpContext.Request.Path.StartsWithSegments("/health") &&
+                    !httpContext.Request.Path.StartsWithSegments("/metrics");
                 options.RecordException = true;
             })
             .AddHttpClientInstrumentation(options =>
@@ -73,7 +78,8 @@ builder.Services.AddOpenTelemetry()
             })
             .AddSource("MassTransit")
             .AddSource("Npgsql")
-            .AddSource("CatCafe.Server");
+            .AddSource("CatCafe.Server")
+            .AddProcessor(new OrphanNpgsqlPollingFilterProcessor());
 
         if (builder.Environment.IsDevelopment())
         {
@@ -420,4 +426,17 @@ app.Lifetime.ApplicationStarted.Register(() =>
 app.Run();
 
 public partial class Program { }
+
+internal sealed class OrphanNpgsqlPollingFilterProcessor : BaseProcessor<Activity>
+{
+    public override void OnEnd(Activity data)
+    {
+        if (data.Source.Name == "Npgsql"
+            && data.ParentSpanId == default
+            && data.Status != ActivityStatusCode.Error)
+        {
+            data.ActivityTraceFlags &= ~ActivityTraceFlags.Recorded;
+        }
+    }
+}
 

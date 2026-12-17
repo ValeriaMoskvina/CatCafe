@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using CatCafe.Contracts.Observability;
+using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
@@ -24,6 +25,7 @@ public class HttpMetricsMiddleware
         }
 
         var stopwatch = Stopwatch.StartNew();
+        var initialRoute = GetNormalizedRoute(context);
 
         try
         {
@@ -35,7 +37,8 @@ public class HttpMetricsMiddleware
 
             var method = context.Request.Method;
             var statusCode = context.Response.StatusCode.ToString();
-            var route = GetNormalizedRoute(context);
+            var finalRoute = GetNormalizedRoute(context);
+            var route = finalRoute != "unmatched" ? finalRoute : initialRoute;
             var statusFamily = GetStatusFamily(context, context.Response.StatusCode);
 
             CatCafeMetrics.HttpRequestDurationSeconds
@@ -50,7 +53,8 @@ public class HttpMetricsMiddleware
 
     public static string GetNormalizedRoute(HttpContext context)
     {
-        var endpoint = context.GetEndpoint() as RouteEndpoint;
+        var endpoint = context.GetEndpoint() as RouteEndpoint
+            ?? context.Features.Get<IExceptionHandlerFeature>()?.Endpoint as RouteEndpoint;
         if (endpoint != null && !string.IsNullOrWhiteSpace(endpoint.RoutePattern.RawText))
         {
             var rawText = endpoint.RoutePattern.RawText.Trim();
