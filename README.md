@@ -102,7 +102,7 @@ flowchart TB
     end
 
     subgraph Infra["Persistence & Messaging"]
-        PG[("PostgreSQL 16<br/>users, refresh_tokens, cats, maps, outbox_messages")]
+        PG[("PostgreSQL 16<br/>users, refresh_tokens, cats, maps,<br/>outbox_messages, event_logs")]
         RMQ[("RabbitMQ 3.13<br/>Exchange: catcafe.events + DLX")]
     end
 
@@ -154,12 +154,12 @@ CatCafeAPI/
 │   │   └── tests/              # Контрактные тесты сериализации и маршрутов
 │   └── frontend/               # React + TypeScript + Vite SPA и конфигурация Nginx
 ├── deployments/
-│   ├── docker-compose.yml      # Полный локальный стек (приложения + БД + брокер + мониторинг + ELK)
+│   ├── docker-compose.yml      # Полный локальный стек (приложения + БД + брокер + мониторинг + EFK)
 │   ├── grafana/                # Provisioning datasources и JSON-дашбордов Grafana
 │   ├── observability/          # Конфигурации OTel Collector, Prometheus, Fluent Bit и правил алертов
 │   ├── rabbitmq/               # rabbitmq.conf, enabled_plugins, definitions.json (топология и DLQ)
-│   ├── k8s/                    # Манифесты Kubernetes (00..16-*.yaml + kustomization.yaml)
-│   └── k3s/                    # Скрипты автоматического развёртывания в k3s (Яндекс Облако)
+│   ├── k8s/                    # Манифесты Kubernetes (00..19-*.yaml, kustomization.yaml, prepare-manifests.sh)
+│   └── k3s/                    # Скрипты локального (deploy.sh) и CI-развёртывания (remote-deploy.sh) в k3s
 ├── tests/
 │   ├── e2e/CatCafe.E2E.Tests/  # Межсервисные тесты сообщений и верификация инфраструктуры наблюдаемости
 │   └── verify-observability-infra.ps1
@@ -188,20 +188,21 @@ cp .env.example .env
 
 Основные параметры `.env`:
 
-| Переменная | По умолчанию | Описание |
+| Переменная | В `.env.example` | Описание |
 |---|---|---|
 | `SERVER_PORT` / `FRONTEND_PORT` | `8080` / `3000` | Порты API и веб-интерфейса на хосте |
-| `POSTGRES_DB` / `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_PORT` | `catcafe` / `postgres` / `postgres` / `5432` | Параметры подключения к PostgreSQL (если порт `5432` занят на хосте, укажите, например, `5433`) |
-| `RABBITMQ_DEFAULT_USER` / `RABBITMQ_DEFAULT_PASS` | `catcafe` / `catcafe_pass` | Учётные данные RabbitMQ |
-| `INTERNAL_API_KEY` | `catcafe_internal_sync_key` | Сервисный ключ для внутреннего эндпоинта `POST /api/v1/cafe/sync-cats` (`X-Internal-Api-Key`) |
-| `JWT_SECRET_KEY` | `CatCafeLocalDev...` | Секрет подписи JWT Access Token (в K8s генерируется/берётся из CI Secrets) |
+| `POSTGRES_DB` / `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_PORT` | `catcafe` / `postgres` / `postgres` / `5432` | Параметры PostgreSQL (`POSTGRES_PASSWORD` обязателен в Compose без дефолта в `docker-compose.yml`) |
+| `RABBITMQ_DEFAULT_USER` / `RABBITMQ_DEFAULT_PASS` | `catcafe` / `catcafe_pass` | Учётные данные RabbitMQ (`RABBITMQ_DEFAULT_PASS` обязателен в Compose) |
+| `INTERNAL_API_KEY` | `catcafe_internal_sync_key` | Сервисный ключ для `POST /api/v1/cafe/sync-cats` (`X-Internal-Api-Key`, обязателен) |
+| `JWT_SECRET_KEY` | `CatCafeLocalDev...` | Секрет подписи JWT ≥ 32 байт (обязателен в Compose, в K8s из CI Secrets) |
+| `GRAFANA_ADMIN_USER` / `GRAFANA_ADMIN_PASSWORD` | `admin` / `admin` | Учётные данные администратора Grafana (обязательны в Compose и K8s) |
 | `CATS_MAX_ALLOWED_PER_USER` | `3` | Базовый лимит живых котов на одного пользователя |
 | `FEATURE_INCREASED_CAT_LIMIT` / `FEATURE_INCREASED_MAX_CATS_PER_USER` | `false` / `10` | Feature-флаг увеличенного лимита котов на сервере |
 | `FEATURE_RANDOM_FIGHT_DAMAGE` | `false` | Случайный урон в драках (`5..30` вместо фиксированного `20`) в `cats-brain` |
 | `FEATURE_FAST_CAT_SPEED` / `FEATURE_FAST_CAT_SPEED_MULTIPLIER` | `false` / `2.0` | Множитель скорости передвижения котов в `cats-brain` |
 | `PROMETHEUS_PORT` / `GRAFANA_PORT` / `JAEGER_UI_PORT` / `KIBANA_PORT` | `9090` / `3001` / `16686` / `5601` | Порты панелей наблюдаемости |
 
-> Секреты (`ConnectionStrings__DefaultConnection`, `RabbitMq__UserName`, `RabbitMq__Password`, `Jwt__SecretKey` ≥ 32 байт, `InternalAuth__ApiKey`) не хранятся в `appsettings.json` / `appsettings.Development.json` и проверяются на старте сервисов. При запуске через Docker Compose они передаются автоматически из `.env`; при локальном запуске через `dotnet run` задайте их через переменные окружения или `dotnet user-secrets`.
+> Все секреты (`ConnectionStrings__DefaultConnection`, `RabbitMq__UserName`, `RabbitMq__Password`, `Jwt__SecretKey` ≥ 32 байт, `InternalAuth__ApiKey`, `GRAFANA_ADMIN_*`) не хранятся в коде, `appsettings*.json` или `docker-compose.yml` (в Compose защищены `${VAR:?required}`) и проверяются на старте сервисов. Для локального запуска `cp .env.example .env`; для `dotnet run` задайте переменные через окружение или `dotnet user-secrets`. Все три микросервиса слушают `0.0.0.0:80` в контейнерах и предоставляют эндпоинты `/health/live`, `/health/ready` и `/metrics`.
 
 ### Шаг 2. Запуск всего стека
 
@@ -232,7 +233,7 @@ make test          # Запуск всех тестов .NET-решения
 | **RabbitMQ Management** | http://localhost:15672 | Логин/пароль из `.env` (`catcafe` / `catcafe_pass`) |
 | **Jaeger UI** | http://localhost:16686 | Поиск и визуализация распределённых трасс |
 | **Prometheus** | http://localhost:9090 | Метрики и статус таргетов (`/targets`) |
-| **Grafana** | http://localhost:3001 | Дашборды (`admin` / `admin` по умолчанию) |
+| **Grafana** | http://localhost:3001 | Дашборды (учётные данные из `.env`: `GRAFANA_ADMIN_USER` / `GRAFANA_ADMIN_PASSWORD`) |
 | **Kibana / Elasticsearch** | http://localhost:5601 · http://localhost:9200 | Просмотр индексов Elasticsearch |
 
 ---
@@ -256,18 +257,26 @@ make test          # Запуск всех тестов .NET-решения
 | `POST` | `/api/v1/cats/{id}/feed` | `Bearer JWT` (Owner) | Покормить своего кота (`403` чужой кот, `400` если сыт `Hunger < 10`, `429` кулдаун `< 3с`) |
 | `POST` | `/api/v1/cats/{id}/pet` | `Bearer JWT` (Owner) | Погладить своего кота (`403` чужой кот, `429` кулдаун `< 3с`) |
 | `GET` | `/api/v1/cafe/map` | Public | Параметры зала кафе (`id`, `name`, `width`, `height`) |
-| `GET` | `/api/v1/cafe/cats` | Public | Активные (живые) коты кафе с поддержкой пагинации `?limit=&offset=` |
+| `GET` | `/api/v1/cafe/cats` | Public | Активные (живые) коты кафе с пагинацией `?limit=&offset=` (`limit`: `1..1000`, `offset`: `>= 0`, иначе `400`) |
 
 ### События SignalR (`/hubs/cafe`)
 
+Подключение к хабу защищено атрибутом `[Authorize]` (передача JWT в заголовке `Authorization: Bearer` или query-параметре `access_token`). Во всех **7** серверных событиях пробрасывается W3C `traceParent` активной трассы:
+
 - **Клиент → Сервер:** `JoinCafe()`, `LeaveCafe()`.
 - **Сервер → Клиент:**
-  - `CatCreated(CatDto)` — в кафе появился новый кот;
+  - `CatCreated(CatDto)` — в кафе появился новый кот (`traceParent`);
   - `CatMoved(CatMovementDto)` — изменение вектора движения (`startPosition`, `targetPosition`, `speed`, `movementVersion`, `traceParent`);
-  - `CatActionStarted(CatActionDto)` — начало анимации/взаимодействия (`Eat`, `Pet`, `Fight`, `Lick`);
-  - `CatFed(catId, userId)` / `CatPetted(catId, userId)` — визуальные эффекты кормления и сердечек;
-  - `CatStateUpdated(catId, CatStateDto)` — актуальные показатели `health`, `hunger`, `happiness`, `energy`, `deathTime`;
-  - `CatDied(catId)` — уведомление о гибели питомца.
+  - `CatActionStarted(CatActionDto)` — начало анимации/взаимодействия (`Eat`, `Pet`, `Fight`, `Lick`, `traceParent`);
+  - `CatFed(catId, userId, traceParent?)` / `CatPetted(catId, userId, traceParent?)` — визуальные эффекты кормления и сердечек;
+  - `CatStateUpdated(catId, CatStateDto)` — актуальные показатели `health`, `hunger`, `happiness`, `energy`, `deathTime`, `traceParent`;
+  - `CatDied(catId, traceParent?)` — уведомление о гибели питомца.
+
+### Безопасность, валидация и обработка ошибок
+- **Аутентификация и авторизация:** JWT Access Token (`Bearer`) + ротируемые `RefreshToken` с обнаружением повторного использования, проверкой владельца кота (`Forbid`) и `[Authorize]` на `/hubs/cafe`; внутренний эндпоинт `POST /api/v1/cafe/sync-cats` защищён `X-Internal-Api-Key`.
+- **Валидация входных данных:** `ValidationActionFilter` + **FluentValidation** на все DTO (`RegisterUserRequestValidator`, `LoginUserRequestValidator`, `RefreshTokenRequestValidator`, `RevokeTokenRequestValidator`, `CreateCatRequestValidator`, `UpdateCatMovementRequestValidator`) и проверка границ пагинации (`limit`, `offset`).
+- **Глобальный middleware исключений и защита от спама:** `GlobalExceptionHandler` (`IExceptionHandler`) преобразует все необработанные исключения в **RFC 7807 `ProblemDetails`** с `traceId` и `correlationId`; на кормление и поглаживание действует серверный rate/cooldown-контроль (`3 сек` → `429 Too Many Requests`).
+- **Секреты и периметр:** секреты хранятся только в GitHub Actions Secrets / `catcafe-secrets` (`K8s`), дизайн-тайм `CatCafeDbContextFactory` также читает строку подключения только из конфигурации без хардкода; диагностические панели без аутентификации (`Prometheus`, `Jaeger`, `Kibana`, `/metrics`) изолированы от публичного Ingress.
 
 ---
 
@@ -286,7 +295,7 @@ make test          # Запуск всех тестов .NET-решения
 | Рабочая очередь | Dead-Letter Queue (DLQ) | Привязанные Routing Keys (`catcafe.events`) | Сервис-потребитель |
 |---|---|---|---|
 | `cats-brain.events` | `cats-brain.events.dlq` | `cat.created`<br/>`cat.interaction.*`<br/>`cat.died` | `catcafe-cats-brain` |
-| `cats-worker.events` | `cats-worker.events.dlq` | `cat.created`<br/>`cat.interaction.*`<br/>`cat.vitals.effect`<br/>`cat.movement.action-changed` | `catcafe-cats-worker` |
+| `cats-worker.events` | `cats-worker.events.dlq` | `cat.created`<br/>`cat.interaction.*`<br/>`cat.vitals.effect` | `catcafe-cats-worker` |
 | `catcafe-server.events` | `catcafe-server.events.dlq` | `cat.movement.*`<br/>`cat.state.*`<br/>`cat.died` | `catcafe-server` |
 
 ### Реестр интеграционных событий (`CatCafe.Contracts`)
@@ -297,20 +306,20 @@ make test          # Запуск всех тестов .NET-решения
 | `cat.interaction.fed` | `CatFedIntegrationEvent` | `server` | `cats-brain`, `cats-worker` | Кормление кота владельцем |
 | `cat.interaction.petted` | `CatPettedIntegrationEvent` | `server` | `cats-brain`, `cats-worker` | Поглаживание кота владельцем |
 | `cat.movement.trajectory-changed` | `CatTrajectoryChangedIntegrationEvent` | `cats-brain` | `server` | Обновление маршрута кота → запись в БД и рассылка `CatMoved` в SignalR |
-| `cat.movement.action-changed` | `CatActionChangedIntegrationEvent` | `cats-brain` | `server`, `cats-worker` | Начало действия (`Fight`, `Lick`, `Eat`, `Pet`) |
+| `cat.movement.action-changed` | `CatActionChangedIntegrationEvent` | `cats-brain` | `server` | Начало действия (`Fight`, `Lick`, `Eat`, `Pet`) и трансляция `CatActionStarted` в SignalR |
 | `cat.vitals.effect` | `CatVitalsEffectIntegrationEvent` | `cats-brain` | `cats-worker` | Применение дельт здоровья/голода/счастья от событий симуляции |
 | `cat.state.updated` | `CatStateUpdatedIntegrationEvent` | `cats-worker` | `server` | Синхронизация пересчитанных показателей и `DeathTime` с БД и SignalR |
 | `cat.died` | `CatDiedIntegrationEvent` | `cats-worker` | `server`, `cats-brain` | Фиксация гибели кота, освобождение слота у владельца, удаление из комнаты |
 
 ### Обработка ошибок, Retry, DLQ и Poison-сообщений
-1. **На стороне публикации (Transactional Outbox в `server`):** доменное событие сохраняется в одной транзакции БД с бизнес-сущностью. При ошибке публикации в RabbitMQ `OutboxProcessorBackgroundService` переводит запись в статус `Failed`, назначает экспоненциальный backoff `2^attempts` секунд (`2s, 4s, 8s, 16s`) и после `MaxRetryAttempts = 5` переводит сообщение в статус `DeadLetter` с сохранением текста ошибки в колонке `error`.
-2. **На стороне потребления (MassTransit Retry + RabbitMQ Quorum Queues):** на всех трёх приёмных очередях (`catcafe-server.events`, `cats-brain.events`, `cats-worker.events`) сконфигурирован локальный retry-конвейер MassTransit (`UseMessageRetry`: интервалы `150ms`, `350ms`, `750ms`) и `RethrowFaultedMessages()`. Кратковременные сбои устраняются локальными повторами без потери сообщения; если ошибка сохраняется после серии локальных попыток, сообщение возвращается брокеру (`x-delivery-count`) и по достижении квоты `x-delivery-limit: 5` маршрутизируется через `catcafe.events.dlx` в изолированную очередь `*.dlq`, не блокируя обработку остальных событий.
+1. **На стороне публикации (Transactional Outbox в `server`):** интеграционные доменные события (`IIntegrationOutboxEvent`) сохраняются в одной транзакции БД с бизнес-сущностью (и одновременно в `event_logs`). При ошибке публикации в RabbitMQ `OutboxProcessorBackgroundService` переводит запись в статус `Failed`, назначает экспоненциальный backoff `2^attempts` секунд (`2s, 4s, 8s, 16s`) с параметрами `RabbitMq:Retry` и после `MaxRetryAttempts = 5` переводит сообщение в статус `DeadLetter` с сохранением текста ошибки в колонке `error`.
+2. **На стороне потребления (MassTransit Retry + RabbitMQ Quorum Queues):** на всех трёх приёмных очередях (`catcafe-server.events`, `cats-brain.events`, `cats-worker.events`) сконфигурирован локальный retry-конвейер MassTransit (`UseMessageRetry`), интервалы которого задаются через `RabbitMq:Retry:ConsumerRetryIntervalsMs` (по умолчанию `150ms`, `350ms`, `750ms`), и `RethrowFaultedMessages()`. Кратковременные сбои устраняются локальными повторами без потери сообщения; если ошибка сохраняется после серии локальных попыток, сообщение возвращается брокеру (`x-delivery-count`) и по достижении квоты `x-delivery-limit: 5` маршрутизируется через `catcafe.events.dlx` в изолированную очередь `*.dlq`, не блокируя обработку остальных событий.
 
 ---
 
 ## 6. База данных, схема, индексы и Lease-механизм
 
-В качестве СУБД используется **PostgreSQL 16** (`CatCafeDbContext`, миграции в `apps/server/src/CatCafe.Server.Infrastructure/Persistence/Migrations`).
+В качестве СУБД используется **PostgreSQL 16** (`CatCafeDbContext`, миграции в `apps/server/src/CatCafe.Server.Infrastructure/Persistence/Migrations`). Базовая модель покрывает сущности **Users** (`users`, `refresh_tokens`), **Tasks/Jobs** (`outbox_messages` с состоянием, счётчиком попыток и lease) и **Events/Logs** (`event_logs` в PostgreSQL + структурированные логи контейнеров в EFK), дополняя их доменными таблицами `cats` и `maps`.
 
 ### ER-диаграмма схемы данных
 
@@ -353,6 +362,7 @@ erDiagram
         int state_hunger
         int state_happiness
         timestamptz state_death_time
+        timestamptz last_state_updated_at_utc
         bigint movement_version
         varchar movement_action
         real movement_speed
@@ -387,6 +397,16 @@ erDiagram
         varchar trace_state
         varchar correlation_id
     }
+
+    event_logs {
+        uuid id PK
+        uuid aggregate_id
+        varchar event_type
+        jsonb payload
+        varchar trace_id
+        varchar correlation_id
+        timestamptz occurred_on_utc
+    }
 ```
 
 ### Индексы для частых запросов
@@ -399,6 +419,8 @@ erDiagram
 | `refresh_tokens` | `IX_refresh_tokens_user_id (user_id)` | B-Tree | Выборка и каскадное удаление токенов пользователя |
 | `cats` | `IX_cats_owner_id (owner_id)` | B-Tree | Выборка котов пользователя (`GET /api/v1/cats/my`) и проверка лимита живых котов владельца |
 | `outbox_messages` | `IX_outbox_messages_status_lease (status, lease_expires_at_utc, occurred_on_utc)` | Частичный индекс `WHERE "status" IN ('Pending', 'Processing', 'Failed')` | Опрос очереди необработанных задач и поиск истёкших lease без сканирования исторических записей `Completed` и `DeadLetter` |
+| `event_logs` | `IX_event_logs_occurred_on_utc (occurred_on_utc)` | B-Tree | Хронологический аудит доменных событий в БД |
+| `event_logs` | `IX_event_logs_aggregate_id (aggregate_id)` | B-Tree | Выборка всех событий по конкретному агрегату (коту / пользователю) |
 
 ### Транзакционность, оптимистичная блокировка и Lease-механизм
 
@@ -431,12 +453,12 @@ erDiagram
 ## 7. Телеметрия и наблюдаемость (Serilog, EFK, Prometheus, OpenTelemetry, Jaeger)
 
 ### 7.1 Структурированное логирование (Serilog → JSON stdout & EFK)
-- Все три микросервиса (`catcafe-server`, `catcafe-cats-brain`, `catcafe-cats-worker`) используют **Serilog** с кастомным JSON-форматтером `CatCafeJsonFormatter`, выводящим однострочный JSON в `stdout`.
-- Каждая запись обогащается полями `timestamp`, `level`, `service`, `version`, `environment`, `message`, `traceId`, `spanId` и `correlationId` (извлекается или генерируется в `CorrelationIdMiddleware` через заголовок `X-Correlation-ID` и пробрасывается в `Activity.Baggage`).
-- Для сбора логов выбран стек **EFK (Elasticsearch + Fluent Bit + Kibana)**: вместо тяжёлого Logstash намеренно используется лёгкий **Fluent Bit**, чтобы снизить потребление CPU и оперативной памяти на ВМ. В `deployments/docker-compose.yml` развёрнуты **Elasticsearch 8.16.1** (`:9200`), **Kibana 8.16.1** (`:5601`) и **Fluent Bit** (`deployments/observability/fluent-bit.conf`), собирающий JSON-логи контейнеров с тегом `catcafe.*` (через logging driver `fluentd`) в индекс `catcafe-logs-*`; в Kubernetes (`deployments/k8s/17-elasticsearch.yaml`, `18-kibana.yaml`, `19-fluent-bit.yaml`) запускается DaemonSet **Fluent Bit** (`Parser cri`, `Merge_Log On`, `Suppress_Type_Name On`), собирающий JSON-логи контейнеров из `/var/log/containers/*_catcafe_*.log` в внутренний Elasticsearch (без публикации Kibana/Prometheus/Jaeger на публичный Ingress без аутентификации).
+- Все три микросервиса (`catcafe-server`, `catcafe-cats-brain`, `catcafe-cats-worker`) используют **Serilog** (уровни из `Logging:LogLevel` / `Serilog`) с кастомным JSON-форматтером `CatCafeJsonFormatter`, выводящим однострочный JSON в `stdout`.
+- Каждая запись обогащается полями ECS и плоскими алиасами: `@timestamp`, `log.level`/`level`, `service.name`/`service`, `service.version`, `service.environment`/`environment`, `event.name`/`event`, `message`, `trace.id`/`traceId`, `span.id`/`spanId`, `correlation.id`/`correlationId`, `error.*` и `metadata` (с маскированием чувствительных полей). `CorrelationIdMiddleware` и MassTransit `CorrelationIdConsumeFilter<T>` / `CorrelationIdPublishFilter` сохраняют `correlationId` через `CorrelationContext` даже при несэмплированных запросах.
+- Для сбора логов выбран стек **EFK (Elasticsearch + Fluent Bit + Kibana)**: вместо тяжёлого Logstash намеренно используется лёгкий **Fluent Bit**, чтобы снизить потребление CPU и оперативной памяти на ВМ. В `deployments/docker-compose.yml` развёрнуты **Elasticsearch 8.16.1** (`:9200`), **Kibana 8.16.1** (`:5601`) и **Fluent Bit** (`deployments/observability/fluent-bit.conf` + `parsers.conf`), собирающий JSON-логи контейнеров с тегом `catcafe.*` (через logging driver `fluentd`, с зависимостью `depends_on: fluent-bit`) в индекс `catcafe-logs-*`; в Kubernetes (`deployments/k8s/17-elasticsearch.yaml`, `18-kibana.yaml`, `19-fluent-bit.yaml`) запускается DaemonSet **Fluent Bit** (`Parser cri`, `Merge_Log On`, `Suppress_Type_Name On`), собирающий JSON-логи контейнеров из `/var/log/containers/*_catcafe_*.log` в внутренний Elasticsearch (без публикации Kibana/Prometheus/Jaeger на публичный Ingress без аутентификации).
 
 ### 7.2 Метрики (Prometheus + Grafana)
-Каждый микросервис публикует эндпоинт `/metrics` (`prometheus-net`), а Prometheus (`deployments/observability/prometheus.yml` и `deployments/k8s/11-observability-config.yaml`) опрашивает каждые 5 секунд 7 групп целей: `catcafe-server`, `cats-brain`, `cats-worker`, `rabbitmq (:15692)`, `postgres-exporter (:9187)`, `otel-collector (:8889)` и `prometheus (:9090)`.
+Каждый микросервис публикует эндпоинт `/metrics` (`prometheus-net`), а Prometheus (`deployments/observability/prometheus.yml` и `deployments/k8s/11-observability-config.yaml`) опрашивает каждые 5 секунд 7 групп целей: `catcafe-server`, `cats-brain`, `cats-worker`, `rabbitmq (:15692, prometheus.return_per_object_metrics = true)`, `postgres-exporter (:9187)`, `otel-collector (:8889)` и `prometheus (:9090)`.
 
 Ключевые прикладные метрики (`CatCafeMetrics`):
 - `http_request_duration_seconds` (`method`, `route`, `status_code`) — гистограмма латентности HTTP-запросов с нормализацией шаблонов маршрутов;
@@ -448,7 +470,7 @@ erDiagram
 В `deployments/grafana/` и K8s ConfigMap автоматически провиженятся источники данных Prometheus/Jaeger, правила алертов (`alert.rules.yml`) и готовые дашборды Grafana.
 
 ### 7.3 Распределённая трассировка (OpenTelemetry → Jaeger)
-Во всех сервисах подключён **OpenTelemetry Tracing** (`AspNetCore`, `HttpClient`, `MassTransit`, `Npgsql` + кастомные `ActivitySource`) с экспортом по OTLP gRPC (`:4317`) в `otel-collector` → `jaeger`.
+Во всех сервисах подключён **OpenTelemetry Tracing** (`AspNetCore`, `HttpClient`, `MassTransit`, `Npgsql` + кастомные `ActivitySource`) с фильтрацией шумовых polling-спанов (`OrphanNpgsqlPollingFilterProcessor` и фильтрация `/health`, `/metrics`) и экспортом по OTLP gRPC (`:4317`) в `otel-collector` → `jaeger`.
 
 #### Пример сквозной трассы: `WebAPI → Outbox → RabbitMQ → Worker → Server DB → SignalR`
 
@@ -463,7 +485,7 @@ sequenceDiagram
     participant HUB as SignalR / Browser Console
 
     C->>API: POST /api/v1/cats/{id}/feed<br/>(X-Correlation-ID, traceparent T1)
-    Note over API,DB: Span: POST api/v1/cats/{id}/feed (TraceId = T1)<br/>INSERT outbox_messages (trace_parent = T1)
+    Note over API,DB: Span: POST api/v1/cats/{id}/feed (TraceId = T1)<br/>INSERT outbox_messages & event_logs (trace_parent = T1)
     OB->>DB: SELECT/UPDATE FOR UPDATE SKIP LOCKED
     Note over OB,MQ: Span: Outbox.Publish CatFedDomainEvent<br/>(Parent -> T1, headers: traceparent, x-correlation-id)
     OB->>MQ: Publish CatFedIntegrationEvent (cat.interaction.fed)
@@ -472,26 +494,27 @@ sequenceDiagram
     WK->>MQ: cat.state.updated (traceparent propagated)
     MQ->>API: CatStateUpdatedConsumer
     API->>DB: Span: Npgsql UPDATE cats SET state_hunger...
-    API->>HUB: SignalR Broadcast (CatStateUpdated / CatMoved + traceParent)
-    Note over HUB,C: Browser DevTools Console:<br/>[SignalR] CatMoved received for cat <id> with traceParent: 00-<traceId>-<spanId>-01
+    API->>HUB: SignalR Broadcast (CatFed / CatStateUpdated / CatMoved + traceParent)
+    Note over HUB,C: Все 7 событий SignalR содержат traceParent:<br/>00-<traceId>-<spanId>-01
 ```
 
 ---
 
 ## 8. Тестирование
 
-Тестовый контур включает **8 проектов (405 автоматических тестов)**:
+Тестовый контур включает **9 проектов (454 автоматических теста: 445 .NET + 9 Frontend)**:
 
 | Проект | Количество тестов | Область проверки |
 |---|---:|---|
-| `CatCafe.Server.UnitTests` | 166 | Доменная логика `Cat`/`User`, валидаторы FluentValidation, `CatService`, `UserService`, `OutboxProcessor` (lease, backoff, `DeadLetter`), `RabbitMqPublisher`, middleware корреляции/метрик/ошибок, JSON-логгер |
-| `CatCafe.Server.IntegrationTests` | 55 | Интеграционные тесты REST endpoints (`WebApplicationFactory` + реальный **PostgreSQL** и **RabbitMQ**), конкурентность `xmin`, `OutboxProcessor` (`FOR UPDATE SKIP LOCKED`), защита `/api/v1/cafe/sync-cats`, JWT/CORS/Refresh-ротация, `/metrics`, регистрация OpenTelemetry |
+| `CatCafe.Server.UnitTests` | 190 | Доменная логика `Cat`/`User`, валидаторы FluentValidation (включая `RevokeTokenRequestValidator`), `CatService`, `UserService`, `OutboxProcessor` (lease, backoff, `DeadLetter`), `RabbitMqPublisher`, фильтры корреляции, middleware корреляции/метрик/ошибок, SignalR телеметрия, JSON-логгер |
+| `CatCafe.Server.IntegrationTests` | 63 | Интеграционные тесты REST endpoints (`WebApplicationFactory` + реальный **PostgreSQL** и **RabbitMQ**), пагинация, конкурентность `xmin`, `OutboxProcessor` (`FOR UPDATE SKIP LOCKED`), таблица `event_logs`, защита `/api/v1/cafe/sync-cats`, JWT/CORS/Refresh-ротация, `/metrics`, регистрация OpenTelemetry |
 | `CatCafe.CatsBrain.UnitTests` | 104 | Поведение `CatAgent`, расчёт траекторий, встречи `Fight`/`Lick`, feature-флаги скорости и урона, `SimulationEngine` |
 | `CatCafe.CatsBrain.Tests` | 7 | Интеграция consumers и публикации событий `CatsBrain` |
-| `CatCafe.CatsWorker.UnitTests` | 33 | Математическая модель `CatVitals`, деградация голода/счастья, причины смерти, прогноз `DeathTime` |
-| `CatCafe.CatsWorker.Tests` | 16 | Обработчики `VitalsEngine`, идемпотентность по `ActionId`, очистка умерших котов |
+| `CatCafe.CatsWorker.UnitTests` | 42 | Математическая модель `CatVitals`, деградация голода/счастья, причины смерти, прогноз `DeathTime`, per-cat блокировки и идемпотентность |
+| `CatCafe.CatsWorker.Tests` | 15 | Обработчики `VitalsEngine`, идемпотентность по `ActionId`, очистка умерших котов |
 | `CatCafe.Contracts.Tests` | 11 | Совместимость JSON-сериализации контрактов и маршрутных ключей |
 | `CatCafe.E2E.Tests` | 13 | Сквозные сценарии против реальных контейнеров **PostgreSQL** и **RabbitMQ** (REST → Outbox → RabbitMQ → Worker/Brain → SignalR, `UseMessageRetry` и маршрутизация poison-сообщений `CatsWorker`/`Server` в `*.events.dlq`) и проверка конфигураций наблюдаемости |
+| `apps/frontend` (`Vitest`) | 9 | Unit-тесты клиентского стора `catStore.test.ts` и интерполяции `lerp.test.ts` |
 
 Запуск всех тестов, линтеров и инфраструктурных проверок:
 
